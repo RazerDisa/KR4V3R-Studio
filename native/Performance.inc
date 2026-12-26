@@ -61,13 +61,30 @@ struct StudioMetrics {
 };
 auto meters = std::make_shared<std::unique_ptr<StudioMetrics>>();
 auto profileTab = [tabs,perf](int index) {
-    const bool active = index==1 && perf->isVisible();
+    const bool active = index==1 && perf->isVisible() && !perf->isMinimized();
     if (tabs->property("profiling").toBool()==active) return;
-    source_profiler_gpu_enable(active);
     source_profiler_enable(active);
+    source_profiler_gpu_enable(active);
     tabs->setProperty("profiling",active);
 };
 connect(tabs,&QTabWidget::currentChanged,perf,profileTab);
+class StudioPerfVisibility final : public QObject {
+public:
+    std::function<void(bool)> change;
+    explicit StudioPerfVisibility(QObject *owner) : QObject(owner) {}
+    bool eventFilter(QObject *,QEvent *event) override {
+        if (event->type()==QEvent::Hide) change(false);
+        if (event->type()==QEvent::Show) change(true);
+        return false;
+    }
+};
+auto *perfVisibility = new StudioPerfVisibility(perf);
+perfVisibility->change=[profileTab,tabs,poll](bool visible) {
+    profileTab(visible ? tabs->currentIndex() : -1);
+    if (visible) poll->start();
+    else poll->stop();
+};
+perf->installEventFilter(perfVisibility);
 connect(perf,&QDialog::finished,perf,[poll,profileTab,meters](int) {
     poll->stop();
     profileTab(-1);
