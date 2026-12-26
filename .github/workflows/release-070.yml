@@ -1,0 +1,75 @@
+name: Publish Studio 0.7.0
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/release-070.yml']
+permissions:
+  contents: write
+  actions: read
+concurrency: studio-release-070
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TARGET: c8e0a1ae48e557e292a1c977d3c049e025925fb9
+      TAG: v0.7.0
+    steps:
+      - name: Validate tested artifacts and publish
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(gh api repos/$GH_REPO/actions/runs/51941190803 --jq '.head_sha+" "+.conclusion')" = "$TARGET success"
+          test "$(gh api repos/$GH_REPO/actions/runs/51943608586 --jq '.conclusion')" = success
+          if gh release view "$TAG" >/dev/null 2>&1 || gh api repos/$GH_REPO/git/ref/tags/$TAG >/dev/null 2>&1; then
+            echo "Existing version, leaving it untouched"
+            exit 1
+          fi
+          portable=KR4V3R-Studio-0.7.0-windows-x64.zip
+          setup=KR4V3R-Studio-Setup-x64.exe
+          gh api repos/$GH_REPO/actions/artifacts/17910247714/zip > installer.zip
+          gh api repos/$GH_REPO/actions/artifacts/17909962062/zip > "$portable"
+          echo "46817ec3d45e4fdaf7e96cafcdc643ff0a6c355eb8b707ea280f59eb57c9a922  installer.zip" | sha256sum -c -
+          echo "76932a25e54e8aabf04b22b43c7b7f2fc1d6467134aeef89e042ca87c09c5081  $portable" | sha256sum -c -
+          unzip -q installer.zip "$setup" SHA256.txt
+          sha256sum -c SHA256.txt
+          unzip -tq "$portable"
+          unzip -Z1 "$portable" > paths.txt
+          grep -Fx KR4V3R-Studio.cmd paths.txt
+          grep -Fx bin/64bit/obs64.exe paths.txt
+          grep -Fx services/migrate.mjs paths.txt
+          sha256sum "$setup" "$portable" > SHA256SUMS.txt
+          cat > notes.md <<'NOTES'
+          ## KR4V3R Studio для Windows x64
+
+          Самостоятельная сборка на базе OBS Studio 32.1.2. Устанавливать OBS отдельно не нужно.
+          [Коммит сборки](https://github.com/RazerDisa/KR4V3R-Studio/commit/c8e0a1ae48e557e292a1c977d3c049e025925fb9) · [Проверка установки](https://github.com/RazerDisa/KR4V3R-Studio/actions/runs/51943608586)
+
+          ### Как запустить
+
+          - **Установщик** — скачайте `KR4V3R-Studio-Setup-x64.exe`.
+          - **Портативная версия** — распакуйте `KR4V3R-Studio-0.7.0-windows-x64.zip` в папку с правом записи и запустите `KR4V3R-Studio.cmd`.
+          - Перед обновлением закройте Studio и сохраните резервную копию папки `config`. Архивы Source code содержат исходники.
+
+          ### Перенос из OBS
+
+          При обнаружении стандартной папки OBS Studio предложит перенести настройки. Открыть мастер вручную можно через **Файл → Перенести настройки из OBS…**.
+
+          - Выберите профили, коллекции сцен, настройки аудио и горячие клавиши. Веб-панели и подключение к эфиру с сохранённым ключом переносятся только по выбору.
+          - Мастер проверяет распространённые пути к файлам и наличие типов источников и фильтров. При совпадении имён создаёт отдельные копии.
+          - Перед переносом закройте OBS. После подтверждения Studio перезапустится. В мастере можно отменить последний перенос. Резервные данные хранятся в `config/studio-migrations`.
+
+          Медиафайлы остаются на месте. Сторонние плагины, скрипты и сеансы авторизации не копируются. Переносите только доверенные коллекции. В ссылках могут быть закрытые ключи.
+
+          На Windows проверены установка, загрузка тестового профиля и сцены, откат и сохранность исходных файлов. Перед эфиром проверьте устройства и дорожки звука.
+          NOTES
+          gh release create "$TAG" "$setup" "$portable" SHA256SUMS.txt --target "$GITHUB_SHA" --title 'KR4V3R Studio 0.7.0 · Windows x64' --notes-file notes.md --latest
+          gh release view "$TAG" --json url,isDraft,isPrerelease,assets --jq '{url,isDraft,isPrerelease,files:[.assets[]|{name,size,state}]}'
+          mkdir downloaded
+          gh release download "$TAG" --dir downloaded
+          cd downloaded
+          sha256sum -c ../SHA256SUMS.txt
+          cmp SHA256SUMS.txt ../SHA256SUMS.txt
+
