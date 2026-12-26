@@ -1,6 +1,7 @@
 #ifdef _WIN32
 #include <windows.h>
 #include <pdh.h>
+#include <pdhmsg.h>
 #pragma comment(lib, "pdh.lib")
 #endif
 // Sample the busiest GPU engine of this process, never the whole desktop.
