@@ -62,10 +62,12 @@ try {
  Write-Host $p.MainWindowTitle
  [void][Win]::SetWindowPos($main,0,0,0,1510,980,0)
  Press $main 35 609
+ Start-Sleep 4
  $other=[Win]::other($p.Id,$main)
  if($other -ne 0){
    Press $other 86 163
    Start-Sleep 1
+   Snap $other advanced
    $n=0
    foreach ($x in 245,335,390,470,545,625,720){
      Press $other $x 73
