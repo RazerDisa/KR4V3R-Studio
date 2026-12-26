@@ -59,7 +59,8 @@ for bus, name in enumerate(["monitor", "track1", "track2"]):
     obs_data_set_int(source_data, {key}, studio_get_gain(source, {bus}));""")
 
 ui = "frontend/widgets/OBSBasic.cpp"
-headers = "QProcess QScrollArea QCoreApplication QSettings QDialog QDialogButtonBox QCheckBox QComboBox QDockWidget QGridLayout QInputDialog QLabel QLineEdit QMessageBox QPushButton QSignalBlocker QSlider QUrl QUrlQuery QUuid QVBoxLayout"
+edit(ui, "if (!first_run && !has_last_version && !Active())", 'if (!first_run && !has_last_version && !Active() && qEnvironmentVariable("KR4V3R_UI_CHECK") != "1")')
+headers = "QPixmap QTimer QElapsedTimer QToolBar QToolButton QButtonGroup QRegularExpression QHBoxLayout QFont QProcess QScrollArea QCoreApplication QSettings QDialog QDialogButtonBox QCheckBox QComboBox QDockWidget QGridLayout QInputDialog QLabel QLineEdit QMessageBox QPushButton QSignalBlocker QSlider QUrl QUrlQuery QUuid QVBoxLayout"
 edit(ui, '#include "OBSBasic.hpp"', '#include "OBSBasic.hpp"\n' +
      '\n'.join(f'#include <{h}>' for h in headers.split()))
 edit(ui, 'setWindowTitle(QT_UTF8(name.str().c_str()));',
@@ -67,6 +68,7 @@ edit(ui, 'setWindowTitle(QT_UTF8(name.str().c_str()));',
 dock = Path(__file__).with_name("Studio.inc").read_text(encoding="utf-8")
 dock = dock.replace("layoutStudio->addStretch();", Path(__file__).with_name("Services.inc").read_text(encoding="utf-8") + "\nlayoutStudio->addStretch();")
 dock += "\n" + Path(__file__).with_name("Deck.inc").read_text(encoding="utf-8")
+dock += "\n" + Path(__file__).with_name("Workspace.inc").read_text(encoding="utf-8")
 line = "OnEvent(OBS_FRONTEND_EVENT_FINISHED_LOADING);"
 edit(ui, line, "{\n" + dock + "\n}\n\t" + line)
 for path, content in files.items():
