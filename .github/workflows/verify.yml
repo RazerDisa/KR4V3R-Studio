@@ -1,0 +1,90 @@
+name: Verify installed Studio
+on:
+  workflow_dispatch:
+    inputs:
+      build:
+        description: Windows build run ID
+        required: true
+        type: string
+  push:
+    paths: ['.github/workflows/verify.yml']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  verify:
+    runs-on: windows-2022
+    timeout-minutes: 8
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.build || '51905835271' }}
+          name: KR4V3R-Studio-Setup
+          path: setup
+      - name: Verify checksum and install in temporary directory
+        shell: pwsh
+        run: |
+          $exe = Get-Item setup/KR4V3R-Studio-Setup-x64.exe
+          if ((Get-FileHash $exe.FullName).Hash -ne ((Get-Content setup/SHA256.txt) -split ' ')[0]) { throw "checksum mismatch" }
+          $app = "$env:RUNNER_TEMP\Studio"
+          $p = Start-Process $exe.FullName -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=$app" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Installer exit $($p.ExitCode)" }
+          foreach ($item in 'bin/64bit/obs64.exe','obs-plugins/64bit/obs-browser.dll','services/node.exe','services/services.mjs') {
+            if (!(Test-Path "$app/$item")) { throw "Missing $item" }
+          }
+      - name: Start and stop bundled local services
+        shell: pwsh
+        run: |
+          cd "$env:RUNNER_TEMP/Studio/services"
+          @'
+          const {spawn}=require('node:child_process');
+          const {once}=require('node:events');
+          const {setTimeout: wait}=require('node:timers/promises');
+          (async()=>{
+            let failures=0;
+            for(const [name,port,paths] of [['panel',3000,['/','/tts','/player']],['donate',3777,['/','/overlay']]]){
+              const p=spawn(process.execPath,['services.mjs',name]);
+              const exit=once(p,'exit');
+              p.stderr.pipe(process.stderr);
+              let logs='';
+              p.stdout.on('data',d=>logs+=d);
+              try{
+                for(let i=0;i<100 && !logs.includes('STUDIO_READY') && p.exitCode===null;i++)await wait(100);
+                if(!logs.includes('STUDIO_READY'))throw Error('Not ready: '+name+' '+logs.slice(-300));
+                for(const path of paths){
+                  const r=await fetch('http://127.0.0.1:'+port+path);
+                  const text=await r.text();
+                  console.log(name,path,r.status,text.length);
+                  if(!r.ok||text.length<100)throw Error('Invalid response');
+                }
+              }catch(e){console.error(e);failures++}
+              finally{
+                p.stdin.end();
+                const timeout=setTimeout(()=>p.kill(),6000);
+                const [code]=await exit;
+                clearTimeout(timeout);
+                if(code!==0)failures++;
+              }
+            }
+            if(failures)process.exitCode=1;
+          })();
+          '@ | Set-Content smoke.cjs -Encoding utf8
+          ./node.exe smoke.cjs
+      - name: Check Windows startup and log
+        if: always()
+        shell: pwsh
+        run: |
+          $app = "$env:RUNNER_TEMP/Studio"
+          cd "$app/bin/64bit"
+          $p = Start-Process .\obs64.exe -ArgumentList '--portable --disable-updater --disable-shutdown-check' -PassThru
+          try {
+            Start-Sleep 22
+            $p.Refresh()
+            Write-Host "Window: $($p.MainWindowTitle) Exit: $($p.HasExited)"
+            $log = Get-ChildItem "$app/config/obs-studio/logs" -Filter '*.txt' | Sort-Object LastWriteTime | Select-Object -Last 1
+            Get-Content $log.FullName -Tail 55
+            if ($p.HasExited -or !(Select-String -Path $log.FullName -Pattern 'Startup complete')) { throw 'Startup unverified' }
+          } finally {
+            if (!$p.HasExited) { $p.Kill() }
+          }
