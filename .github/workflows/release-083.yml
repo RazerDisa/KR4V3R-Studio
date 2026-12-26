@@ -1,0 +1,80 @@
+name: Publish Studio 0.8.3
+on:
+  push:
+    branches: ['redesign/0.8.0']
+    paths: ['.github/workflows/release-083.yml']
+permissions:
+  contents: write
+  actions: read
+concurrency: studio-release-083
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TARGET: 88e044d6ff8c1a5b90808a1d3f0c26179f97695a
+      TAG: v0.8.3
+    steps:
+      - name: Validate tested artifacts and publish
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(gh api repos/$GH_REPO/actions/runs/51997128066 --jq '.head_sha+" "+.conclusion')" = "$TARGET success"
+          test "$(gh api repos/$GH_REPO/actions/runs/52000305606 --jq '.head_sha+" "+.conclusion')" = "5ee27a45654d5eaa745cddec072d9a81043bdc31 success"
+          if gh release view "$TAG" >/dev/null 2>&1 || gh api repos/$GH_REPO/git/ref/tags/$TAG >/dev/null 2>&1; then
+            echo "Existing version, leaving it untouched"
+            exit 1
+          fi
+          portable=KR4V3R-Studio-0.8.3-windows-x64.zip
+          setup=KR4V3R-Studio-Setup-x64.exe
+          gh api repos/$GH_REPO/actions/artifacts/17931798710/zip > installer.zip
+          gh api repos/$GH_REPO/actions/artifacts/17931873158/zip > "$portable"
+          gh api repos/$GH_REPO/actions/artifacts/17932656679/zip > modules.zip
+          echo "5216e1c31d0893dd54452be1389b7180fd09298de7d5332ec4614fa8b3ef1b93  installer.zip" | sha256sum -c -
+          echo "c6ee7809d4a11fba076298b9d8d9397c5413ec138ed6d98b596190fadd745903  $portable" | sha256sum -c -
+          echo "6799f52189b9c5a8f53f1e0c83aa5b8665b8352096ba56be92081e0e4160cb25  modules.zip" | sha256sum -c -
+          unzip -q modules.zip studio-panel-api2-r1.json.gz studio-donate-api2-r1.json.gz
+          gzip -t studio-*.json.gz
+          unzip -q installer.zip "$setup" SHA256.txt
+          sha256sum -c SHA256.txt
+          unzip -tq "$portable"
+          unzip -Z1 "$portable" > paths.txt
+          grep -Fx KR4V3R-Studio.cmd paths.txt
+          grep -Fx bin/64bit/obs64.exe paths.txt
+          grep -Fx services/migrate.mjs paths.txt
+          grep -Fx services/updates.mjs paths.txt
+          grep -Fx services/panel/public/timer.html paths.txt
+          sha256sum "$setup" "$portable" studio-*.json.gz > SHA256SUMS.txt
+          cat > notes.md <<'NOTES'
+          ## KR4V3R Studio для Windows x64
+
+          Самостоятельная сборка на базе OBS Studio 32.1.2. Устанавливать OBS отдельно не нужно.
+          [Коммит сборки](https://github.com/RazerDisa/KR4V3R-Studio/commit/88e044d6ff8c1a5b90808a1d3f0c26179f97695a) · [Проверка установки](https://github.com/RazerDisa/KR4V3R-Studio/actions/runs/52000305606)
+
+          ### Что изменилось
+
+          - Stream Panel получает события захвата и отправляет команды напрямую встроенному движку Studio. Настройка OBS WebSocket для этой связи не требуется.
+          - Во время эфира при включённой автосмене Studio выбирает категорию распознанной игры. Для сцены с заданной категорией действует её настройка.
+          - Через 15 секунд без подходящего захвата Studio переходит в «Общение». VTube Studio игнорируется.
+          - Для перехода с 0.8.2 обновите Studio целиком. В этой версии изменился протокол модулей (API 2).
+          - Файлы studio-*.json.gz предназначены для модуля обновления. Вручную распаковывать их не нужно.
+
+          ### Как запустить
+
+          - **Установщик** — скачайте `KR4V3R-Studio-Setup-x64.exe`.
+          - **Портативная версия** — распакуйте `KR4V3R-Studio-0.8.3-windows-x64.zip` в папку с правом записи и запустите `KR4V3R-Studio.cmd`.
+          - Перед обновлением закройте Studio и сохраните резервную копию папки `config`. Архивы Source code содержат исходники.
+          - Для проверки скачанных файлов используйте SHA256SUMS.txt.
+
+          Проверены чистая установка, запуск, импорт тестового профиля и откат. Эфир с реальным оборудованием и Twitch не проверялся.
+          NOTES
+          gh release create "$TAG" "$setup" "$portable" studio-*.json.gz SHA256SUMS.txt --target "$GITHUB_SHA" --title 'KR4V3R Studio 0.8.3 · Windows x64' --notes-file notes.md --latest
+          gh release view "$TAG" --json url,isDraft,isPrerelease,assets --jq '{url,isDraft,isPrerelease,files:[.assets[]|{name,size,state}]}'
+          mkdir downloaded
+          gh release download "$TAG" --dir downloaded
+          cd downloaded
+          sha256sum -c ../SHA256SUMS.txt
+          cmp SHA256SUMS.txt ../SHA256SUMS.txt
+
