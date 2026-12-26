@@ -60,12 +60,24 @@ try {
  Write-Host $p.MainWindowTitle
  [void][Win]::SetWindowPos($main,0,0,0,1510,980,0)
  Snap $main live
- foreach($k in 1,2,3,5,6,8){
+ Press $main 460 692
+ Snap $main transitions
+ Press $main 913 694
+ Snap $main control
+ Press $main 34 110
+ Press $main 315 697
+ foreach($k in 8,7,6){
    Press $main 35 (112+62*$k)
    Snap $main "nav$k"
    $other=[Win]::other($p.Id,$main)
    if($other -ne 0){
+     if ($k -eq 6 -or $k -eq 7) {Start-Sleep 4}
      Snap $other "window$k"
+     if ($k -eq 7){
+       Press $other 140 117
+       Start-Sleep 4
+       Snap $other sources
+     }
      if($k -eq 8){
        [void][Win]::SetWindowPos($other,0,0,0,1210,940,0)
        foreach($t in 0..8){
@@ -74,6 +86,7 @@ try {
        }
      }
      [void][Win]::PostMessage($other,16,0,0)
+     Start-Sleep 1
    }
  }
 } finally { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }

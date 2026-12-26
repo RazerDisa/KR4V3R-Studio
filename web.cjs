@@ -68,6 +68,19 @@ const {chromium} = require('playwright-core');
           await tab.waitForTimeout(400);
           await capture(mod+'-'+key);
         }
+        if(mod==='panel'){
+          console.log('HIDDEN',await tab.locator('nav button').allTextContents());
+          if(await tab.locator('button[data-tab=chat]').count()){
+            await tab.locator('button[data-tab=chat]').first().evaluate(btn=>btn.click());
+            await tab.waitForTimeout(500);
+            console.log('TAB',await tab.locator('body').getAttribute('data-tab'));
+            await capture('panel-chat');
+          }
+          await tab.locator('#btn-settings').click({timeout:1500});
+          await tab.waitForTimeout(500);
+          await capture('panel-settings');
+          console.log('Settings',await tab.locator('dialog[open] button:visible').allTextContents());
+        }
         await tab.close();
       }catch(e){console.log(e.message)}finally{worker.kill()}
     }
