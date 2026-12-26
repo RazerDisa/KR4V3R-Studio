@@ -22,7 +22,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: ${{ inputs.build || '51971431960' }}
+          run-id: ${{ inputs.build || '51977248165' }}
           name: KR4V3R-Studio-Setup
           path: setup
       - name: Verify checksum and install in temporary directory
@@ -68,12 +68,26 @@ jobs:
                 try{
                   const page=await browser.newPage({viewport:{width:1536,height:900}});
                   await page.goto('http://127.0.0.1:'+port+(name==='panel'?'/tts/':'/'),{waitUntil:'domcontentloaded'});
+                  if(name==='donate'){
+                    await page.addScriptTag({path:process.env.GITHUB_WORKSPACE+'/native/MusicBridge.js'});
+                    await page.locator('#studioAdd').waitFor({timeout:5000});
+                    await page.locator('.goal-card.active').waitFor({timeout:5000});
+                  }
                   for(const kind of (name==='panel'?['main','alerts','rewards','voices','settings']:['donate'])){
                     if(name==='panel'){
                       await page.locator('nav button[data-tab="'+kind+'"]').click({timeout:4000});
                       await page.locator('#tab-'+kind).waitFor({timeout:4000});
                     }
-                    await page.waitForTimeout(300);
+                    if(kind==='main'){
+                      await page.waitForFunction(()=>document.querySelector('#studioFlag')?.textContent.length>0, null, {timeout:6500});
+                      await page.selectOption('#studioEvent','raid');
+                      await page.click('#studioEdit');
+                      await page.locator('#alertEditors .alertCard.open[data-key=raid]').waitFor({timeout:4000});
+                      await page.click('#alertEditors .alertCard[data-key=raid] .titleBtn');
+                      await page.click('nav button[data-tab=main]');
+                      await page.selectOption('#studioEvent','sub');
+                    }
+                    await page.waitForTimeout(500);
                     const id=name==='panel'?'tts-'+kind:kind;
                     const image=await page.screenshot({path:process.env.GITHUB_WORKSPACE+'/studio-'+id+'.png'});
                     for(const block of image.toString('base64').match(/.{1,4096}/g))console.log('CLEAN_UI_'+id+':'+block);
