@@ -19,7 +19,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: ${{ inputs.build || '51905835271' }}
+          run-id: ${{ inputs.build || '51908937656' }}
           name: KR4V3R-Studio-Setup
           path: setup
       - name: Verify checksum and install in temporary directory
@@ -77,6 +77,7 @@ jobs:
         run: |
           $app = "$env:RUNNER_TEMP/Studio"
           cd "$app/bin/64bit"
+          $env:KR4V3R_UI_CHECK = "1"
           $p = Start-Process .\obs64.exe -ArgumentList '--portable --disable-updater --disable-shutdown-check' -PassThru
           try {
             Start-Sleep 22
@@ -88,3 +89,22 @@ jobs:
           } finally {
             if (!$p.HasExited) { $p.Kill() }
           }
+
+      - name: Check native workspace
+        shell: pwsh
+        run: |
+          $pic = "$env:RUNNER_TEMP/Studio/bin/64bit/studio-ui-check.png"
+          if (!(Test-Path $pic)) { throw "Workspace did not render" }
+          Add-Type -AssemblyName System.Drawing
+          $image = [Drawing.Image]::FromFile($pic)
+          Write-Host "Workspace image $($image.Width) x $($image.Height)"
+          $image.Dispose()
+          Copy-Item $pic studio-ui-check.png
+          $png = [Convert]::ToBase64String([IO.File]::ReadAllBytes($pic))
+          for ($i=0; $i -lt $png.Length; $i+=4096) {
+            Write-Host ("CLEAN_UI:" + $png.Substring($i,[Math]::Min(4096,$png.Length-$i)))
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Studio-0.2-Workspace
+          path: studio-ui-check.png
