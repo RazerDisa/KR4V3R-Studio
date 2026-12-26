@@ -1,0 +1,61 @@
+<!doctype html><html lang="ru"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>KR4V3R Studio · Сборы</title>
+<style>
+body{background:#0b0f13;color:#eff5f8;font:16px/1.6 system-ui;max-width:980px;margin:6vh auto;padding:20px}
+a,b{color:#52e6c6}section{background:#141b21;border:1px solid #293237;padding:20px;border-radius:16px}
+input,button,select{background:#202b34;color:white;font:inherit;border:1px solid #415159;border-radius:9px;padding:10px;margin:6px 0}
+input,iframe{width:100%;box-sizing:border-box}iframe{border:0;background:#212932;border-radius:12px;margin:16px 0}
+button{color:#081d19;background:#52e6c6;cursor:pointer}p{color:#afbdc8}
+</style>
+<b>▷ KR4V3R Studio</b>　<a href="mixer.html">Микшер</a>
+<h1>Сборы на стриме</h1>
+<p>Запустите Donate Goal и откройте <a href="http://localhost:3777/" target="_blank" rel="noopener noreferrer">панель сборов ↗</a>. Скопируйте ссылку для OBS из карточки нужного сбора.</p>
+<section><label>Ссылка для OBS<input id="address" value="http://localhost:3777/overlay"></label>
+<select id="mode" aria-label="Вид источника"><option value="">По настройкам сбора</option><option value="bar">Только полоска</option><option value="top">Топ донатеров</option></select>
+<button id="preview">Предпросмотр</button>
+<iframe title="Предпросмотр сбора" height="230" sandbox="allow-scripts allow-same-origin" referrerpolicy="no-referrer"></iframe>
+<label>Адрес браузерного источника<input id="result" readonly></label>
+<button id="copy" disabled>Скопировать адрес</button>
+<p role="status">Если предпросмотр пуст, проверьте, запущен ли Donate Goal на этом компьютере.</p></section>
+<script>
+function overlay(raw, mode) {
+  const url = new URL(raw);
+  if (!['http://localhost:3777','http://127.0.0.1:3777'].includes(url.origin)
+      || url.pathname !== '/overlay' || url.username || url.password || url.hash
+      || !['','bar','top'].includes(mode)) throw Error();
+  const goal = url.searchParams.get('goal');
+  url.search = '';
+  if (goal) url.searchParams.set('goal',goal);
+  if (mode) url.searchParams.set('view',mode);
+  return url.href;
+}
+const el=id=>document.getElementById(id);
+const frame=document.querySelector('iframe'), note=document.querySelector('[role=status]');
+function reset(){
+  frame.src='about:blank';
+  el('result').value='';
+  el('copy').disabled=true;
+  note.textContent='Нажмите «Предпросмотр», чтобы обновить адрес.';
+}
+el('address').oninput=()=>{
+  reset();
+  try{
+    const view=new URL(el('address').value).searchParams.get('view');
+    el('mode').value=['top','bar'].includes(view)?view:'';
+  }catch{}
+};
+el('mode').onchange=reset;
+el('preview').onclick=()=>{
+  reset();
+  try{
+    frame.src=el('result').value=overlay(el('address').value,el('mode').value);
+    el('copy').disabled=false;
+    note.textContent='Если источник пуст, проверьте Donate Goal и выбранный сбор.';
+  }catch{note.textContent='Нужна локальная ссылка Donate Goal вида http://localhost:3777/overlay?goal=…'}
+};
+el('copy').onclick=async()=>{
+  try{await navigator.clipboard.writeText(el('result').value);note.textContent='Адрес скопирован.'}
+  catch{el('result').select();note.textContent='Скопируйте выделенный адрес вручную.'}
+};
+</script></html>
