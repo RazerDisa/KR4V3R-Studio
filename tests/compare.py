@@ -56,11 +56,17 @@ def measure(app,iteration,stage,p,c):
            skipped=b.output_skipped_frames-a.output_skipped_frames,encoded=b.output_total_frames-a.output_total_frames,
            changed=changes,processes=end[4])
 def bench(app,i):
-    exe=next((root/app).rglob('obs64.exe'))
+    folder='Candidate' if app in ['Eco','Balanced','Quality'] else app
+    exe=next((root/folder).rglob('obs64.exe'))
+    if not (root/'.disposable-studio-test').exists():
+        raise RuntimeError('Run in isolated CI directory only')
     cfg=exe.parents[2]/'config'/'obs-studio'
     plugin=cfg/'plugin_config'/'obs-websocket'
     plugin.mkdir(parents=True,exist_ok=True)
     (cfg/'global.ini').write_text('[General]\nBrowserHWAccel=false\n')
+    if folder=='Candidate':
+        mode={'Eco':0,'Balanced':1,'Quality':2}[app]
+        (cfg.parent/'studio-deck.ini').write_text(f'[performance]\nmode={mode}\n')
     password=secrets.token_urlsafe(24)
     (plugin/'config.json').write_text(json.dumps(dict(server_enabled=True,auth_required=True,server_password=password,server_port=4455,first_load=False,alerts_enabled=False)))
     (cfg/'user.ini').write_text('[General]\nFirstRun=true\n[Basic]\nProfile=Bench\nProfileDir=Bench\n')
@@ -78,7 +84,7 @@ def bench(app,i):
         scene=c.get_current_program_scene().current_program_scene_name
         measure(app,i,'empty',p,c)
         c.create_input(scene,'Clip','ffmpeg_source',{'is_local_file':True,'local_file':str(video),'looping':True,'hw_decode':False},True)
-        c.create_input(scene,'Overlay','browser_source',{'is_local_file':True,'local_file':str(html),'width':640,'height':180,'fps':30,'fps_custom':True},True)
+        c.create_input(scene,'Overlay','browser_source',{'is_local_file':True,'local_file':str(html),'width':640,'height':180,'fps':60 if '--versions' in sys.argv else 30,'fps_custom':True},True)
         measure(app,i,'preview',p,c)
         print(c.get_media_input_status('Clip').media_state)
         c.start_record()
@@ -101,5 +107,8 @@ def bench(app,i):
             if any(k in line.lower() for k in ['d3d11 on','base resolution','output resolution','fps:','startup complete','encoder:','total frames','lagged','skipped','listening','loaded scenes','source:','x264 encoder','bitrate:','preset:','failed to','browser process']): print(line)
         import shutil
         shutil.rmtree(cfg)
-for i,app in enumerate(['OBS','Studio','Studio','OBS','OBS','Studio']):
+apps=['OBS','Studio','Studio','OBS','OBS','Studio']
+if '--versions' in sys.argv:
+    apps=['Studio','Eco','Balanced','Balanced','Studio','Eco','Eco','Balanced','Studio']
+for i,app in enumerate(apps):
     bench(app,i)

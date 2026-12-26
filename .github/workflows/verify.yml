@@ -19,7 +19,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: ${{ inputs.build || '51922885045' }}
+          run-id: ${{ inputs.build || '51931755380' }}
           name: KR4V3R-Studio-Setup
           path: setup
       - name: Verify checksum and install in temporary directory
@@ -81,7 +81,7 @@ jobs:
           $env:KR4V3R_UI_CHECK = "1"
           $p = Start-Process .\obs64.exe -ArgumentList '--portable --disable-updater --disable-shutdown-check' -PassThru
           try {
-            Start-Sleep 22
+            Start-Sleep 25
             $p.Refresh()
             Write-Host "Window: $($p.MainWindowTitle) Exit: $($p.HasExited)"
             $log = Get-ChildItem "$app/config/obs-studio/logs" -Filter '*.txt' | Sort-Object LastWriteTime | Select-Object -Last 1
@@ -95,7 +95,7 @@ jobs:
         shell: pwsh
         run: |
           Add-Type -AssemblyName System.Drawing
-          foreach ($kind in 'ui-check','settings','properties','music') {
+          foreach ($kind in 'ui-check','settings','properties','music','performance','sources') {
             $pic = "$env:RUNNER_TEMP/Studio/bin/64bit/studio-$kind.png"
             if (!(Test-Path $pic)) { throw "Missing $kind" }
             $image = [Drawing.Image]::FromFile($pic)
@@ -109,5 +109,5 @@ jobs:
           }
       - uses: actions/upload-artifact@v4
         with:
-          name: Studio-0.5.0-Workspace
+          name: Studio-0.6.0-Workspace
           path: studio-*.png

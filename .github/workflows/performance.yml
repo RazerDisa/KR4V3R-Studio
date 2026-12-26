@@ -1,6 +1,11 @@
-name: Compare Studio and stock OBS
+name: Studio performance comparison
 on:
   workflow_dispatch:
+    inputs:
+      stock:
+        description: Compare against original OBS instead
+        type: boolean
+        default: false
   push:
     paths: ['.github/workflows/performance.yml','tests/compare.py']
 permissions:
@@ -9,7 +14,7 @@ permissions:
 jobs:
   verify:
     runs-on: windows-2022
-    timeout-minutes: 24
+    timeout-minutes: 32
     steps:
       - uses: actions/checkout@v4
         with:
@@ -20,7 +25,15 @@ jobs:
           run-id: 51922885045
           name: KR4V3R-Studio-0.5.0-windows-x64
           path: Studio
-      - name: Fetch stock OBS and prepare test
+      - uses: actions/download-artifact@v4
+        if: ${{ !inputs.stock }}
+        with:
+          github-token: ${{ github.token }}
+          run-id: 51931755380
+          name: KR4V3R-Studio-0.6.0-windows-x64
+          path: Candidate
+      - name: Fetch stock OBS
+        if: ${{ inputs.stock }}
         shell: pwsh
         run: |
           Get-CimInstance Win32_Processor | select Name,NumberOfLogicalProcessors
@@ -31,8 +44,11 @@ jobs:
           curl.exe -fsSL --retry 3 $zip.browser_download_url -o obs.zip
           if ($zip.digest -and ('sha256:'+(Get-FileHash obs.zip).Hash) -ne $zip.digest) { throw 'Checksum mismatch' }
           7z x obs.zip -oOBS -bso0
+      - shell: pwsh
+        run: |
+          New-Item .disposable-studio-test -ItemType File
           python -m pip install -q psutil obsws-python==1.8.0 imageio-ffmpeg
-      - run: python -u tests/compare.py --light
+      - run: python -u tests/compare.py --light ${{ inputs.stock && '--stock' || '--versions' }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
