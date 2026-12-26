@@ -84,6 +84,15 @@ auto updateHead = [this, headRow, sceneBadge, fpsBadge, liveBadge, btnRec, btnLi
     const auto accountStatus=qApp->property("studioUser").toMap();
     const auto account=accountStatus.value("name").toString();
     const auto login=account.isEmpty()?prefs->value("workspace/channel").toString():account;
+    if(channelBadge->property("displayLogin").toString()!=login||channelBadge->icon().isNull()){
+        channelBadge->setProperty("displayLogin",login);
+        QPixmap portrait(64,64);portrait.fill(Qt::transparent);
+        QPainter pen(&portrait);pen.setRenderHint(QPainter::Antialiasing);
+        pen.setBrush(QColor("#143a37"));pen.setPen(QPen(QColor("#53edc7"),3));pen.drawEllipse(2,2,60,60);
+        QFont initials("Segoe UI");initials.setBold(true);initials.setPixelSize(27);pen.setFont(initials);
+        pen.drawText(portrait.rect(),Qt::AlignCenter,login.isEmpty()?"?":login.left(2).toUpper());pen.end();
+        channelBadge->setIcon(QIcon(portrait));
+    }
     channelBadge->setText((login.isEmpty()?QStringLiteral("Канал"):login.left(18))+QStringLiteral("  ▾"));
     channelBadge->setVisible(headRow->width()>860);
     connection->setVisible(headRow->width()>1020);
@@ -273,7 +282,8 @@ nav(6,QStringLiteral("Сводка"),QStringLiteral("Статистика"),[thi
 // PERFORMANCE_UI
 nav(7,QStringLiteral("Настройки"),QStringLiteral("Настройки"),[this]() {ui->action_Settings->trigger();});
 
-auto arrangeStudio = [this,homeDock,panel,deck]() {
+auto arrangeStudio = [this,homeDock,panel,deck,inspector]() {
+    inspector->hide();inspector->setFloating(false);removeDockWidget(inspector);
     setDockCornersVertical(true);
     for (QDockWidget *w : QList<QDockWidget *>{ui->scenesDock,ui->sourcesDock,ui->mixerDock,
                                               ui->transitionsDock,controlsDock.data(),deck,panel,homeDock}) {
@@ -288,6 +298,8 @@ auto arrangeStudio = [this,homeDock,panel,deck]() {
     tabifyDockWidget(ui->mixerDock,deck);
     tabifyDockWidget(ui->mixerDock,ui->transitionsDock);
     tabifyDockWidget(homeDock,controlsDock);
+    tabifyDockWidget(homeDock,inspector);
+    inspector->hide();
     for (QDockWidget *w : QList<QDockWidget *>{ui->scenesDock,ui->sourcesDock,ui->mixerDock,
                                               ui->transitionsDock,controlsDock.data(),deck,panel,homeDock}) w->show();
     ui->mixerDock->raise();

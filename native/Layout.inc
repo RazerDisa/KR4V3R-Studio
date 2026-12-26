@@ -1,5 +1,7 @@
 auto *layoutKey=nav(12,QStringLiteral("Панели"),QStringLiteral("Редактор рабочего пространства"),[this,prefs,arrangeStudio,openStudioDock](){
-    QDialog dialog(this);
+    if(auto *existing=findChild<QDialog *>("StudioLayoutWindow")){existing->raise();existing->activateWindow();return;}
+    auto &dialog=*new QDialog(this);
+    dialog.setObjectName("StudioLayoutWindow");dialog.setAttribute(Qt::WA_DeleteOnClose);
     dialog.setWindowTitle(QStringLiteral("Рабочее пространство"));
     dialog.resize(820,525);
     auto *v=new QVBoxLayout(&dialog);
@@ -13,7 +15,7 @@ auto *layoutKey=nav(12,QStringLiteral("Панели"),QStringLiteral("Редак
     auto refresh=[prefs,layouts](){
         layouts->clear();prefs->beginGroup("studioLayouts");layouts->addItems(prefs->childKeys());prefs->endGroup();
     };
-    refresh();
+    layouts->setPlaceholderText(QStringLiteral("Текущая раскладка"));refresh();
     line->addWidget(layouts,1);
     auto add=[line](QString text,auto action){
         auto *b=new QPushButton(text);line->addWidget(b);
@@ -69,5 +71,5 @@ auto *layoutKey=nav(12,QStringLiteral("Панели"),QStringLiteral("Редак
         openStudioDock(caption,url.toString());dialog.accept();
     });
     if(qEnvironmentVariable("KR4V3R_UI_CHECK")=="1")QTimer::singleShot(750,&dialog,[&dialog](){dialog.grab().save("studio-layout.png");dialog.accept();});
-    dialog.exec();
+    dialog.show();
 });

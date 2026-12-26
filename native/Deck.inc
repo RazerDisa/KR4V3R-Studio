@@ -19,7 +19,7 @@ auto *deckTitle=new QLabel(QStringLiteral("Пульт"));
 deckTitle->setStyleSheet("font-weight:700;font-size:25px;");
 keys->addWidget(deckTitle,0,0,1,2);
 keys->addWidget(editKeys,0,2,1,2);
-auto *feedback = new QLabel(QStringLiteral("Выберите пустую плитку, чтобы задать действия."), deckBody);
+auto *feedback = new QLabel(QStringLiteral("Названия — шаблоны. Выберите плитку и назначьте действия справа."), deckBody);
 feedback->setWordWrap(true);
 keys->addWidget(feedback,4,0,1,4);
 auto *side=new QWidget;
@@ -59,6 +59,7 @@ connect(clearMacro,&QPushButton::clicked,side,[steps,label,binding](){
 });
 auto *prefs = new QSettings(QCoreApplication::applicationDirPath() + "/../../config/studio-deck.ini",
                             QSettings::IniFormat, deckBody);
+const QStringList deckNames{QStringLiteral("Микрофон"),QStringLiteral("Клип 30 с"),QStringLiteral("Отметка"),QStringLiteral("Запись"),QStringLiteral("Игра"),QStringLiteral("Общение"),QStringLiteral("Перерыв"),QStringLiteral("Финал"),QStringLiteral("Повтор"),QStringLiteral("Таймер"),QStringLiteral("Музыка"),QStringLiteral("Алерты")};
 const QStringList deckSymbols{"🎙","🎬","☆","●","🎮","💬","☕","⚑","↶","⏱","♫","🔔"};
 const QStringList deckColors{"#50eec6","#c698ff","#ffdb69","#ff6873","#61b4ff","#ae90ff","#6cfbd4","#ff82c5","#6fcbff","#ffb65c","#be8af9","#ff97c5"};
 auto buttons=std::make_shared<QList<QToolButton *>>();
@@ -68,7 +69,7 @@ auto selectMacro=[=](int slot) {
     *slotId=slot;
     const auto keyId=QStringLiteral("button%1/").arg(slot);
     auto parts=prefs->value(keyId+"steps").toStringList();
-    label->setText(prefs->value(keyId+"label").toString());
+    label->setText(prefs->value(keyId+"label",deckNames.at(slot)).toString());
     binding->setKeySequence(shortcuts->at(slot)->key());
     for(int j=0;j<buttons->size();++j)buttons->at(j)->setChecked(j==slot);
     for(int n=0;n<4;++n) {
@@ -119,16 +120,16 @@ for(int slot=0;slot<12;++slot){
     const QString keyId=QStringLiteral("button%1/").arg(slot);
     auto *keyBtn=new QToolButton;
     buttons->append(keyBtn);
-    keyBtn->setText(prefs->value(keyId+"label",QStringLiteral("+ Действие")).toString());
+    keyBtn->setText(prefs->value(keyId+"label",deckNames.at(slot)).toString());
     keyBtn->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
     keyBtn->setCheckable(true);keyBtn->setMinimumSize(104,88);
     keyBtn->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Expanding);
-    keyBtn->setStyleSheet("QToolButton{background:#151c22;border:1px solid #343d46;border-radius:12px;font-weight:bold;color:white;padding:6px;}QToolButton:hover{background:#22363a;}QToolButton:checked{background:#13332f;border:2px solid #51edc9;}");
+    keyBtn->setStyleSheet("QToolButton{background:#151c22;border:1px solid #343d46;border-radius:12px;font-size:16px;font-weight:bold;color:white;padding:6px;}QToolButton:hover{background:#22363a;}QToolButton:checked{background:#13332f;border:2px solid #51edc9;}");
     QPixmap pix(96,96);pix.fill(Qt::transparent);
     QPainter painter(&pix);painter.setPen(QColor(deckColors.at(slot)));
-    QFont iconFont("Segoe UI Symbol");iconFont.setPixelSize(62);painter.setFont(iconFont);
+    QFont iconFont("Segoe UI Symbol");iconFont.setPixelSize(76);painter.setFont(iconFont);
     painter.drawText(pix.rect(),Qt::AlignCenter,deckSymbols.at(slot));painter.end();
-    keyBtn->setIcon(QIcon(pix));keyBtn->setIconSize(QSize(46,46));
+    keyBtn->setIcon(QIcon(pix));keyBtn->setIconSize(QSize(58,58));
     keys->addWidget(keyBtn,1+slot/4,slot%4);
     keys->setRowStretch(1+slot/4,1);keys->setColumnStretch(slot%4,1);
     auto *shortcut=new QShortcut(QKeySequence::fromString(prefs->value(keyId+"shortcut").toString(),QKeySequence::PortableText),this);
@@ -137,7 +138,11 @@ for(int slot=0;slot<12;++slot){
     connect(keyBtn,&QToolButton::clicked,deckBody,[this,prefs,editKeys,slot,selectMacro,keyId,feedback,keyBtn](){
         selectMacro(slot);
         const auto parts=prefs->value(keyId+"steps").toStringList();
-        if(editKeys->isChecked()||parts.isEmpty())return;
+        if(editKeys->isChecked()||parts.isEmpty()){
+            feedback->setText(QStringLiteral("Настройте действия справа и сохраните макрос."));
+            return;
+        }
+        feedback->clear();
         // Validate targets before executing a sequence.
         for (const auto &part : parts) {
             if (part == "record") continue;
