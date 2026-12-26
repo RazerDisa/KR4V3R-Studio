@@ -133,7 +133,8 @@ if (App()->IsPortableMode() && qApp->property("studioTransferOwner").toBool()) {
             QMessageBox::warning(this,transferTitle,QStringLiteral("Не удалось сохранить задание."));return;
         }
         restart=true;
-        if (!close() && !restart) QFile::remove(StudioTransfer::pending());
+        close();
+        if (!restart) QFile::remove(StudioTransfer::pending());
     });
     if (qEnvironmentVariable("KR4V3R_UI_CHECK")=="1")
         QTimer::singleShot(20000,migrationAction,[migrationAction]() {migrationAction->trigger();});
