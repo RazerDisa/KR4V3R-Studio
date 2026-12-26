@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Таймер — Stream Panel</title>
+<!--
+  Таймер на экране стрима. В OBS: Источники → + → Браузер → адрес http://localhost:3000/timer.html?name=Перерыв
+  Параметры адреса (необязательно):
+    ?name=Перерыв — какой таймер показывать (без name — все запущенные);
+    ?classic=1 — прежний вид без карточки и шкалы;
+    ?title=0 — без названия; ?size=80 — размер цифр в пикселях; ?color=ffffff — цвет;
+    ?done=Скоро начнём — текст, когда время вышло (?done=0 — оставить 00:00); ?hide=1 — прятать остановленный таймер.
+-->
+<style>
+  html, body { margin: 0; background: transparent; overflow: hidden; }
+  body {
+    font-family: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+    color: var(--color, #fff);
+    text-shadow: 0 2px 6px rgba(0, 0, 0, .75), 0 0 2px rgba(0, 0, 0, .9);
+    padding: 12px;
+  }
+  .list { display: flex; flex-direction: column; gap: calc(var(--size, 64px) * .25); align-items: flex-start; }
+  .t { display: flex; flex-direction: column; line-height: 1; }
+  .name { font-size: calc(var(--size, 64px) * .38); font-weight: 600; margin-bottom: calc(var(--size, 64px) * .08); opacity: .92; }
+  .time { font-size: var(--size, 64px); font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+  .t.paused .time { opacity: .65; }
+  .t.done .time { color: #ff4d4d; animation: blink 1s steps(2, start) 6; }
+  @keyframes blink { to { visibility: hidden; } }
+  body:not(.classic) {
+    padding:0; text-shadow:none;
+    --unit:min(var(--size,64px),41vh,13vw);
+    --mint:#51edc9;
+  }
+  body:not(.classic) .list { gap:8px; }
+  body:not(.classic) .t {
+    box-sizing:border-box; width:100%; max-width:calc(var(--size,64px) * 9.375);
+    display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center;
+    padding:calc(var(--unit) * .41) calc(var(--unit) * .44); gap:calc(var(--unit) * .24);
+    background:linear-gradient(112deg,rgba(17,42,44,.96),rgba(12,17,23,.94) 64%);
+    border:1px solid #41615e; border-radius:calc(var(--unit) * .3);
+  }
+  body:not(.classic) .name {
+    margin:0; opacity:1; font-size:calc(var(--unit) * .45); line-height:1.16;
+    overflow-wrap:anywhere; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2;
+  }
+  body:not(.classic) .time {
+    font-size:var(--unit); text-align:right; white-space:nowrap; letter-spacing:0;
+  }
+  body:not(.classic) .time:first-child {grid-column:1/-1;text-align:center}
+  body:not(.classic) .time.long {font-size:calc(var(--unit) * .71)}
+  body:not(.classic) .done .time {
+    animation:none; color:var(--mint); font-size:calc(var(--unit) * .46);
+    max-width:48vw; overflow:hidden; text-overflow:ellipsis;
+  }
+  .track {grid-column:1/-1; height:calc(var(--unit) * .125); background:#344149; border-radius:99px; overflow:hidden}
+  .fill {height:100%; border-radius:inherit; background:var(--mint); transform-origin:left}
+  .paused .fill {background:#ffc36a}
+  @media(prefers-reduced-motion:no-preference) {
+    .running .fill.live {transition:transform .2s linear}
+  }
+</style>
+</head>
+<body>
+<div class="list" id="list"></div>
+<script>
+  const params = new URLSearchParams(location.search);
+  const classic = params.get('classic') === '1';
+  document.body.classList.toggle('classic',classic);
+  const want = (params.get('name') || '').trim().toLowerCase();
+  const showTitle = params.get('title') !== '0';
+  const doneText = params.get('done') ?? 'Время вышло!';
+  const hideStopped = params.get('hide') === '1';
+  if (params.get('size')) document.body.style.setProperty('--size', `${Math.max(12, Math.min(400, Number(params.get('size')) || 64))}px`);
+  if (/^[0-9a-f]{3,8}$/i.test(params.get('color') || '')) document.body.style.setProperty('--color', `#${params.get('color')}`);
+
+  let timers = [];
+  let offset = 0;
+  const now = () => Date.now() + offset;
+  const pad = (n) => String(n).padStart(2, '0');
+  function fmt(ms) {
+    const t = Math.ceil(Math.max(0, ms) / 1000);
+    const hh = Math.floor(t / 3600);
+    return hh ? `${hh}:${pad(Math.floor(t / 60) % 60)}:${pad(t % 60)}` : `${pad(Math.floor(t / 60))}:${pad(t % 60)}`;
+  }
+
+  function visible() {
+    if (want) return timers.filter((t) => t.name.toLowerCase() === want && !(hideStopped && t.status === 'idle'));
+    return timers.filter((t) => t.status === 'running' || t.status === 'paused');
+  }
+
+  function render() {
+    const list = document.getElementById('list');
+    list.replaceChildren(...visible().map((t) => {
+      const el = document.createElement('div');
+      el.className = `t ${t.status}`;
+      if (showTitle) {
+        const n = document.createElement('div');
+        n.className = 'name';
+        n.textContent = t.name;
+        el.append(n);
+      }
+      const v = document.createElement('div');
+      v.className = 'time';
+      v.dataset.id = t.id;
+      el.append(v);
+      if (!classic) {
+        const track = document.createElement('div');
+        const fill = document.createElement('div');
+        track.className = 'track';
+        fill.className = 'fill';
+        track.append(fill);
+        el.append(track);
+      }
+      return el;
+    }));
+    tick();
+  }
+
+  function tick() {
+    for (const v of document.querySelectorAll('.time')) {
+      const t = timers.find((x) => x.id === v.dataset.id);
+      if (!t) continue;
+      const done = t.status === 'done';
+      const left = done ? 0 : t.status === 'running' ? Math.max(0, t.endsAt - now()) : t.left;
+      const text = done && doneText && doneText !== '0' ? doneText : fmt(left);
+      if (v.textContent !== text) {
+        v.textContent = text;
+        v.classList.toggle('long', text.length > 5);
+      }
+      if (classic) continue;
+      const fill = v.nextElementSibling.firstElementChild;
+      const fraction = t.duration > 0 ? Math.min(1, Math.max(0, left / t.duration)) : 0;
+      if (fill.dataset.fraction === String(fraction)) continue;
+      fill.classList.toggle('live', !!fill.dataset.fraction && fraction > 0);
+      fill.dataset.fraction = String(fraction);
+      fill.style.transform = 'scaleX(' + fraction + ')';
+    }
+  }
+  setInterval(tick, 200);
+
+  function connect() {
+    const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?role=overlay`);
+    ws.onmessage = (e) => {
+      const m = JSON.parse(e.data);
+      if (m.type === 'timers') {
+        if (m.now) offset = m.now - Date.now();
+        timers = m.timers || [];
+        render();
+      }
+    };
+    ws.onclose = () => setTimeout(connect, 2000);
+  }
+  connect();
+</script>
+</body>
+</html>
+

@@ -124,3 +124,6 @@ body{font-family:"Segoe UI",sans-serif}
 :focus-visible{outline:2px solid #52ebc6;outline-offset:2px}
 @media(min-width:950px){.topbar{padding:14px 20px}.card{padding:17px}.scene-grid{gap:12px}}
 """)
+
+# Serve the Studio overlay at the existing Stream Panel URL.
+(root / 'timer.html').write_bytes(Path(__file__).with_name('timer.html').read_bytes())
