@@ -1,0 +1,88 @@
+<!doctype html><html lang="ru"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KR4V3R Studio · Микшер</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0b0f13;color:#eff5f8;font:16px/1.5 system-ui}
+main,header{max-width:1120px;margin:auto;padding:24px}header{border-bottom:1px solid #293237;font-size:21px;font-weight:700}
+b,small{color:#52e6c6}small{float:right;font-size:13px;margin-top:6px}
+h1{font-size:clamp(26px,4vw,40px);margin:16px 0 0}p{color:#aab8c4;margin:8px 0 26px}
+section,nav{display:flex;gap:12px;flex-wrap:wrap;margin:14px 0}
+section{padding:20px;background:#141b21;border:1px solid #283339;border-radius:16px;align-items:center}
+button,label.file{color:#eef4f7;background:#202b34;border:1px solid #37454e;padding:11px 16px;border-radius:10px;font:inherit;cursor:pointer}
+button:hover,label.file:hover{border-color:#52e6c6}button[aria-pressed=true]{background:#52e6c6;color:#081d19}
+article{flex:1 1 200px;min-width:0}strong{font-size:19px}span{display:block;color:#aab8c4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;margin:6px 0 14px}
+label.file{position:relative;display:inline-block;font-size:14px}label.file:focus-within{outline:2px solid white}
+input[type=file]{opacity:0;position:absolute;inset:0;width:100%;cursor:pointer}
+div{flex:1 1 175px;padding:14px;border-radius:12px;background:#0e151b;color:var(--c)}
+output{float:right;font-weight:bold}input[type=range]{width:100%;height:28px;accent-color:var(--c);margin:12px 0 0}
+article button{font-size:14px}footer{margin-top:24px;color:#99acb7}
+@media(max-width:600px){main,header{padding:14px}article,div{flex-basis:100%}section{padding:14px}div{padding:9px}nav button{flex:auto;padding:8px;font-size:14px}}
+</style>
+<header><small>● Локально</small><b>▷</b> KR4V3R Studio</header>
+<main><h1>Микшер звука</h1>
+<p>Выберите аудиофайлы и сравните три микса. В наушники или колонки поступает только выбранный микс. Трансляция и запись не запускаются.</p>
+<strong>Что прослушать</strong><nav></nav>
+<aside></aside><footer role="status">Начните с небольшой громкости устройства.</footer></main>
+<script>
+const names=['Я слышу','Эфир','Запись'], colors=['#52e6c6','#70b8ff','#c6a2ff'];
+const ctx=new AudioContext(), statusLine=document.querySelector('footer');
+const buses=names.map((name,i)=>{
+  const node=ctx.createGain();
+  node.gain.value=Number(i===0);
+  node.connect(ctx.destination);
+  const button=document.createElement('button');
+  button.textContent=name;
+  button.setAttribute('aria-pressed',String(i===0));
+  document.querySelector('nav').append(button);
+  button.onclick=()=>{
+    buses.forEach((b,j)=>{
+      b.node.gain.value=Number(i===j);
+      b.button.setAttribute('aria-pressed',String(i===j));
+    });
+    statusLine.textContent='Прослушивание • '+name;
+  };
+  return {node,button};
+});
+function strip(title,levels){
+  const row=document.createElement('section');
+  row.innerHTML='<article><strong></strong><span>Файл не выбран</span><label class="file">Выбрать файл<input type="file" accept="audio/*"></label> <button>Пуск</button></article>';
+  row.querySelector('strong').textContent=title;
+  document.querySelector('aside').append(row);
+  const audio=new Audio(), source=ctx.createMediaElementSource(audio);
+  const play=row.querySelector('button'), picker=row.querySelector('input');
+  picker.onchange=()=>{
+    const file=picker.files[0];
+    if(!file)return;
+    audio.pause();
+    if(audio.src)URL.revokeObjectURL(audio.src);
+    audio.src=URL.createObjectURL(file);
+    row.querySelector('span').textContent=file.name;
+  };
+  play.onclick=async()=>{
+    if(!audio.src){picker.click();return}
+    if(!audio.paused){audio.pause();return}
+    try{await ctx.resume();await audio.play()}
+    catch{statusLine.textContent='Не удалось воспроизвести файл. Попробуйте WAV или MP3.'}
+  };
+  audio.onplay=()=>play.textContent='Пауза';
+  audio.onpause=()=>play.textContent='Пуск';
+  levels.forEach((v,i)=>{
+    const cell=document.createElement('div');
+    cell.style.setProperty('--c',colors[i]);
+    cell.innerHTML='<output>'+v+'%</output>'+names[i]+'<input type="range" min="0" max="100">';
+    row.append(cell);
+    const slider=cell.querySelector('input'), gain=ctx.createGain();
+    slider.setAttribute('aria-label',title+' · '+names[i]);
+    slider.value=v;
+    gain.gain.value=v/100;
+    source.connect(gain).connect(buses[i].node);
+    slider.oninput=()=>{
+      cell.querySelector('output').value=slider.value+'%';
+      gain.gain.setTargetAtTime(slider.value/100,ctx.currentTime,.005);
+    };
+  });
+}
+strip('Заказы музыки',[15,60,0]);
+strip('Алерты',[25,80,0]);
+strip('Озвучка',[35,70,0]);
+</script></html>
