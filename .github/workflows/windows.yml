@@ -1,0 +1,54 @@
+name: KR4V3R Studio Windows
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['native/**', 'audio.hpp', 'test.cpp', 'donate*']
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: g++ -std=c++17 -Wall -Wextra -Werror test.cpp -o check && ./check
+      - run: node donate.test.cjs
+  build:
+    needs: checks
+    runs-on: windows-2022
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: obsproject/obs-studio
+          ref: '32.1.2'
+          path: upstream
+          submodules: recursive
+          fetch-depth: 0
+          persist-credentials: false
+      - run: python native/apply.py upstream
+      - run: cmake --preset windows-x64 -DENABLE_WHATSNEW=OFF -DENABLE_UPDATER=OFF -DENABLE_VIRTUALCAM=OFF
+        working-directory: upstream
+      - run: cmake --build build_x64 --config RelWithDebInfo --parallel 4
+        working-directory: upstream
+      - run: cmake --install build_x64 --config RelWithDebInfo --prefix ../package
+        working-directory: upstream
+      - shell: pwsh
+        run: |
+          if (!(Test-Path package/bin/64bit/obs64.exe)) { throw "Missing application" }
+          if (!(Test-Path package/obs-plugins/64bit/obs-browser.dll)) { throw "Missing browser" }
+          Copy-Item upstream/COPYING package/
+          Copy-Item README.md package/
+          New-Item package/portable_mode.txt -ItemType File
+          Set-Content package/KR4V3R-Studio.cmd '@echo off','cd /d "%~dp0bin\64bit"','start "" obs64.exe --portable' -Encoding ascii
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KR4V3R-Studio-windows-x64
+          path: |
+            package/
+            !package/**/*.pdb
