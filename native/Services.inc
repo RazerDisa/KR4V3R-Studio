@@ -13,6 +13,7 @@ for (int i = 0; i < 2; ++i) {
     connect(worker, &QProcess::readyReadStandardOutput, body, [worker, status]() {
         while (worker->canReadLine()) {
             const auto response = worker->readLine().trimmed();
+            if(response.startsWith("ACCOUNT "))qApp->setProperty("studioUser",QJsonDocument::fromJson(response.mid(8)).object().toVariantMap());
             if (response == "STUDIO_READY") status->setText(QStringLiteral("Работает"));
             if (response == "STUDIO_BUSY") status->setText(QStringLiteral("Порт занят"));
         }
@@ -20,7 +21,8 @@ for (int i = 0; i < 2; ++i) {
     connect(worker, &QProcess::errorOccurred, body, [status](QProcess::ProcessError) {
         status->setText(QStringLiteral("Ошибка запуска"));
     });
-    connect(worker, &QProcess::finished, body, [status](int code, QProcess::ExitStatus) {
+    connect(worker, &QProcess::finished, body, [status,moduleName](int code, QProcess::ExitStatus) {
+        if(moduleName=="panel")qApp->setProperty("studioUser",QVariant());
         if (code == 0) status->setText(QStringLiteral("Запустить"));
         else if (status->text() != QStringLiteral("Порт занят")) status->setText(QStringLiteral("Ошибка"));
     });

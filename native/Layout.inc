@@ -1,0 +1,73 @@
+auto *layoutKey=nav(12,QStringLiteral("Панели"),QStringLiteral("Редактор рабочего пространства"),[this,prefs,arrangeStudio,openStudioDock](){
+    QDialog dialog(this);
+    dialog.setWindowTitle(QStringLiteral("Рабочее пространство"));
+    dialog.resize(820,525);
+    auto *v=new QVBoxLayout(&dialog);
+    auto *title=new QLabel(QStringLiteral("Редактор рабочего пространства"));
+    title->setStyleSheet("font-size:23px;font-weight:700;");
+    v->addWidget(title);
+    auto *hint=new QLabel(QStringLiteral("Выберите панели. Перетащите их за заголовки в основном окне, затем сохраните раскладку."));
+    hint->setWordWrap(true);v->addWidget(hint);
+    auto *line=new QHBoxLayout;
+    auto *layouts=new QComboBox;
+    auto refresh=[prefs,layouts](){
+        layouts->clear();prefs->beginGroup("studioLayouts");layouts->addItems(prefs->childKeys());prefs->endGroup();
+    };
+    refresh();
+    line->addWidget(layouts,1);
+    auto add=[line](QString text,auto action){
+        auto *b=new QPushButton(text);line->addWidget(b);
+        QObject::connect(b,&QPushButton::clicked,b,action);
+    };
+    add(QStringLiteral("Применить"),[this,layouts,prefs,&dialog](){
+        if(!layouts->currentText().isEmpty()&&restoreState(prefs->value("studioLayouts/"+layouts->currentText()).toByteArray()))dialog.accept();
+    });
+    add(QStringLiteral("Сохранить как…"),[this,prefs,refresh,layouts,&dialog](){
+        const auto key=QInputDialog::getText(&dialog,QStringLiteral("Раскладка"),QStringLiteral("Название")).trimmed();
+        if(key.isEmpty()||key.contains('/')||key.contains('\\'))return;
+        if(layouts->findText(key)>=0&&QMessageBox::question(&dialog,QStringLiteral("Раскладка"),QStringLiteral("Обновить сохранённое расположение?"))!=QMessageBox::Yes)return;
+        prefs->setValue("studioLayouts/"+key,saveState());prefs->sync();refresh();layouts->setCurrentText(key);
+    });
+    add(QStringLiteral("Стандартная"),[arrangeStudio,&dialog](){arrangeStudio();dialog.accept();});
+    v->addLayout(line);
+    auto *columns=new QHBoxLayout;
+    auto *screenPreview=new QLabel;
+    screenPreview->setMinimumSize(320,210);
+    screenPreview->setAlignment(Qt::AlignCenter);
+    auto update=[this,screenPreview](){screenPreview->setPixmap(grab().scaled(470,330,Qt::KeepAspectRatio,Qt::SmoothTransformation));};
+    update();columns->addWidget(screenPreview,2);
+    auto *area=new QScrollArea;area->setWidgetResizable(true);
+    auto *choices=new QWidget;auto *list=new QVBoxLayout(choices);
+    list->addWidget(new QLabel(QStringLiteral("Видимые панели")));
+    for(auto *w:findChildren<QDockWidget *>(QString(),Qt::FindDirectChildrenOnly)){
+        if(w->windowTitle().isEmpty())continue;
+        auto *check=new QCheckBox(w->windowTitle());
+        check->setChecked(!w->isHidden());list->addWidget(check);
+        connect(check,&QCheckBox::clicked,w,[w](bool on){w->setVisible(on);if(on)w->raise();});
+        connect(check,&QCheckBox::clicked,&dialog,[&dialog,update](){QTimer::singleShot(90,&dialog,update);});
+    }
+    list->addStretch();area->setWidget(choices);columns->addWidget(area,1);v->addLayout(columns,1);
+    auto *web=new QPushButton(QStringLiteral("+   Добавить веб-панель"));
+    v->addWidget(web);
+    connect(web,&QPushButton::clicked,&dialog,[this,&dialog,openStudioDock](){
+        QDialog form(&dialog);form.setWindowTitle(QStringLiteral("Добавить веб-панель"));
+        auto *stack=new QVBoxLayout(&form);
+        auto *name=new QLineEdit;name->setPlaceholderText(QStringLiteral("Название"));
+        auto *address=new QLineEdit;address->setPlaceholderText("https://");
+        auto *buttons=new QDialogButtonBox(QDialogButtonBox::Ok|QDialogButtonBox::Cancel);
+        stack->addWidget(name);stack->addWidget(address);stack->addWidget(buttons);
+        connect(buttons,&QDialogButtonBox::accepted,&form,&QDialog::accept);
+        connect(buttons,&QDialogButtonBox::rejected,&form,&QDialog::reject);
+        form.resize(420,180);
+        if(form.exec()!=QDialog::Accepted)return;
+        const QUrl url(address->text().trimmed(),QUrl::StrictMode);
+        const auto caption=name->text().trimmed();
+        if(caption.isEmpty()||extraBrowserDockNames.contains(caption)||!url.isValid()||url.host().isEmpty()||
+           !url.userInfo().isEmpty()||!(url.scheme()=="https"||(url.scheme()=="http"&&(url.host()=="localhost"||url.host()=="127.0.0.1")))){
+            QMessageBox::information(&dialog,QStringLiteral("Веб-панель"),QStringLiteral("Введите уникальное имя и адрес HTTPS или локальный HTTP."));return;
+        }
+        openStudioDock(caption,url.toString());dialog.accept();
+    });
+    if(qEnvironmentVariable("KR4V3R_UI_CHECK")=="1")QTimer::singleShot(750,&dialog,[&dialog](){dialog.grab().save("studio-layout.png");dialog.accept();});
+    dialog.exec();
+});

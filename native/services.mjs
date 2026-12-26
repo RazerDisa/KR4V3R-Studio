@@ -24,6 +24,8 @@ try {
     if (mode === 'panel') {
         const {startPanel} = await import('./panel/lib/panel-server.js');
         service = await startPanel({dataDir:path.join(dir,'data'),configPath:path.join(dir,'config.json')});
+        const publish=()=>{ const s=service.twitch.publicState(); process.stdout.write("ACCOUNT "+JSON.stringify({name:s.loggedIn?s.user?.displayName:"",online:!!(s.loggedIn&&s.eventsub==="connected"),viewers:s.stream?.live?s.stream.viewers:null})+"\n"); };
+        service.twitch.on("state",publish); publish();
     } else {
         const {startServer} = await import('./donate/lib/app.js');
         service = await startServer({dataDir:dir,host:'127.0.0.1',port:3777});

@@ -7,18 +7,23 @@ ui->mixerDock->setWindowTitle(QStringLiteral("Микшер звука"));
 ui->transitionsDock->setWindowTitle(QStringLiteral("Переходы"));
 controlsDock->setWindowTitle(QStringLiteral("Управление"));
 setStyleSheet(styleSheet() + QStringLiteral(R"QSS(
-QMainWindow { background: #090e12; }
+QMainWindow { background:#090c10; }
+QDockWidget QPushButton {border-radius:7px;padding:7px;background:#1a222b;border:1px solid #35404b;color:#eff8fa;}
+QDockWidget QPushButton:hover {border-color:#47dfbe;}
+QDockWidget QToolBar{background:#12181e;border:0;}
+QDockWidget QToolButton:hover {background:#223b3b;}
+QDockWidget QToolButton{padding:4px;border-radius:6px;}
 QMainWindow::separator { background:#090e12; width:6px; height:6px; }
 QMainWindow::separator:hover { background:#368f83; }
 QDockWidget { color:#edf4f6; background:#141b21; border:1px solid #293238; }
-QDockWidget::title { background:#1b2229; padding:8px 10px; text-align:left; }
+QDockWidget::title { background:#1b2229; padding:10px 12px; text-align:left;font-size:15px;font-weight:bold;border-top-left-radius:9px;border-top-right-radius:9px; }
 QDockWidget QAbstractItemView { background:#131a20; alternate-background-color:#172028;
  color:#e4eaee; selection-background-color:#1b4644; selection-color:#83ffe1; border:none; }
 QDockWidget QAbstractItemView::item:hover { background:#20343b; }
 QDockWidget QAbstractItemView::item:selected { background:#1b4644; color:#8effe5; }
 QTabBar::tab { background:#141c22; color:#bdcbd3; padding:7px; border-bottom:2px solid #232f38; }
 QTabBar::tab:selected { background:#183334; color:#70f5d6; border-bottom:2px solid #50e8c5; }
-QToolBar#StudioTop, QToolBar#StudioRail { background:#0f151a; border:none; spacing:4px; padding:4px; }
+QToolBar#StudioTop, QToolBar#StudioRail { background:#0f151a; border:none; spacing:2px; padding:4px; }
 QWidget#StudioHead { background:#0f151a; color:#d5e0e5; }
 QWidget#StudioHead QLabel { background:transparent; color:#c2d0d7; }
 QWidget#StudioHead QPushButton, QWidget#StudioHome QPushButton {
@@ -31,7 +36,7 @@ QToolBar#StudioRail QToolButton {background:transparent;color:#abbcc6;border:non
 QToolBar#StudioRail QToolButton:hover {background:#203238;color:white;}
 QToolBar#StudioRail QToolButton:checked {background:#193e3c;color:#64f0cf;}
 )QSS"));
-ui->scenes->setStyleSheet(QStringLiteral("QListWidget::item { padding:8px 4px; border-radius:5px; margin:2px; }"));
+ui->scenes->setStyleSheet(QStringLiteral("QListWidget::item:selected {border:1px solid #4deac2;background:#16332f;} QListWidget::item { padding:5px; border:1px solid #252e37; border-radius:8px; margin:3px; font-size:14px; }"));
 auto *headBar = new QToolBar(QStringLiteral("Строка эфира"), this);
 headBar->setObjectName("StudioTop");
 headBar->setMovable(false);
@@ -45,10 +50,16 @@ auto *headLayout = new QHBoxLayout(headRow);
 headLayout->setContentsMargins(8,3,8,3);
 headLayout->setSpacing(10);
 headBar->addWidget(headRow);
-auto *studioBrand = new QLabel(QStringLiteral("<span style='color:#54eaca'>▶</span>  KR4V3R <span style='color:#54eaca'>Studio</span>"), headRow);
-studioBrand->setStyleSheet("font: bold 19px 'Segoe UI'; color:#f7fbff;");
+auto *studioBrand = new QLabel(QStringLiteral("<span style='color:#54eaca'>▷</span>  KR4V3R <span style='color:#54eaca'>Studio</span>"), headRow);
+studioBrand->setStyleSheet("font: bold 23px 'Segoe UI'; color:#f7fbff;");
 headLayout->addWidget(studioBrand);
 headLayout->addSpacing(12);
+auto *channelBadge=new QPushButton(headRow);
+channelBadge->setText(QStringLiteral("Twitch  ▾"));
+channelBadge->setIconSize(QSize(30,30));
+headLayout->addWidget(channelBadge);
+auto *watchers=new QLabel(headRow);
+auto *connection=new QLabel(QStringLiteral("○  Twitch"),headRow);
 auto *sceneBadge = new QLabel(headRow);
 sceneBadge->setTextFormat(Qt::PlainText);
 sceneBadge->setMinimumWidth(0);
@@ -57,7 +68,7 @@ headLayout->addWidget(sceneBadge,1);
 auto *fpsBadge = new QLabel(headRow);
 headLayout->addWidget(fpsBadge);
 auto *liveBadge = new QLabel(headRow);
-headLayout->addWidget(liveBadge);
+headLayout->addWidget(liveBadge);headLayout->addWidget(watchers);headLayout->addWidget(connection);
 auto *btnRec = new QPushButton(headRow);
 auto *btnLive = new QPushButton(headRow);
 headLayout->addWidget(btnRec);
@@ -67,9 +78,18 @@ connect(btnLive, &QPushButton::clicked, this, [this]() { StreamActionTriggered()
 auto *beat = new QTimer(headRow);
 beat->setInterval(1000);
 auto updateHead = [this, headRow, sceneBadge, fpsBadge, liveBadge, btnRec, btnLive,
-                   elapsedStudio=QElapsedTimer(), stateStudio=-1]() mutable {
+                   channelBadge,connection,watchers,prefs,elapsedStudio=QElapsedTimer(), stateStudio=-1]() mutable {
     if (!outputHandler || isMinimized() || !isVisible()) return;
     const bool liveNow = StreamingActive();
+    const auto accountStatus=qApp->property("studioUser").toMap();
+    const auto account=accountStatus.value("name").toString();
+    const auto login=account.isEmpty()?prefs->value("workspace/channel").toString():account;
+    channelBadge->setText((login.isEmpty()?QStringLiteral("Канал"):login.left(18))+QStringLiteral("  ▾"));
+    channelBadge->setVisible(headRow->width()>860);
+    connection->setVisible(headRow->width()>1020);
+    connection->setText(accountStatus.value("online").toBool()?QStringLiteral("<font color='#49eeb7'>●</font> Twitch"):QStringLiteral("○ Twitch"));
+    watchers->setVisible(headRow->width()>1130 && liveNow && !accountStatus.value("viewers").isNull() && prefs->value("workspace/audience",false).toBool());
+    watchers->setText(QString::number(accountStatus.value("viewers").toInt())+QStringLiteral(" зрителей"));
     const bool recNow = RecordingActive();
     const bool busy = streamingStarting || streamingStopping;
     if (liveNow && !elapsedStudio.isValid()) elapsedStudio.start();
@@ -154,6 +174,11 @@ auto showChat = [this,channelBox,homeDock,prefs,openStudioDock]() {
     prefs->setValue("workspace/channel",login);
 };
 quickButton(QStringLiteral("Открыть чат"), showChat);
+connect(channelBadge,&QPushButton::clicked,home,[homeDock,showDockStudio,channelBox](){showDockStudio(homeDock);channelBox->setFocus();});
+auto *countOption=new QCheckBox(QStringLiteral("Число зрителей в шапке"),home);
+countOption->setChecked(prefs->value("workspace/audience",false).toBool());
+homeLayout->addWidget(countOption);
+connect(countOption,&QCheckBox::toggled,home,[prefs](bool on){prefs->setValue("workspace/audience",on);});
 connect(channelBox,&QLineEdit::returnPressed,home,showChat);
 #else
 channelBox->setEnabled(false);
@@ -183,15 +208,20 @@ rail->toggleViewAction()->setVisible(false);
 addToolBar(Qt::LeftToolBarArea,rail);
 auto *railGroup = new QButtonGroup(rail);
 // STUDIO_ICONS
+auto *collapse=new QToolButton(rail);
+collapse->setText(QStringLiteral("☰"));
+collapse->setToolTip(QStringLiteral("Свернуть или развернуть меню"));
+collapse->setFixedHeight(31);rail->addWidget(collapse);
+// STUDIO_THUMBS
 auto nav = [rail,railGroup,studioIcon](int glyph,const QString &shortName,const QString &label,auto callback) {
     auto *key = new QToolButton(rail);
-    key->setFixedSize(70,60);
+    key->setFixedSize(132,40);
     key->setAccessibleName(label);
     key->setToolTip(label);
     key->setIcon(studioIcon(glyph));
     key->setIconSize(QSize(23,23));
-    key->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
-    key->setStyleSheet("font: 11px 'Segoe UI';");
+    key->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    key->setStyleSheet("font: 13px 'Segoe UI';text-align:left;");
     key->setText(shortName);
     key->setCheckable(true);
     railGroup->addButton(key);
@@ -201,17 +231,11 @@ auto nav = [rail,railGroup,studioIcon](int glyph,const QString &shortName,const 
 };
 auto *homeKey = nav(0,QStringLiteral("Эфир"),QStringLiteral("Эфир и чат"),[homeDock,showDockStudio]() {showDockStudio(homeDock);});
 homeKey->setChecked(true);
-nav(1,QStringLiteral("Сцены"),QStringLiteral("Сцены и источники"),[this,showDockStudio]() {
-    showDockStudio(ui->scenesDock);
-    showDockStudio(ui->sourcesDock);
-});
-nav(2,QStringLiteral("Звук"),QStringLiteral("Микшер и мониторинг"),[this,panel,showDockStudio,reloadStudio]() {
-    reloadStudio();
-    showDockStudio(ui->mixerDock);
-    showDockStudio(panel);
-});
-nav(3,QStringLiteral("Пульт"),QStringLiteral("Пульт"),[deck,showDockStudio]() {showDockStudio(deck);});
+// STUDIO_EDITOR
+// STUDIO_PAGES
+nav(10,QStringLiteral("Записи"),QStringLiteral("Открыть папку записей"),[this](){ui->actionShow_Recordings->trigger();});
 #ifdef BROWSER_AVAILABLE
+nav(11,QStringLiteral("Алерты"),QStringLiteral("Озвучка, алерты и награды"),[openStudioDock](){openStudioDock(QStringLiteral("Stream Panel TTS"),QStringLiteral("http://127.0.0.1:3000/tts"));});
 nav(4,QStringLiteral("Сборы"),QStringLiteral("Сборы Donate Goal"),[openStudioDock]() {
     openStudioDock(QStringLiteral("Donate Goal"),QStringLiteral("http://localhost:3777/"));
 });
@@ -248,16 +272,30 @@ auto arrangeStudio = [this,homeDock,panel,deck]() {
                                               ui->transitionsDock,controlsDock.data(),deck,panel,homeDock}) w->show();
     ui->mixerDock->raise();
     homeDock->raise();
-    resizeDocks({ui->scenesDock,homeDock},{qBound(180,width()/6,320),qBound(285,width()/4,410)},Qt::Horizontal);
+    resizeDocks({ui->scenesDock,homeDock},{qBound(180,width()/5,320),qBound(285,width()/4,410)},Qt::Horizontal);
     resizeDocks({ui->scenesDock,ui->sourcesDock},{height()*44/100,height()*56/100},Qt::Vertical);
     resizeDocks({ui->mixerDock},{qBound(145,height()/4,290)},Qt::Vertical);
 };
+// STUDIO_LAYOUT
+auto railMode=[railGroup,collapse,prefs](bool compact){
+    for(auto *btn:railGroup->buttons()){
+        auto *key=qobject_cast<QToolButton *>(btn);
+        if(!key)continue;
+        key->setFixedSize(compact?48:138,40);
+        key->setToolButtonStyle(compact?Qt::ToolButtonIconOnly:Qt::ToolButtonTextBesideIcon);
+    }
+    collapse->setFixedWidth(compact?48:138);
+    prefs->setValue("workspace/compact",compact);
+};
+railMode(prefs->value("workspace/compact",width()<1240).toBool());
+connect(collapse,&QToolButton::clicked,rail,[prefs,railMode](){railMode(!prefs->value("workspace/compact").toBool());});
 quickButton(QStringLiteral("Вернуть раскладку Studio"), [this,arrangeStudio]() {
     if (QMessageBox::question(this,QStringLiteral("Раскладка"),QStringLiteral("Вернуть стандартное расположение панелей Studio?"),
         QMessageBox::Yes|QMessageBox::No,QMessageBox::No)==QMessageBox::Yes) arrangeStudio();
 });
 if (!prefs->value("workspace/layout21",false).toBool()) {
     arrangeStudio();
+    if(config_get_bool(App()->GetUserConfig(),"BasicWindow","VerticalVolumeControl"))toggleMixerLayout();
     prefs->setValue("workspace/layout21",true);
 } else {
     const auto saved = QByteArray::fromBase64(config_get_string(App()->GetUserConfig(),"BasicWindow","DockState") ?

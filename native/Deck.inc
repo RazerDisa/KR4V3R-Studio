@@ -8,33 +8,71 @@ deckScroll->setWidget(deckBody);
 deck->setWidget(deckScroll);
 deckBody->setStyleSheet("QPushButton { background:#1b2932; color:#e7eef1; border-radius:6px; padding:10px; } "
                          "QPushButton:hover { background:#187862; }");
-auto *keys = new QGridLayout(deckBody);
-auto *editKeys = new QCheckBox(QStringLiteral("Настроить кнопки"), deckBody);
-keys->addWidget(editKeys, 0, 0, 1, 2);
-auto *feedback = new QLabel(QStringLiteral("Выберите пустую кнопку для настройки"), deckBody);
+auto *deckRow=new QHBoxLayout(deckBody);
+deckRow->setContentsMargins(14,14,14,14);
+deckRow->setSpacing(18);
+auto *keys=new QGridLayout;
+keys->setSpacing(10);
+deckRow->addLayout(keys,3);
+auto *editKeys=new QCheckBox(QStringLiteral("Редактировать кнопки"));
+auto *deckTitle=new QLabel(QStringLiteral("Пульт"));
+deckTitle->setStyleSheet("font-weight:700;font-size:25px;");
+keys->addWidget(deckTitle,0,0,1,2);
+keys->addWidget(editKeys,0,2,1,2);
+auto *feedback = new QLabel(QStringLiteral("Выберите пустую плитку, чтобы задать действия."), deckBody);
 feedback->setWordWrap(true);
-keys->addWidget(feedback, 5, 0, 1, 2);
+keys->addWidget(feedback,4,0,1,4);
+auto *side=new QWidget;
+auto *form=new QVBoxLayout(side);
+side->setMinimumWidth(255);
+side->setMaximumWidth(360);
+side->setObjectName("MacroSide");
+side->setStyleSheet("QWidget#MacroSide{background:#12191f;border-radius:12px;border:1px solid #2c343c;} QLineEdit,QComboBox,QKeySequenceEdit{padding:9px;color:white;background:#0b1116;border:1px solid #35414b;border-radius:7px;}");
+deckRow->addWidget(side,2);
+auto *heading=new QLabel(QStringLiteral("Редактор макроса"));
+heading->setStyleSheet("font-weight:bold;font-size:18px;");
+form->addWidget(heading);
+auto *label=new QLineEdit;
+label->setMaxLength(32);
+label->setPlaceholderText(QStringLiteral("Название"));
+form->addWidget(label);
+form->addWidget(new QLabel(QStringLiteral("Последовательность действий")));
+QList<QComboBox *> steps;
+for(int n=0;n<4;++n) {
+    auto *box=new QComboBox;
+    box->setMinimumContentsLength(12);
+    box->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    steps.append(box);
+    form->addWidget(box);
+}
+auto *binding=new QKeySequenceEdit;
+form->addWidget(new QLabel(QStringLiteral("Горячая клавиша в Studio")));
+form->addWidget(binding);
+form->addStretch();
+auto *saveMacro=new QPushButton(QStringLiteral("Сохранить макрос"));
+saveMacro->setStyleSheet("background:#52eac4;color:#071f1c;font-weight:bold;padding:11px;border-radius:8px;");
+auto *clearMacro=new QPushButton(QStringLiteral("Сбросить поля"));
+form->addWidget(saveMacro);form->addWidget(clearMacro);
+connect(clearMacro,&QPushButton::clicked,side,[steps,label,binding](){
+    for(auto *box:steps)box->setCurrentIndex(0);
+    binding->clear();label->clear();
+});
 auto *prefs = new QSettings(QCoreApplication::applicationDirPath() + "/../../config/studio-deck.ini",
                             QSettings::IniFormat, deckBody);
-for (int slot = 0; slot < 8; ++slot) {
-    auto *keyBtn = new QPushButton(deckBody);
-    const QString keyId = QStringLiteral("button%1/").arg(slot);
-    keyBtn->setText(prefs->value(keyId+"label", QStringLiteral("+ Действие")).toString());
-    keys->addWidget(keyBtn, 1+slot/2, slot%2);
-    connect(keyBtn, &QPushButton::clicked, deckBody, [this, keyBtn, editKeys, prefs, keyId, feedback]() {
-        auto parts = prefs->value(keyId+"steps").toStringList();
-        if (editKeys->isChecked() || parts.isEmpty()) {
-            QDialog editor(this);
-            editor.setWindowTitle(QStringLiteral("Настройка макроса"));
-            auto *form = new QVBoxLayout(&editor);
-            auto *label = new QLineEdit(prefs->value(keyId+"label").toString(), &editor);
-            label->setPlaceholderText(QStringLiteral("Название"));
-            label->setMaxLength(32);
-            form->addWidget(label);
-            form->addWidget(new QLabel(QStringLiteral("Действия по порядку"), &editor));
-            QList<QComboBox *> steps;
-            for (int n=0; n<4; ++n) {
-                auto *box = new QComboBox(&editor);
+const QStringList deckSymbols{"🎙","🎬","☆","●","🎮","💬","☕","⚑","↶","⏱","♫","🔔"};
+const QStringList deckColors{"#50eec6","#c698ff","#ffdb69","#ff6873","#61b4ff","#ae90ff","#6cfbd4","#ff82c5","#6fcbff","#ffb65c","#be8af9","#ff97c5"};
+auto buttons=std::make_shared<QList<QToolButton *>>();
+auto shortcuts=std::make_shared<QList<QShortcut *>>();
+auto slotId=std::make_shared<int>(0);
+auto selectMacro=[=](int slot) {
+    *slotId=slot;
+    const auto keyId=QStringLiteral("button%1/").arg(slot);
+    auto parts=prefs->value(keyId+"steps").toStringList();
+    label->setText(prefs->value(keyId+"label").toString());
+    binding->setKeySequence(shortcuts->at(slot)->key());
+    for(int j=0;j<buttons->size();++j)buttons->at(j)->setChecked(j==slot);
+    for(int n=0;n<4;++n) {
+        auto *box=steps.at(n);box->clear();
                 box->addItem(QStringLiteral("—"), QString());
                 obs_enum_scenes([](void *data, obs_source_t *src) {
                     static_cast<QComboBox *>(data)->addItem(QStringLiteral("Сцена • ")+QString::fromUtf8(obs_source_get_name(src)),
@@ -59,28 +97,47 @@ for (int slot = 0; slot < 8; ++slot) {
                     box->addItem(QStringLiteral("Источник недоступен"), parts.value(n));
                     box->setCurrentIndex(box->count()-1);
                 } else if (oldIndex >= 0) box->setCurrentIndex(oldIndex);
-                steps.append(box);
-                form->addWidget(box);
-            }
-            auto *actions = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel, &editor);
-            form->addWidget(actions);
-            connect(actions, &QDialogButtonBox::accepted, &editor, &QDialog::accept);
-            connect(actions, &QDialogButtonBox::rejected, &editor, &QDialog::reject);
-            if (editor.exec() != QDialog::Accepted) return;
-            parts.clear();
-            for (auto *step : steps) {
-                const auto cmd = step->currentData().toString();
-                if (!cmd.isEmpty()) parts.append(cmd);
-            }
-            const auto caption = parts.isEmpty() ? QStringLiteral("+ Действие") :
-                (label->text().trimmed().isEmpty() ? QStringLiteral("Макрос") : label->text().trimmed());
-            prefs->setValue(keyId+"steps", parts);
-            prefs->setValue(keyId+"label", caption);
-            prefs->sync();
-            keyBtn->setText(caption);
-            feedback->setText(prefs->status()==QSettings::NoError ? QStringLiteral("Сохранено") : QStringLiteral("Ошибка сохранения"));
-            return;
-        }
+    }
+};
+connect(saveMacro,&QPushButton::clicked,side,[=](){
+    const int slot=*slotId;
+    const auto keyId=QStringLiteral("button%1/").arg(slot);
+    const auto seq=binding->keySequence();
+    for(int i=0;i<shortcuts->size();++i)if(i!=slot&&!seq.isEmpty()&&shortcuts->at(i)->key()==seq){
+        feedback->setText(QStringLiteral("Эта комбинация уже назначена другой плитке."));return;
+    }
+    QStringList parts;
+    for(auto *box:steps)if(!box->currentData().toString().isEmpty())parts.append(box->currentData().toString());
+    auto text=label->text().trimmed();
+    if(text.isEmpty())text=parts.isEmpty()?QStringLiteral("+ Действие"):QStringLiteral("Макрос");
+    prefs->setValue(keyId+"label",text);prefs->setValue(keyId+"steps",parts);
+    prefs->setValue(keyId+"shortcut",seq.toString(QKeySequence::PortableText));prefs->sync();
+    buttons->at(slot)->setText(text);shortcuts->at(slot)->setKey(seq);
+    feedback->setText(prefs->status()==QSettings::NoError?QStringLiteral("Макрос сохранён"):QStringLiteral("Ошибка сохранения"));
+});
+for(int slot=0;slot<12;++slot){
+    const QString keyId=QStringLiteral("button%1/").arg(slot);
+    auto *keyBtn=new QToolButton;
+    buttons->append(keyBtn);
+    keyBtn->setText(prefs->value(keyId+"label",QStringLiteral("+ Действие")).toString());
+    keyBtn->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
+    keyBtn->setCheckable(true);keyBtn->setMinimumSize(104,88);
+    keyBtn->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Expanding);
+    keyBtn->setStyleSheet("QToolButton{background:#151c22;border:1px solid #343d46;border-radius:12px;font-weight:bold;color:white;padding:6px;}QToolButton:hover{background:#22363a;}QToolButton:checked{background:#13332f;border:2px solid #51edc9;}");
+    QPixmap pix(96,96);pix.fill(Qt::transparent);
+    QPainter painter(&pix);painter.setPen(QColor(deckColors.at(slot)));
+    QFont iconFont("Segoe UI Symbol");iconFont.setPixelSize(62);painter.setFont(iconFont);
+    painter.drawText(pix.rect(),Qt::AlignCenter,deckSymbols.at(slot));painter.end();
+    keyBtn->setIcon(QIcon(pix));keyBtn->setIconSize(QSize(46,46));
+    keys->addWidget(keyBtn,1+slot/4,slot%4);
+    keys->setRowStretch(1+slot/4,1);keys->setColumnStretch(slot%4,1);
+    auto *shortcut=new QShortcut(QKeySequence::fromString(prefs->value(keyId+"shortcut").toString(),QKeySequence::PortableText),this);
+    shortcuts->append(shortcut);shortcut->setAutoRepeat(false);
+    connect(shortcut,&QShortcut::activated,keyBtn,[keyBtn,editKeys](){if(!editKeys->isChecked())keyBtn->click();});
+    connect(keyBtn,&QToolButton::clicked,deckBody,[this,prefs,editKeys,slot,selectMacro,keyId,feedback,keyBtn](){
+        selectMacro(slot);
+        const auto parts=prefs->value(keyId+"steps").toStringList();
+        if(editKeys->isChecked()||parts.isEmpty())return;
         // Validate targets before executing a sequence.
         for (const auto &part : parts) {
             if (part == "record") continue;
@@ -118,4 +175,5 @@ for (int slot = 0; slot < 8; ++slot) {
         feedback->setText(QStringLiteral("Команды отправлены • ")+keyBtn->text());
     });
 }
-AddDockWidget(deck, Qt::BottomDockWidgetArea);
+selectMacro(0);
+AddDockWidget(deck,Qt::BottomDockWidgetArea);

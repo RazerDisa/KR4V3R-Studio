@@ -34,6 +34,14 @@ auto studioIcon = [](int symbol) {
             line(9,17,9,6); line(9,6,21,3); line(21,3,21,14); break;
         case 6:
             line(3,3,3,21); line(3,21,22,21); line(7,16,7,12); line(13,16,13,5); line(19,16,19,9); break;
+        case 9:
+            ink.drawRoundedRect(QRectF(2,3,20,15),3,3);line(7,21,17,21);line(12,18,12,21);break;
+        case 10:
+            ink.drawRoundedRect(QRectF(2,3,20,18),2,2);line(2,9,22,9);line(5,9,9,3);line(12,9,16,3);break;
+        case 11:
+            ink.drawArc(QRectF(5,4,14,16),0,180*16);line(5,12,3,18);line(19,12,21,18);line(3,18,21,18);line(10,21,14,21);break;
+        case 12:
+            ink.drawRoundedRect(QRectF(2,3,20,18),2,2);line(8,3,8,21);line(8,14,22,14);break;
         case 8:
             ink.drawArc(QRectF(2,3,20,20),-30*16,240*16); line(12,13,18,7); ink.drawEllipse(QPointF(12,13),2,2); break;
         case 7:

@@ -51,7 +51,7 @@ connect(musicBridge,&QAction::triggered,body,[this,musicBridge,panel,showPacSett
         scrollStudio->ensureWidgetVisible(inputsStudio,0,45);
     };
     if (action=="mix") {
-        if (existing) selectPlayer(existing);
+        if (existing) {selectPlayer(existing); if(auto *key=findChild<QToolButton *>("StudioMixerKey"))key->click();}
         else warn(QStringLiteral("Сначала добавьте плеер на сцену."));
         return;
     }
