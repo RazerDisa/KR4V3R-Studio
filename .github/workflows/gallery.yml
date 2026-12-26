@@ -21,10 +21,7 @@ jobs:
           path: app
       - run: |
           mkdir shots
-          npm install --ignore-scripts --no-save playwright-core@1.55.0
       - run: ./capture.ps1
-      - run: node web.cjs
-        if: always()
       - name: Save captures
         if: always()
         run: |

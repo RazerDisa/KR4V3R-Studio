@@ -18,7 +18,7 @@ public class Win {
  public static IntPtr other(int id,IntPtr main) {
    IntPtr v=IntPtr.Zero;
    EnumWindows((h,a)=>{int pid; GetWindowThreadProcessId(h,out pid); if(pid==id && IsWindowVisible(h)&&h!=main) {
-    var t=new StringBuilder(500);GetWindowText(h,t,500);Rect r;GetClientRect(h,out r);if(r.w>110&&r.h>60){Console.WriteLine(t); v=h;return false;}}return true;},IntPtr.Zero);
+    var t=new StringBuilder(500);GetWindowText(h,t,500);Rect r;GetClientRect(h,out r);if(t.Length>0){Console.WriteLine(t); v=h;return false;}}return true;},IntPtr.Zero);
    return v;
  }
 }
@@ -48,7 +48,9 @@ function Press($win,$x,$y) {
  Start-Sleep -Milliseconds 400
 }
 New-Item app/config/obs-studio/basic/scenes -ItemType Directory -Force
-Set-Content app/config/obs-studio/user.ini "[General]`nFirstRun=true`n[Basic]`nSceneCollection=Демо`nSceneCollectionFile=demo"
+New-Item app/config/obs-studio/basic/profiles/Demo -ItemType Directory -Force
+Set-Content app/config/obs-studio/basic/profiles/Demo/basic.ini "[General]`nName=Demo`n[Output]`nMode=Advanced"
+Set-Content app/config/obs-studio/user.ini "[General]`nFirstRun=true`n[Basic]`nProfile=Demo`nProfileDir=Demo`nSceneCollection=Демо`nSceneCollectionFile=demo"
 @'
 {"name":"Демо","current_scene":"Игра","current_program_scene":"Игра","scene_order":[{"name":"Начало"},{"name":"Игра"},{"name":"Общение"},{"name":"Перерыв"}],"sources":[{"name":"Начало","id":"scene","settings":{"items":[]}},{"name":"Игра","id":"scene","settings":{"items":[{"name":"Фон","visible":true,"id":1},{"name":"Музыка","visible":true,"id":2}]}},{"name":"Общение","id":"scene","settings":{"items":[]}},{"name":"Перерыв","id":"scene","settings":{"items":[]}},{"name":"Фон","id":"color_source","versioned_id":"color_source_v3","settings":{"color":4281287702,"width":1920,"height":1080}},{"name":"Музыка","id":"ffmpeg_source","settings":{}}]}
 '@ | Set-Content app/config/obs-studio/basic/scenes/demo.json
@@ -59,36 +61,13 @@ try {
  $main=$p.MainWindowHandle
  Write-Host $p.MainWindowTitle
  [void][Win]::SetWindowPos($main,0,0,0,1510,980,0)
- $n=0
- foreach ($mx in 26,104,181,260,362,478,585,675){
-   Press $main $mx 11
-   $menu=[Win]::other($p.Id,$main)
-   if($menu -ne 0){
-     Snap $menu "menu$n"
-     [void][Win]::PostMessage($menu,256,27,0)
-     [void][Win]::PostMessage($menu,257,27,0)
-     Start-Sleep -Milliseconds 300
-   }
-   $n++
- }
  Press $main 35 609
  $other=[Win]::other($p.Id,$main)
  if($other -ne 0){
    Press $other 86 163
-   Press $other 951 34
-   Start-Sleep -Milliseconds 400
-   $popup=[Win]::other($p.Id,$other)
-   foreach ($key in 35,13){
-     foreach ($w in @($popup,$other)){
-       if($w -ne 0 -and $w -ne $main){
-        [void][Win]::PostMessage($w,256,$key,0)
-        [void][Win]::PostMessage($w,257,$key,0)
-       }
-     }
-     Start-Sleep -Milliseconds 250
-   }
+   Start-Sleep 1
    $n=0
-   foreach ($x in 245,335,400,480,555){
+   foreach ($x in 245,335,390,470,545,625,720){
      Press $other $x 73
      Snap $other "adv$n"
      $n++
