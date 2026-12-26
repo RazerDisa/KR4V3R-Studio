@@ -19,7 +19,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: ${{ inputs.build || '51911204627' }}
+          run-id: ${{ inputs.build || '51915215601' }}
           name: KR4V3R-Studio-Setup
           path: setup
       - name: Verify checksum and install in temporary directory
@@ -56,6 +56,7 @@ jobs:
                   const r=await fetch('http://127.0.0.1:'+port+path);
                   const text=await r.text();
                   console.log(name,path,r.status,text.length);
+                  if(name==='panel' && path==='/' && !text.includes('studio-count'))throw Error('Missing audience control');
                   if(!r.ok||text.length<100)throw Error('Invalid response');
                 }
               }catch(e){console.error(e);failures++}
@@ -93,18 +94,20 @@ jobs:
       - name: Check native workspace
         shell: pwsh
         run: |
-          $pic = "$env:RUNNER_TEMP/Studio/bin/64bit/studio-ui-check.png"
-          if (!(Test-Path $pic)) { throw "Workspace did not render" }
           Add-Type -AssemblyName System.Drawing
-          $image = [Drawing.Image]::FromFile($pic)
-          Write-Host "Workspace image $($image.Width) x $($image.Height)"
-          $image.Dispose()
-          Copy-Item $pic studio-ui-check.png
-          $png = [Convert]::ToBase64String([IO.File]::ReadAllBytes($pic))
-          for ($i=0; $i -lt $png.Length; $i+=4096) {
-            Write-Host ("CLEAN_UI:" + $png.Substring($i,[Math]::Min(4096,$png.Length-$i)))
+          foreach ($kind in 'ui-check','settings','properties') {
+            $pic = "$env:RUNNER_TEMP/Studio/bin/64bit/studio-$kind.png"
+            if (!(Test-Path $pic)) { throw "Missing $kind" }
+            $image = [Drawing.Image]::FromFile($pic)
+            Write-Host "$kind image $($image.Width) x $($image.Height)"
+            $image.Dispose()
+            Copy-Item $pic "studio-$kind.png"
+            $png = [Convert]::ToBase64String([IO.File]::ReadAllBytes($pic))
+            for ($i=0; $i -lt $png.Length; $i+=4096) {
+              Write-Host ("CLEAN_UI_${kind}:" + $png.Substring($i,[Math]::Min(4096,$png.Length-$i)))
+            }
           }
       - uses: actions/upload-artifact@v4
         with:
-          name: Studio-0.2.1-Workspace
-          path: studio-ui-check.png
+          name: Studio-0.3.0-Workspace
+          path: studio-*.png
