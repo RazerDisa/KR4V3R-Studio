@@ -1,0 +1,40 @@
+name: Compare Studio and stock OBS
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/performance.yml','tests/compare.py']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  verify:
+    runs-on: windows-2022
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 51922885045
+          name: KR4V3R-Studio-0.5.0-windows-x64
+          path: Studio
+      - name: Fetch stock OBS and prepare test
+        shell: pwsh
+        run: |
+          Get-CimInstance Win32_Processor | select Name,NumberOfLogicalProcessors
+          Get-CimInstance Win32_VideoController | select Name
+          $release = Invoke-RestMethod https://api.github.com/repos/obsproject/obs-studio/releases/tags/32.1.2
+          $zip = $release.assets | Where-Object name -Match '^OBS-Studio-32\.1\.2-Windows-x64\.zip$'
+          if (!$zip) { $release.assets.name; throw 'No stock archive' }
+          curl.exe -fsSL --retry 3 $zip.browser_download_url -o obs.zip
+          if ($zip.digest -and ('sha256:'+(Get-FileHash obs.zip).Hash) -ne $zip.digest) { throw 'Checksum mismatch' }
+          7z x obs.zip -oOBS -bso0
+          python -m pip install -q psutil obsws-python==1.8.0 imageio-ffmpeg
+      - run: python -u tests/compare.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Performance
+          path: results.jsonl
