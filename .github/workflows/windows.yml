@@ -16,6 +16,7 @@ jobs:
       - run: g++ -std=c++17 -Wall -Wextra -Werror test.cpp -o check && ./check
       - run: node donate.test.cjs
       - run: node tests/migrate.mjs
+      - run: node tests/updates.mjs
       - uses: actions/checkout@v4
         with:
           repository: obsproject/obs-studio
@@ -79,7 +80,7 @@ jobs:
         shell: pwsh
       - uses: actions/upload-artifact@v4
         with:
-          name: KR4V3R-Studio-0.8.1-windows-x64
+          name: KR4V3R-Studio-0.8.2-windows-x64
           path: |
             package/
             !package/**/*.pdb
@@ -97,4 +98,10 @@ jobs:
         with:
           name: KR4V3R-Studio-Setup
           path: installer/
+          if-no-files-found: error
+      - run: node native/pack-modules.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Studio-Modules
+          path: modules/
           if-no-files-found: error

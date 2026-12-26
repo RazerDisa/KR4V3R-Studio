@@ -4,6 +4,7 @@ New-Item $root -ItemType Directory -Force | Out-Null
 $node = (Get-Command node.exe).Source
 Copy-Item $node $root
 Copy-Item native/services.mjs $root
+Copy-Item native/updates.mjs $root
 Copy-Item native/migrate.mjs $root
 $license = Join-Path (Split-Path $node) LICENSE
 if (Test-Path $license) { Copy-Item $license "$root/NODE-LICENSE.txt" }
