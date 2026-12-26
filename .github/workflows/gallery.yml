@@ -1,0 +1,41 @@
+name: Studio screenshot gallery
+on:
+  push:
+    branches: [screenshots/v0.7.0-gallery]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  gallery:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 51941190803
+          name: KR4V3R-Studio-0.7.0-windows-x64
+          path: app
+      - run: |
+          mkdir shots
+          npm install --ignore-scripts --no-save playwright-core@1.55.0
+      - run: ./capture.ps1
+      - run: node web.cjs
+        if: always()
+      - name: Save captures
+        if: always()
+        run: |
+          foreach ($file in Get-ChildItem shots/*.png) {
+            $png=[Convert]::ToBase64String([IO.File]::ReadAllBytes($file.FullName))
+            for ($i=0; $i -lt $png.Length; $i+=4096) {
+              Write-Host ("PIC_"+$file.BaseName+":" + $png.Substring($i,[Math]::Min(4096,$png.Length-$i)))
+            }
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Screenshots
+          path: shots
