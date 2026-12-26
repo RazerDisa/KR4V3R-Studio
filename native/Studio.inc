@@ -128,7 +128,7 @@ auto openStudioDock = [this](const QString &title, const QString &url) {
     }
     AddExtraBrowserDock(title, url, QUuid::createUuid().toString(QUuid::Id128), true);
     const auto createdIndex=extraBrowserDockNames.indexOf(title);
-    if(createdIndex>=0 && createdIndex<extraBrowserDocks.size() && extraBrowserDocks[createdIndex]->isFloating() && (title=="KR4V3R Music"||title=="Stream Panel TTS"||title=="Donate Goal"))
+    if(createdIndex>=0 && createdIndex<extraBrowserDocks.size() && extraBrowserDocks[createdIndex]->isFloating() && (title=="KR4V3R Music"||title=="Stream Panel TTS"||title=="Donate Goal"||title==QStringLiteral("Автокатегория Twitch")))
         {
         auto *dock=extraBrowserDocks[createdIndex].get();
         const int space=width()>1250?190:95;

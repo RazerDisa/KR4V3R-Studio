@@ -21,10 +21,28 @@ for (int i = 0; i < 2; ++i) {
     toggle->setObjectName("StudioStart"+moduleName);
     const auto baseDir = QCoreApplication::applicationDirPath() + "/../../services/";
     worker->setWorkingDirectory(baseDir);
+    if(!i){
+        auto *category = new QPushButton(QStringLiteral("Автокатегория Twitch"),body);
+        category->setObjectName("StudioCategory");
+        servicesStudio->addWidget(category,6,0,1,2);
+        QFile saved(baseDir+"../config/studio-services/panel/data/auto-category.json");
+        const bool active=saved.open(QIODevice::ReadOnly) && QJsonDocument::fromJson(saved.readAll()).object().value("settings").toObject().value("enabled").toBool();
+        const bool smoke=qEnvironmentVariable("KR4V3R_UI_CHECK")=="1" && qEnvironmentVariableIsSet("GITHUB_ACTIONS");
+        if(active || smoke) QTimer::singleShot(1800,toggle,[toggle,worker](){
+            if(worker->state()==QProcess::NotRunning && !worker->property("stopping").toBool())toggle->click();
+        });
+        connect(worker,&QProcess::finished,worker,[worker](int,QProcess::ExitStatus){StudioEngine::detach(worker);});
+    }
     worker->setStandardErrorFile(QProcess::nullDevice());
     connect(worker, &QProcess::readyReadStandardOutput, body, [worker, status, updateInfo]() {
         while (worker->canReadLine()) {
             const auto response = worker->readLine().trimmed();
+            if(worker->objectName()=="StudioLocalpanel" && response.startsWith("ENGINE ")){
+                StudioEngine::receive(worker,response.mid(7));
+                continue;
+            }
+            if(response=="STUDIO_ENGINE_OK")blog(LOG_INFO,"Studio native panel IPC verified");
+            if(response.startsWith("ENGINE_FAIL "))blog(LOG_WARNING,"Studio IPC test: %s",response.constData());
             if(response.startsWith("UPDATE ")) {
                 const auto fields=response.split(' ');
                 if(fields.size()!=3)continue;
@@ -68,6 +86,7 @@ for (int i = 0; i < 2; ++i) {
         worker->start(baseDir + "node.exe", QStringList{baseDir + "services.mjs", moduleName, automatic->isChecked()?QStringLiteral("auto"):QStringLiteral("bundled")});
     });
     connect(qApp, &QCoreApplication::aboutToQuit, worker, [worker]() {
+        StudioEngine::detach(worker);
         if (worker->state() != QProcess::NotRunning) {
             worker->setProperty("stopping",true);
             worker->closeWriteChannel();

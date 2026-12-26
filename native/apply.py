@@ -91,9 +91,19 @@ for unit in [ui,"frontend/OBSApp.cpp"]:
     edit(unit,marker,marker+'\n'+read("Migration.hpp"))
 edit("frontend/OBSApp.cpp","if (!InitGlobalConfig())","if (IsPortableMode()) StudioTransfer::beforeConfig();\n\tif (!InitGlobalConfig())")
 edit(ui,'&& qEnvironmentVariable("KR4V3R_UI_CHECK") != "1")','&& qEnvironmentVariable("KR4V3R_UI_CHECK") != "1" && !QFileInfo::exists(StudioTransfer::standardPath()+"/basic"))')
+# Subscribe to the internal event producer independently of any TCP clients.
+plugin='plugins/obs-websocket/src/obs-websocket.cpp'
+if (root/plugin).exists():
+    anchor='_eventHandler->SetObsReadyCallback(OnObsReady);'
+    edit(plugin,anchor,anchor+'''
+    proc_handler_add(obs_get_proc_handler(), "void studio_panel_meters(in bool active)",
+        [](void *, calldata_t *args) {
+            if (_eventHandler)
+                _eventHandler->ProcessSubscriptionChange(calldata_bool(args,"active"), EventSubscription::InputVolumeMeters);
+        }, nullptr);''')
 headers = "QDoubleSpinBox QAbstractButton QStackedWidget QFrame QLinearGradient QHash functional QScrollBar QPlainTextEdit QTabWidget QEvent memory util/platform.h util/source-profiler.h QAction QVariant vector QPainter QIcon QPen QPixmap QTimer QElapsedTimer QToolBar QToolButton QButtonGroup QRegularExpression QHBoxLayout QFont QProcess QScrollArea QCoreApplication QSettings QDialog QDialogButtonBox QCheckBox QComboBox QDockWidget QGridLayout QInputDialog QLabel QLineEdit QMessageBox QPushButton QSignalBlocker QSlider QUrl QUrlQuery QUuid QVBoxLayout"
 edit(ui, '#include "OBSBasic.hpp"', '#include "OBSBasic.hpp"\n' +
-     '\n'.join(f'#include <{h}>' for h in headers.split()) + '\n' + read('Gpu.inc') + '\n' + read('Routing.hpp'))
+     '\n'.join(f'#include <{h}>' for h in headers.split()) + '\n' + read('Gpu.inc') + '\n' + read('Routing.hpp') + '\n' + read('Engine.hpp'))
 edit(ui, 'setWindowTitle(QT_UTF8(name.str().c_str()));',
      'setWindowTitle(QStringLiteral("KR4V3R Studio  •  ") + QT_UTF8(name.str().c_str()));')
 settings = 'frontend/settings/OBSBasicSettings.cpp'

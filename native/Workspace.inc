@@ -275,12 +275,13 @@ homeKey->setChecked(true);
 // STUDIO_PREVIEW
 nav(10,QStringLiteral("Записи"),QStringLiteral("Открыть папку записей"),[this](){ui->actionShow_Recordings->trigger();});
 #ifdef BROWSER_AVAILABLE
-auto localPanel=[this,body,openStudioDock,showDockStudio,panel](bool donate){
+auto localPanel=[this,body,openStudioDock,showDockStudio,panel](bool donate,bool category=false){
     const QString service=donate?"donate":"panel";
     auto *worker=body->findChild<QProcess *>("StudioLocal"+service);
     auto *start=body->findChild<QPushButton *>("StudioStart"+service);
     if(!worker||!start)return;
-    auto open=[donate,openStudioDock](){
+    auto open=[donate,openStudioDock,category](){
+        if(category){openStudioDock(QStringLiteral("Автокатегория Twitch"),QStringLiteral("http://127.0.0.1:3000/#autocat-card"));return;}
         if(donate)openStudioDock(QStringLiteral("Donate Goal"),QStringLiteral("http://localhost:3777/"));
         else openStudioDock(QStringLiteral("Stream Panel TTS"),QStringLiteral("http://127.0.0.1:3000/tts/"));
     };
@@ -297,6 +298,8 @@ auto localPanel=[this,body,openStudioDock,showDockStudio,panel](bool donate){
     });
     waiter->start(200);
 };
+if(auto *categoryButton=body->findChild<QPushButton *>("StudioCategory"))
+    connect(categoryButton,&QPushButton::clicked,body,[localPanel](){localPanel(false,true);});
 nav(11,QStringLiteral("Озвучка и алерты"),QStringLiteral("Озвучка, алерты и награды"),[localPanel](){localPanel(false);});
 nav(4,QStringLiteral("Сборы"),QStringLiteral("Сборы Donate Goal"),[localPanel](){localPanel(true);});
 nav(5,QStringLiteral("Музыка"),QStringLiteral("Музыкальный менеджер"),[this,providerBox,openMusicPanelStudio,panel,showDockStudio,scrollStudio]() {

@@ -127,3 +127,67 @@ body{font-family:"Segoe UI",sans-serif}
 
 # Serve the Studio overlay at the existing Stream Panel URL.
 (root / 'timer.html').write_bytes(Path(__file__).with_name('timer.html').read_bytes())
+
+# The packaged panel uses only the Studio child-process pipe.
+(root.parent/'lib/obs.js').write_bytes(Path(__file__).with_name('EngineClient.js').read_bytes())
+ac = root.parent/'lib/auto-category.js'
+source = ac.read_text(encoding='utf8')
+start = source.index('  async obsCaptures()')
+end = source.index('  async detect()',start)
+source = source[:start]+'''  async obsCaptures() {
+    const {scene,sources} = await this.obs.call('StudioCaptures');
+    if (!scene || !Array.isArray(sources)) throw Error('Нет данных о сцене');
+    const games = [], result = {scene, games, monitor:false, desktop:null};
+    for (const item of sources) {
+      if (item.kind === 'monitor_capture') {
+        result.monitor = true;
+        result.desktop ??= item.source;
+        continue;
+      }
+      const exe = String(item.exe || '').trim().toLowerCase();
+      if (!item.hooked || !exe || NOT_GAMES.has(exe)) {
+        result.desktop ??= item.source;
+        continue;
+      }
+      games.push({exe, title:item.title || '', source:item.source, kind:item.kind});
+    }
+    games.sort((a,b)=>Number(b.kind==='game_capture')-Number(a.kind==='game_capture'));
+    return result;
+  }
+
+''' + source[end:]
+start=source.index('    // источник захвата игры')
+end=source.index('    if (caps.games.length) {\n      const known',start)
+source=source[:start]+source[end:]
+source=source.replace('const TICK_MS = 2_000;', 'const TICK_MS = 500;').replace('OBS: «','Studio: «').replace('OBS: сцена','Studio: сцена')
+source=source.replace('          this.appliedFor = found.exe;', '''          // Twitch search may have finished after a scene switch or stream stop.
+          if (!this.settings.enabled || (this.settings.onlyLive && !this.isLive())) return;
+          const latest = await this.detect();
+          if (!latest || latest.exe !== found.exe) return;
+          this.appliedFor = found.exe;''')
+ac.write_text(source,encoding='utf8')
+
+page=root/'index.html'
+html=page.read_text(encoding='utf8')
+start=html.index('<legend>OBS WebSocket</legend>')
+end=html.index('</fieldset>',start)
+html=html[:start]+'''<legend>KR4V3R Studio</legend>
+        <p class="hint">Панель подключается к движку Studio автоматически. Адрес и пароль не нужны.</p>
+        <input type="hidden" name="obsUrl"><input type="hidden" name="obsPassword">
+      '''+html[end:]
+page.write_text(html.replace('title="OBS"><i></i>OBS','title="Studio"><i></i>Studio'),encoding='utf8')
+app=root/'app.js'
+lines=app.read_text(encoding='utf8').splitlines()
+for i,line in enumerate(lines):
+    if 'toast(' in line and 'Настройки сервера WebSocket' in line:
+        lines[i]="  toast('Нет связи с движком Studio. Перезапустите Stream Panel в локальных сервисах.');"
+    elif 'Подключите OBS' in line and 'Настройки сервера WebSocket' in line:
+        lines[i]="    { done: !!S.obs.connected, text: 'Связь со Studio', hint: 'Панель подключается автоматически.', btn: 'Проверить', go: () => $('#pill-obs').click() },"
+    elif line.startswith('setTab(localStorage.getItem(TAB_KEY)'):
+        lines[i]="""if (location.hash === '#autocat-card') {
+  setTab(LITE?'live':'twitch');
+  setTimeout(()=>document.getElementById('autocat-card')?.scrollIntoView(),600);
+} else """+line
+    else:
+        lines[i]=line.replace('OBS не подключён','Studio не подключена').replace('OBS подключён','Studio подключена').replace('к OBS…','к Studio…').replace('в OBS','в Studio').replace('сцене OBS','сцене Studio')
+app.write_text('\n'.join(lines)+'\n',encoding='utf8')
