@@ -43,6 +43,7 @@ jobs:
           ## KR4V3R Studio для Windows x64
 
           Самостоятельная сборка на базе OBS Studio 32.1.2. Устанавливать OBS отдельно не нужно.
+          [Коммит сборки](https://github.com/RazerDisa/KR4V3R-Studio/commit/ca28cffa8330631c240f5a2c8695d3be23ba640d) · [Проверка установки](https://github.com/RazerDisa/KR4V3R-Studio/actions/runs/51934154584)
 
           ### Как запустить
 
@@ -62,7 +63,7 @@ jobs:
 
           Установка и запуск проверены на Windows. Тесты производительности проводились с программной графикой. Перед первым эфиром проверьте маршрутизацию звука и запись на своём ПК.
           NOTES
-          gh release create "$TAG" "$setup" "$portable" SHA256SUMS.txt --target "$TARGET" --title 'KR4V3R Studio 0.6.0 · Windows x64' --notes-file notes.md --latest
+          gh release create "$TAG" "$setup" "$portable" SHA256SUMS.txt --target "$GITHUB_SHA" --title 'KR4V3R Studio 0.6.0 · Windows x64' --notes-file notes.md --latest
           gh release view "$TAG" --json url,isDraft,isPrerelease,assets --jq '{url,isDraft,isPrerelease,files:[.assets[]|{name,size,state}]}'
           mkdir downloaded
           gh release download "$TAG" --dir downloaded
