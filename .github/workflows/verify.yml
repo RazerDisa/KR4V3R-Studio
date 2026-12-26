@@ -16,10 +16,13 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 8
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: ${{ inputs.build || '51931755380' }}
+          run-id: ${{ inputs.build || '51941190803' }}
           name: KR4V3R-Studio-Setup
           path: setup
       - name: Verify checksum and install in temporary directory
@@ -72,16 +75,18 @@ jobs:
           })();
           '@ | Set-Content smoke.cjs -Encoding utf8
           ./node.exe smoke.cjs
+      - run: python tests/windows-import.py
       - name: Check Windows startup and log
         if: always()
         shell: pwsh
         run: |
           $app = "$env:RUNNER_TEMP/Studio"
           cd "$app/bin/64bit"
+          $env:APPDATA = "$env:RUNNER_TEMP/sample-obs"
           $env:KR4V3R_UI_CHECK = "1"
           $p = Start-Process .\obs64.exe -ArgumentList '--portable --disable-updater --disable-shutdown-check' -PassThru
           try {
-            Start-Sleep 25
+            Start-Sleep 30
             $p.Refresh()
             Write-Host "Window: $($p.MainWindowTitle) Exit: $($p.HasExited)"
             $log = Get-ChildItem "$app/config/obs-studio/logs" -Filter '*.txt' | Sort-Object LastWriteTime | Select-Object -Last 1
@@ -95,7 +100,7 @@ jobs:
         shell: pwsh
         run: |
           Add-Type -AssemblyName System.Drawing
-          foreach ($kind in 'ui-check','settings','properties','music','performance','sources') {
+          foreach ($kind in 'ui-check','settings','properties','music','performance','sources','import') {
             $pic = "$env:RUNNER_TEMP/Studio/bin/64bit/studio-$kind.png"
             if (!(Test-Path $pic)) { throw "Missing $kind" }
             $image = [Drawing.Image]::FromFile($pic)
@@ -109,5 +114,8 @@ jobs:
           }
       - uses: actions/upload-artifact@v4
         with:
-          name: Studio-0.6.0-Workspace
+          name: Studio-0.7.0-Workspace
           path: studio-*.png
+
+      - name: Load migrated profile and scene, then undo
+        run: python tests/windows-import.py
