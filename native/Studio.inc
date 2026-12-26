@@ -98,12 +98,17 @@ auto openStudioDock = [this](const QString &title, const QString &url) {
 addStudioButton(QStringLiteral("Сборы • Donate Goal"), [openStudioDock]() {
     openStudioDock(QStringLiteral("Donate Goal"), QStringLiteral("http://localhost:3777/"));
 });
-addStudioButton(QStringLiteral("Панель музыки"), [this, openStudioDock]() {
+auto openMusicPanelStudio = [this,openStudioDock]() {
+    if (extraBrowserDockNames.contains(QStringLiteral("KR4V3R Music"))) {
+        openStudioDock(QStringLiteral("KR4V3R Music"), QString());
+        return;
+    }
     const QUrl url(QInputDialog::getText(this, QStringLiteral("Музыка"), QStringLiteral("HTTPS-адрес панели без ключа плеера")).trimmed());
     if (!url.isValid() || url.host().isEmpty() || url.scheme() != "https" || url.hasQuery() ||
         url.hasFragment() || !url.userInfo().isEmpty()) return;
     openStudioDock(QStringLiteral("KR4V3R Music"), url.toString());
-});
+};
+addStudioButton(QStringLiteral("Панель музыки"), openMusicPanelStudio);
 addStudioButton(QStringLiteral("Stream Panel • Twitch"), [openStudioDock]() {
     openStudioDock(QStringLiteral("Stream Panel"), QStringLiteral("http://127.0.0.1:3000/"));
 });

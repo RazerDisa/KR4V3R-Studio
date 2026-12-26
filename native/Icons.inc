@@ -1,0 +1,48 @@
+// Vector icons rendered locally so a missing Windows symbol font cannot change the UI.
+auto studioIcon = [](int symbol) {
+    QIcon result;
+    for (int variant=0; variant<2; ++variant) {
+        QPixmap tile(96,96);
+        tile.fill(Qt::transparent);
+        QPainter ink(&tile);
+        ink.setRenderHint(QPainter::Antialiasing);
+        ink.scale(4,4);
+        ink.setPen(QPen(QColor(variant ? "#60f5d2" : "#cdd9e0"),1.7,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
+        auto line = [&ink](int a,int b,int c,int d){ ink.drawLine(a,b,c,d); };
+        switch (symbol) {
+        case 0:
+            ink.drawRoundedRect(QRectF(2,5,14,14),3,3);
+            line(16,10,22,6); line(22,6,22,18); line(22,18,16,14); break;
+        case 1:
+            line(2,7,12,2); line(12,2,22,7); line(22,7,12,12); line(12,12,2,7);
+            line(2,12,12,17); line(12,17,22,12); line(2,17,12,22); line(12,22,22,17); break;
+        case 2:
+            for (int x : {5,12,19}) {
+                int y = x==12 ? 8 : 15;
+                line(x,3,x,y-2); line(x,y+2,x,21);
+                ink.drawEllipse(QPointF(x,y),2.2,2.2);
+            }
+            break;
+        case 3:
+            for (int x : {3,14}) for (int y : {3,14}) ink.drawRoundedRect(QRectF(x,y,7,7),1.6,1.6);
+            break;
+        case 4:
+            ink.drawEllipse(QRectF(3,3,18,18)); ink.drawEllipse(QRectF(7,7,10,10));
+            line(12,12,21,3); line(18,6,18,2); line(18,6,22,6); break;
+        case 5:
+            ink.drawEllipse(QRectF(2,15,7,5)); ink.drawEllipse(QRectF(14,12,7,5));
+            line(9,17,9,6); line(9,6,21,3); line(21,3,21,14); break;
+        case 6:
+            line(3,3,3,21); line(3,21,22,21); line(7,16,7,12); line(13,16,13,5); line(19,16,19,9); break;
+        case 7:
+            ink.translate(12,12);
+            ink.drawEllipse(QPointF(0,0),3,3);
+            ink.drawEllipse(QPointF(0,0),7,7);
+            for (int i=0;i<8;i++) {line(0,7,0,10); ink.rotate(45);}
+            break;
+        }
+        ink.end();
+        result.addPixmap(tile,QIcon::Normal,variant ? QIcon::On : QIcon::Off);
+    }
+    return result;
+};

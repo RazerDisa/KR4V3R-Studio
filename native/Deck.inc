@@ -2,7 +2,10 @@
 auto *deck = new QDockWidget(QStringLiteral("KR4V3R • Пульт"), this);
 deck->setObjectName("KR4V3RDeck");
 auto *deckBody = new QWidget(deck);
-deck->setWidget(deckBody);
+auto *deckScroll = new QScrollArea(deck);
+deckScroll->setWidgetResizable(true);
+deckScroll->setWidget(deckBody);
+deck->setWidget(deckScroll);
 deckBody->setStyleSheet("QPushButton { background:#1b2932; color:#e7eef1; border-radius:6px; padding:10px; } "
                          "QPushButton:hover { background:#187862; }");
 auto *keys = new QGridLayout(deckBody);

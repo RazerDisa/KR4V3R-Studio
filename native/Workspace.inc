@@ -1,5 +1,5 @@
 // Native Studio shell. Keep OBS actions, render surface and dock ownership intact.
-panel->setWindowTitle(QStringLiteral("Мониторинг и сервисы"));
+panel->setWindowTitle(QStringLiteral("Сервисы"));
 deck->setWindowTitle(QStringLiteral("Пульт"));
 ui->scenesDock->setWindowTitle(QStringLiteral("Сцены"));
 ui->sourcesDock->setWindowTitle(QStringLiteral("Источники"));
@@ -103,7 +103,7 @@ updateHead();
 connect(beat, &QTimer::timeout, headRow, updateHead);
 beat->start();
 
-auto *homeDock = new QDockWidget(QStringLiteral("Чат и быстрые действия"), this);
+auto *homeDock = new QDockWidget(QStringLiteral("Чат"), this);
 homeDock->setObjectName("StudioQuick");
 auto *home = new QWidget(homeDock);
 home->setObjectName("StudioHome");
@@ -135,7 +135,7 @@ auto showChat = [this,channelBox,homeDock,prefs,openStudioDock]() {
     const auto login = channelBox->text().trimmed().toLower();
     if (!QRegularExpression("^[a-z0-9_]{1,25}$").match(login).hasMatch()) {
         channelBox->setFocus();
-        channelBox->setToolTip(QStringLiteral("Латинские буквы, цифры и знак _"));
+        QMessageBox::information(this,QStringLiteral("Чат Twitch"),QStringLiteral("Введите логин канала без @. Допустимы латинские буквы, цифры и знак _. "));
         channelBox->show();
         return;
     }
@@ -169,6 +169,7 @@ quickButton(QStringLiteral("Сохранить повтор"), [this]() {
     if (ReplayBufferActive()) ReplayBufferSave();
     else QMessageBox::information(this,QStringLiteral("Повтор"),QStringLiteral("Сначала запустите буфер повтора в разделе «Управление»."));
 });
+quickButton(QStringLiteral("Мониторинг и сервисы"), [panel,showDockStudio,reloadStudio]() {reloadStudio();showDockStudio(panel);});
 quickButton(QStringLiteral("Переходы"), [this,showDockStudio]() { showDockStudio(ui->transitionsDock); });
 quickButton(QStringLiteral("Управление"), [this,showDockStudio]() { showDockStudio(controlsDock); });
 homeLayout->addStretch();
@@ -181,39 +182,43 @@ rail->setFloatable(false);
 rail->toggleViewAction()->setVisible(false);
 addToolBar(Qt::LeftToolBarArea,rail);
 auto *railGroup = new QButtonGroup(rail);
-auto nav = [rail,railGroup](int glyph,const QString &label,auto callback) {
+// STUDIO_ICONS
+auto nav = [rail,railGroup,studioIcon](int glyph,const QString &shortName,const QString &label,auto callback) {
     auto *key = new QToolButton(rail);
-    key->setFixedSize(52,52);
+    key->setFixedSize(70,60);
     key->setAccessibleName(label);
     key->setToolTip(label);
-    key->setFont(QFont(QStringLiteral("Segoe MDL2 Assets"),16));
-    key->setText(QString(QChar(static_cast<ushort>(glyph))));
+    key->setIcon(studioIcon(glyph));
+    key->setIconSize(QSize(23,23));
+    key->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
+    key->setStyleSheet("font: 11px 'Segoe UI';");
+    key->setText(shortName);
     key->setCheckable(true);
     railGroup->addButton(key);
     rail->addWidget(key);
     QObject::connect(key,&QToolButton::clicked,rail,callback);
     return key;
 };
-auto *homeKey = nav(0xE80F,QStringLiteral("Эфир и чат"),[homeDock,showDockStudio]() {showDockStudio(homeDock);});
+auto *homeKey = nav(0,QStringLiteral("Эфир"),QStringLiteral("Эфир и чат"),[homeDock,showDockStudio]() {showDockStudio(homeDock);});
 homeKey->setChecked(true);
-nav(0xE7F4,QStringLiteral("Сцены и источники"),[this,showDockStudio]() {
+nav(1,QStringLiteral("Сцены"),QStringLiteral("Сцены и источники"),[this,showDockStudio]() {
     showDockStudio(ui->scenesDock);
     showDockStudio(ui->sourcesDock);
 });
-nav(0xE767,QStringLiteral("Микшер и мониторинг"),[this,panel,showDockStudio,reloadStudio]() {
+nav(2,QStringLiteral("Звук"),QStringLiteral("Микшер и мониторинг"),[this,panel,showDockStudio,reloadStudio]() {
     reloadStudio();
     showDockStudio(ui->mixerDock);
     showDockStudio(panel);
 });
-nav(0xECA5,QStringLiteral("Пульт"),[deck,showDockStudio]() {showDockStudio(deck);});
+nav(3,QStringLiteral("Пульт"),QStringLiteral("Пульт"),[deck,showDockStudio]() {showDockStudio(deck);});
 #ifdef BROWSER_AVAILABLE
-nav(0xE8D6,QStringLiteral("Сборы Donate Goal"),[openStudioDock]() {
+nav(4,QStringLiteral("Сборы"),QStringLiteral("Сборы Donate Goal"),[openStudioDock]() {
     openStudioDock(QStringLiteral("Donate Goal"),QStringLiteral("http://localhost:3777/"));
 });
-nav(0xE8BD,QStringLiteral("Музыка, озвучка и сервисы"),[panel,showDockStudio]() {showDockStudio(panel);});
+nav(5,QStringLiteral("Музыка"),QStringLiteral("Музыкальный менеджер"),openMusicPanelStudio);
 #endif
-nav(0xE9D2,QStringLiteral("Статистика"),[this,showDockStudio]() {showDockStudio(statsDock);});
-nav(0xE713,QStringLiteral("Настройки"),[this]() {ui->action_Settings->trigger();});
+nav(6,QStringLiteral("Сводка"),QStringLiteral("Статистика"),[this,showDockStudio]() {showDockStudio(statsDock);});
+nav(7,QStringLiteral("Настройки"),QStringLiteral("Настройки"),[this]() {ui->action_Settings->trigger();});
 
 auto arrangeStudio = [this,homeDock,panel,deck]() {
     setDockCornersVertical(true);
@@ -229,21 +234,22 @@ auto arrangeStudio = [this,homeDock,panel,deck]() {
     tabifyDockWidget(homeDock,panel);
     tabifyDockWidget(ui->mixerDock,deck);
     tabifyDockWidget(ui->mixerDock,ui->transitionsDock);
-    tabifyDockWidget(ui->mixerDock,controlsDock);
+    tabifyDockWidget(homeDock,controlsDock);
     for (QDockWidget *w : QList<QDockWidget *>{ui->scenesDock,ui->sourcesDock,ui->mixerDock,
                                               ui->transitionsDock,controlsDock.data(),deck,panel,homeDock}) w->show();
     ui->mixerDock->raise();
     homeDock->raise();
-    resizeDocks({ui->scenesDock,homeDock},{qBound(180,width()/5,320),qBound(285,width()/4,410)},Qt::Horizontal);
-    resizeDocks({ui->mixerDock},{qBound(170,height()/4,305)},Qt::Vertical);
+    resizeDocks({ui->scenesDock,homeDock},{qBound(180,width()/6,320),qBound(285,width()/4,410)},Qt::Horizontal);
+    resizeDocks({ui->scenesDock,ui->sourcesDock},{height()*44/100,height()*56/100},Qt::Vertical);
+    resizeDocks({ui->mixerDock},{qBound(145,height()/4,290)},Qt::Vertical);
 };
 quickButton(QStringLiteral("Вернуть раскладку Studio"), [this,arrangeStudio]() {
     if (QMessageBox::question(this,QStringLiteral("Раскладка"),QStringLiteral("Вернуть стандартное расположение панелей Studio?"),
         QMessageBox::Yes|QMessageBox::No,QMessageBox::No)==QMessageBox::Yes) arrangeStudio();
 });
-if (!prefs->value("workspace/layout2",false).toBool()) {
+if (!prefs->value("workspace/layout21",false).toBool()) {
     arrangeStudio();
-    prefs->setValue("workspace/layout2",true);
+    prefs->setValue("workspace/layout21",true);
 } else {
     const auto saved = QByteArray::fromBase64(config_get_string(App()->GetUserConfig(),"BasicWindow","DockState") ?
         config_get_string(App()->GetUserConfig(),"BasicWindow","DockState") : "");
