@@ -11,7 +11,7 @@ void studio_set_browser_limit(int fps) { os_atomic_set_long(&studio_cap, fps == 
 bs = "plugins/obs-browser/obs-browser-source.cpp"
 if (root/bs).exists():
     edit(bs[:-3]+"hpp", "bool fps_custom = false;", """bool fps_custom = false;
-    uint64_t studioPhase = 0;
+    uint64_t studioPhase = 500000000ULL;
     int studioApplied = -1;""")
     start = 'void BrowserSource::Tick()'
     end = 'extern void ProcessCef();'
@@ -23,7 +23,7 @@ if (root/bs).exists():
     if (create_browser && CreateBrowser()) {
         create_browser = false;
         studioApplied = -1;
-        studioPhase = 0;
+        studioPhase = 500000000ULL;
     }
     const int cap = studio_browser_limit();
 #if defined(ENABLE_BROWSER_SHARED_TEXTURE) && defined(BROWSER_EXTERNAL_BEGIN_FRAME_ENABLED)
@@ -31,12 +31,12 @@ if (root/bs).exists():
         const uint64_t step = obs_get_frame_interval_ns() * (uint64_t)cap;
         if (!cap || step >= 999999950ULL) {
             reset_frame = true;
-            studioPhase = 0;
+            studioPhase = 500000000ULL;
         } else {
             studioPhase += step;
-            if (studioPhase >= 999999950ULL) {
+            if (studioPhase >= 1000000000ULL) {
                 reset_frame = true;
-                studioPhase = studioPhase >= 1000000000ULL ? studioPhase - 1000000000ULL : 0;
+                studioPhase -= 1000000000ULL;
             }
         }
         return;

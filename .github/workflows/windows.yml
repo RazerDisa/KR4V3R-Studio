@@ -21,7 +21,13 @@ jobs:
           ref: "32.1.2"
           path: upstream
           persist-credentials: false
-      - run: python3 native/apply.py upstream && python3 native/test_patch.py upstream
+      - uses: actions/checkout@v4
+        with:
+          repository: obsproject/obs-browser
+          ref: ea04212e4bbadd077f9e6038758c4e4779c24fa3
+          path: upstream/plugins/obs-browser
+          persist-credentials: false
+      - run: python3 native/apply.py upstream && python3 native/test_patch.py upstream && python3 tests/pacing.py upstream
   build:
     needs: checks
     runs-on: windows-2022
