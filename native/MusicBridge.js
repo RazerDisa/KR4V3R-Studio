@@ -1,0 +1,64 @@
+(() => {
+  const byId = id => document.getElementById(id);
+  if (location.protocol !== 'https:' || byId('studio-tools') ||
+      !['player-url','overlay-url','pac-url','tab-player','tab-playlists','tab-bans',
+        'tab-settings','tab-history'].every(byId) || !document.querySelector('main .tabs')) return;
+  const style = document.createElement('style');
+  style.textContent = `
+    :root{color-scheme:dark;--bg:#101419;--panel:#191f26;--line:#303b46;--text:#eff6fa;--muted:#a3b2c1;--accent:#4ce1c3;--red:#ff8392;accent-color:var(--accent)}
+    body{font:14px/1.45 'Segoe UI',sans-serif}
+    main,.tab{gap:12px;min-width:0;grid-template-columns:minmax(0,1fr)}
+    main{padding:14px}.card{padding:14px;border-radius:14px;min-width:0}
+    .card h2,h1,.title{font-size:17px;letter-spacing:-.25px}
+    .topbar,.tw-actions,.copy{flex-wrap:wrap}
+    .tabs{display:grid;grid-template-columns:repeat(5,1fr);gap:3px;border:none;padding:6px 0}
+    .tabs button{border:0;border-radius:8px;font-size:13px;padding:9px 3px}
+    .tabs button[aria-selected=true]{background:#173c39;color:var(--accent)}
+    .tabs .ti{display:none}
+    button{border-radius:8px;font-weight:550;transition:background .15s}
+    button.primary,#studio-tools button:first-child{background:var(--accent);color:#082925}
+    button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+    .now{grid-template-columns:84px minmax(0,1fr);gap:12px}
+    .now img,.cover-ph{width:84px;height:84px;border-radius:12px}
+    .title,.card{overflow-wrap:anywhere}input,select,.now>*{min-width:0}
+    #studio-tools{background:linear-gradient(115deg,#18312f,#192128 68%);border-color:#30534e}
+    #studio-tools summary{cursor:pointer;font-weight:650;color:var(--accent)}
+    #studio-tools div{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:7px;margin-top:12px}
+    #studio-tools button{text-align:left;font-size:13px;padding:10px 12px}
+    #studio-tools button:last-child{grid-column:1/-1}
+    #studio-tools output{display:block;color:var(--muted);font-size:12px;margin-top:8px}
+    @media(max-width:480px){main{padding:8px}.card{padding:11px}.tabs{display:flex;flex-wrap:wrap}.tabs button{flex:auto;font-size:12px;padding:7px}.now{grid-template-columns:60px minmax(0,1fr)}.now img,.cover-ph{width:60px;height:60px}.copy input{flex-basis:135px}}
+  `;
+  document.head.append(style);
+  const tools = document.createElement('details');
+  tools.id = 'studio-tools';
+  tools.className = 'card';
+  tools.open = true;
+  const label = document.createElement('summary');
+  label.textContent = 'KR4V3R Studio  ·  Сцены и звук';
+  const grid = document.createElement('div'), info = document.createElement('output');
+  tools.append(label,grid,info);
+  byId('tab-player').firstElementChild.after(tools);
+  info.textContent = 'Один плеер для всех сцен. Оверлей показывает трек без звука.';
+  for (const [action,title] of [
+    ['player','Добавить плеер на сцену'],['overlay','Добавить «Сейчас играет» на сцену'],
+    ['all','Добавить плеер во все сцены'],['mix','Настроить разделение громкости'],
+    ['pac','Подключить прокси автоматически']
+  ]) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = title;
+    grid.append(button);
+    button.onclick = event => {
+      if (!event.isTrusted) return;
+      const link = action === 'mix' ? '' : byId((action === 'pac' || action === 'overlay' ? action : 'player')+'-url').value;
+      if (!link && action !== 'mix') {
+        info.textContent = action === 'pac' ? 'Сервер не предоставил адрес PAC. Проверьте настройки прокси.' : 'Ссылка пока недоступна. Проверьте вход в канал.';
+        return;
+      }
+      info.textContent = 'Подтвердите действие в Studio.';
+      window.confirm('KR4STUDIO/'+action+'|'+link);
+      info.textContent = 'Управление источниками текущей коллекции сцен';
+    };
+  }
+})();

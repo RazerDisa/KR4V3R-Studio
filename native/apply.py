@@ -84,7 +84,8 @@ if (root/browser).exists():
     edit(browser, marker, marker + "\n" + read("proxy.inc"))
 elif sys.platform == 'win32':
     raise RuntimeError("Missing browser submodule")
-headers = "QPainter QIcon QPen QPixmap QTimer QElapsedTimer QToolBar QToolButton QButtonGroup QRegularExpression QHBoxLayout QFont QProcess QScrollArea QCoreApplication QSettings QDialog QDialogButtonBox QCheckBox QComboBox QDockWidget QGridLayout QInputDialog QLabel QLineEdit QMessageBox QPushButton QSignalBlocker QSlider QUrl QUrlQuery QUuid QVBoxLayout"
+exec(read("Bridge.py"))
+headers = "QAction QVariant vector QPainter QIcon QPen QPixmap QTimer QElapsedTimer QToolBar QToolButton QButtonGroup QRegularExpression QHBoxLayout QFont QProcess QScrollArea QCoreApplication QSettings QDialog QDialogButtonBox QCheckBox QComboBox QDockWidget QGridLayout QInputDialog QLabel QLineEdit QMessageBox QPushButton QSignalBlocker QSlider QUrl QUrlQuery QUuid QVBoxLayout"
 edit(ui, '#include "OBSBasic.hpp"', '#include "OBSBasic.hpp"\n' +
      '\n'.join(f'#include <{h}>' for h in headers.split()))
 edit(ui, 'setWindowTitle(QT_UTF8(name.str().c_str()));',
@@ -92,6 +93,7 @@ edit(ui, 'setWindowTitle(QT_UTF8(name.str().c_str()));',
 dock = Path(__file__).with_name("Studio.inc").read_text(encoding="utf-8")
 dock = dock.replace("// MUSIC_PROVIDERS", read("Music.inc"))
 dock = dock.replace("// MUSIC_PAC_UI", read("ProxyUI.inc"))
+dock = dock.replace("// MUSIC_ACTIONS", read("MusicActions.inc"))
 dock = dock.replace("layoutStudio->addStretch();", Path(__file__).with_name("Services.inc").read_text(encoding="utf-8") + "\nlayoutStudio->addStretch();")
 dock += "\n" + Path(__file__).with_name("Deck.inc").read_text(encoding="utf-8")
 dock += "\n" + Path(__file__).with_name("Workspace.inc").read_text(encoding="utf-8")

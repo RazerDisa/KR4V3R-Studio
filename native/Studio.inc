@@ -216,6 +216,7 @@ auto *playerBtn = new QPushButton(QStringLiteral("Добавить или сме
 layoutStudio->insertWidget(layoutStudio->indexOf(providerHint)+2,playerBtn);
 connect(playerBtn,&QPushButton::clicked,body,[addStudioSource]() {addStudioSource(true,false);});
 addStudioButton(QStringLiteral("+ Озвучка и алерты на сцену"), [addStudioSource]() { addStudioSource(false, true); });
+// MUSIC_ACTIONS
 #endif
 layoutStudio->addStretch();
 AddDockWidget(panel, Qt::RightDockWidgetArea);

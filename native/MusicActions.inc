@@ -1,0 +1,115 @@
+// The browser plugin and frontend are separate Qt modules. Dispatch only on the GUI thread.
+auto *musicBridge = new QAction(qApp);
+musicBridge->setObjectName("kr4MusicBridge");
+connect(body,&QObject::destroyed,musicBridge,&QObject::deleteLater);
+connect(musicBridge,&QAction::triggered,body,[this,musicBridge,panel,showPacSetting,inputsStudio,scrollStudio,reloadStudio]() {
+    const auto args = musicBridge->data().toList();
+    const QString title = QStringLiteral("KR4V3R Music");
+    const auto idx = extraBrowserDockNames.indexOf(title);
+    if (args.size()!=3 || idx<0 || idx>=extraBrowserDocks.size() || idx>=extraBrowserDockTargets.size()) return;
+    auto *senderWidget = qobject_cast<QWidget *>(args.at(0).value<QObject *>());
+    if (!senderWidget || !extraBrowserDocks[idx]->isAncestorOf(senderWidget)) return;
+    const QUrl expected(extraBrowserDockTargets.at(idx));
+    auto trusted = [expected](const QUrl &u) {
+        return expected.scheme()=="https" && u.isValid() && u.scheme()=="https" && !u.host().isEmpty() &&
+            u.host()==expected.host() && u.port(443)==expected.port(443) && u.userInfo().isEmpty();
+    };
+    auto warn = [this,title](const QString &msg){ QMessageBox::warning(this,title,msg); };
+    if (!trusted(QUrl(args.at(1).toString()))) {
+        warn(QStringLiteral("Адрес панели отличается от адреса док-панели. Проверьте домен."));
+        return;
+    }
+    const auto parts = args.at(2).toString().split('|');
+    if (parts.size()!=2) return;
+    const auto action = parts.first();
+    const QUrl url(parts.last(),QUrl::StrictMode);
+    auto confirm = [this,title](const QString &msg) {
+        return QMessageBox::question(this,title,msg,QMessageBox::Yes|QMessageBox::No,QMessageBox::No)==QMessageBox::Yes;
+    };
+    if (action=="pac") {
+        if (!trusted(url) || url.hasQuery() || url.hasFragment() || url.path()!="/proxy.pac" || url.toEncoded().size()>=1024) {
+            warn(QStringLiteral("Нужен адрес /proxy.pac на сервере панели."));
+            return;
+        }
+        if (!confirm(QStringLiteral("Разрешить %1 задавать правила прокси для всех веб-панелей и браузерных источников Studio после перезапуска?").arg(url.authority()))) return;
+        auto *cfg = App()->GetUserConfig();
+        config_set_string(cfg,"Studio","MusicPAC",url.toEncoded().constData());
+        if (config_save_safe(cfg,"tmp",nullptr)!=0) warn(QStringLiteral("Не удалось сохранить адрес PAC."));
+        else QMessageBox::information(this,title,QStringLiteral("Адрес сохранён. Перезапустите Studio для применения."));
+        showPacSetting();
+        return;
+    }
+    const bool overlay = action=="overlay";
+    const bool all = action=="all";
+    const QByteArray name = (overlay ? QStringLiteral("KR4V3R • Сейчас играет") : QStringLiteral("KR4V3R Music Player")).toUtf8();
+    OBSSourceAutoRelease existing = obs_get_source_by_name(name.constData());
+    auto selectPlayer = [=](obs_source_t *src) {
+        reloadStudio();
+        inputsStudio->setCurrentIndex(inputsStudio->findData(QString::fromUtf8(obs_source_get_uuid(src))));
+        panel->show();
+        panel->raise();
+        scrollStudio->ensureWidgetVisible(inputsStudio,0,45);
+    };
+    if (action=="mix") {
+        if (existing) selectPlayer(existing);
+        else warn(QStringLiteral("Сначала добавьте плеер на сцену."));
+        return;
+    }
+    if (!overlay && !all && action!="player") return;
+    const QUrlQuery query(url);
+    if (!trusted(url) || url.path()!="/overlay.html" || url.hasFragment() ||
+        query.queryItemValue("key").isEmpty() || query.queryItems().size()!=(overlay?1:3) ||
+        (!overlay && (query.queryItemValue("sound")!="1" || query.queryItemValue("view")!="0"))) {
+        warn(QStringLiteral("Проверьте ссылку и домен музыкальной панели."));
+        return;
+    }
+    if (existing) {
+        OBSDataAutoRelease old = obs_source_get_settings(existing);
+        if (QString::fromUtf8(obs_source_get_unversioned_id(existing))!="browser_source" ||
+            QUrl(QString::fromUtf8(obs_data_get_string(old,"url")))!=url) {
+            warn(QStringLiteral("Имя уже занято другим источником. Проверьте источник перед сменой канала."));
+            return;
+        }
+    }
+    if (!confirm(all ? QStringLiteral("Добавить общий плеер во все сцены текущей коллекции?") :
+        QStringLiteral("Добавить «%1» в текущую сцену?").arg(QString::fromUtf8(name)))) return;
+    std::vector<OBSScene> scenes;
+    if (all) {
+        obs_enum_scenes([](void *data,obs_source_t *src) {
+            if (auto *scene = obs_scene_from_source(src))
+                static_cast<std::vector<OBSScene> *>(data)->emplace_back(scene);
+            return true;
+        },&scenes);
+    } else {
+        auto scene = GetCurrentScene();
+        if (scene) scenes.emplace_back(scene);
+    }
+    if (scenes.empty()) { warn(QStringLiteral("Сначала создайте сцену.")); return; }
+    OBSDataAutoRelease settings = obs_data_create();
+    obs_data_set_string(settings,"url",url.toEncoded().constData());
+    obs_data_set_int(settings,"width",overlay?600:640);
+    obs_data_set_int(settings,"height",overlay?140:360);
+    obs_data_set_bool(settings,"reroute_audio",true);
+    obs_data_set_bool(settings,"shutdown",false);
+    OBSSourceAutoRelease created = existing ? nullptr : obs_source_create("browser_source",name.constData(),settings,nullptr);
+    obs_source_t *source = existing;
+    if (!source) {
+        source = created;
+        if (!source || !obs_source_get_output_flags(source)) { warn(QStringLiteral("Не удалось создать браузерный источник.")); return; }
+        obs_source_set_audio_mixers(source,overlay?0:3);
+        if (overlay) obs_source_set_muted(source,true);
+        else {
+            studio_set_gain(source,0,15);
+            studio_set_gain(source,1,60);
+            studio_set_gain(source,2,0);
+        }
+    }
+    int added=0, failed=0, skipped=0;
+    for (auto &scene : scenes) {
+        if (obs_scene_find_source_recursive(scene,name.constData())) ++skipped;
+        else if (obs_scene_add(scene,source)) ++added;
+        else ++failed;
+    }
+    reloadStudio();
+    QMessageBox::information(this,title,QStringLiteral("Добавлено в сцен — %1. Уже есть — %2. Ошибок — %3.").arg(added).arg(skipped).arg(failed));
+});

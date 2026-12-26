@@ -15,7 +15,7 @@ layoutStudio->addWidget(providerHint);
 auto setProvider = [providerHint,musicPrefs](int idx) {
     musicPrefs->setValue("provider",idx);
     providerHint->setText(idx==0 ?
-        QStringLiteral("Панель и очередь загружаются с вашего сервера. Для звука добавьте ссылку «Плеер».") :
+        QStringLiteral("Панель и очередь загружаются с вашего сервера. Откройте «Плеер» → «Сцены и звук».") :
         QStringLiteral("Заказы и баллы остаются в выбранном сервисе. Нужен совместимый браузерный плеер. Смена панели не переключает звук."));
 };
 connect(providerBox,&QComboBox::currentIndexChanged,body,setProvider);
