@@ -26,6 +26,7 @@
   button:focus-visible, input:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
   .progress { display:flex; gap:8px; align-items:center; margin-top:10px; font-variant-numeric: tabular-nums; }
   .progress input { flex:1; } input[type=range] { accent-color:var(--accent); }
+  #liked-q { width:100%; box-sizing:border-box; margin:4px 0 8px; background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:6px; padding:8px 10px; font:inherit; }
   input[type=text] { flex:1; background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:6px; padding:8px 10px; font:inherit; }
   .row { display:flex; gap:8px; }
   ol { list-style:none; margin:0; padding:0; }
@@ -41,6 +42,9 @@
   a { color:var(--accent); }
   .head { display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; }
   .head h2 { font-size:16px; margin:0; }
+  .fold { padding:4px 10px; font-size:13px; }
+  .pager { display:flex; align-items:center; justify-content:center; gap:10px; margin-top:8px; font-size:13px; color:var(--muted); }
+  .pager[hidden] { display:none; }
   .src { font-size:11px; padding:1px 6px; border-radius:4px; margin-left:6px; vertical-align:middle; font-weight:600; }
   .src.yandex { background:#ffcc0026; color:var(--yellow); } .src.vk { background:#0077ff33; color:#5fa8ff; }
   .src.youtube { background:#ff000033; color:#ff6b6b; }
@@ -176,6 +180,7 @@
     <div class="controls">
       <button id="pause" class="primary">⏸ Пауза</button>
       <button id="restart" title="Начать текущий трек сначала">⏮ Сначала</button>
+      <button id="like" title="В понравившиеся (трек Яндекса — ещё и в «Мне нравится» на Яндекс Музыке)">❤ Нравится</button>
       <button id="skip">⏭ Пропустить</button>
       <button id="toggle-open"></button>
       <button id="toggle-bg" title="Фоновый плейлист играет, когда заказов нет. Выключите, чтобы между заказами была тишина"></button>
@@ -234,7 +239,7 @@
 
   <section class="card" id="bg-card">
     <div class="head"><h2>Фоновые плейлисты</h2></div>
-    <p class="muted">Играют, когда заказов нет. Ссылка на плейлист или альбом Яндекс Музыки или YouTube — до 10 плейлистов, в каждом до 1000 треков. «Треки» — выбрать трек из плейлиста.</p>
+    <p class="muted">Играют, когда заказов нет. Ссылка на плейлист или альбом Яндекс Музыки или YouTube — до 10 плейлистов, в каждом до 5000 треков (из плейлиста побольше берутся 5000 случайных). «Треки» — выбрать трек из плейлиста.</p>
     <form class="row" id="bg-add-form">
       <input type="text" id="bg-link" placeholder="Ссылка на плейлист или альбом" aria-label="Ссылка на фоновый плейлист">
       <button class="primary">Добавить</button>
@@ -243,6 +248,7 @@
     <ol class="bg-list" id="bg-list"></ol>
     <p class="muted" id="bg-empty">Плейлистов пока нет.</p>
     <label class="check"><input type="checkbox" id="bg-shuffle"> Перемешивать</label>
+    <label class="check"><input type="checkbox" id="bg-liked-first"> Сначала понравившиеся: при включении фона по разу играют треки из «❤ Понравившихся» (вкладка «История»), потом основной фон</label>
     <label class="check"><input type="checkbox" id="bg-auto"> Включать фон, когда начинается стрим на Twitch, и выключать, когда заканчивается</label>
     <div class="muted"><span id="bg-status"></span> <button type="button" id="bg-reload" hidden>↻ Обновить текущий плейлист</button></div>
   </section>
@@ -251,10 +257,31 @@
   <!-- ========== История ========== -->
   <div class="tab" id="tab-history" role="tabpanel" hidden>
   <section class="card">
-    <div class="head"><h2>Недавно играли</h2></div>
-    <p class="muted">▶ — следующим, ＋ — в конец очереди, ⭐ — стартовый трек, 🚫 — бан.</p>
+    <div class="head"><h2>❤ Понравившиеся <span class="muted" id="liked-count"></span></h2>
+      <button type="button" class="fold" data-fold="liked-body" aria-expanded="true" aria-controls="liked-body">▴ Свернуть</button></div>
+    <div id="liked-body">
+    <p class="muted">Треки, которые вы отметили ❤ (на вкладке «Плеер» или в списке ниже). Нажмите на название — трек откроется на Яндекс Музыке или YouTube.
+      Треки с Яндекса заодно попадают в «Мне нравится» на вашей Яндекс Музыке (нужен токен Яндекса в «Настройках»).
+      ✕ убирает трек только из этого списка.</p>
+    <input type="search" id="liked-q" placeholder="Поиск по исполнителю, названию или зрителю" aria-label="Поиск по понравившимся" autocomplete="off">
+    <div class="toast" id="liked-msg" role="status"></div>
+    <ol id="liked" class="tracks"></ol>
+    <div class="pager" id="liked-pager" hidden>
+      <button type="button" id="liked-prev" aria-label="Предыдущая страница">‹</button>
+      <span id="liked-page"></span>
+      <button type="button" id="liked-next" aria-label="Следующая страница">›</button>
+    </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="head"><h2>Недавно играли</h2>
+      <button type="button" class="fold" data-fold="history-body" aria-expanded="true" aria-controls="history-body">▴ Свернуть</button></div>
+    <div id="history-body">
+    <p class="muted">▶ — следующим, ＋ — в конец очереди, ⭐ — стартовый трек, ❤ — в понравившиеся, 🚫 — бан.</p>
     <div class="toast" id="hist-msg" role="status"></div>
     <ol id="history" class="tracks"></ol>
+    </div>
   </section>
   </div>
 

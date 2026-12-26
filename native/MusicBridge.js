@@ -69,12 +69,12 @@
       #tab-player{grid-template-columns:minmax(0,2fr) minmax(332px,1fr);align-items:start}
       #tab-player>*{grid-column:1}
       #tab-player>#studio-levels{grid-area:1/2}
-      #tab-player>#bg-card{grid-column:2;grid-row:2/span 4}
+      #tab-player>#studio-library{grid-column:2;grid-row:2/span 4;min-width:0}
       #tab-player>.card:has(#queue){grid-area:2/1}
       #tab-player>.card:has(#add-form){grid-area:3/1}
       #studio-tools{grid-area:4/1}
       #tab-player>#studio-levels{align-self:stretch;align-content:center;gap:18px;background:transparent;border:0;padding:0}
-      #studio-levels label{background:#12181e;border:1px solid #303b46;padding:20px;border-radius:10px;font-size:18px;gap:20px}
+      #studio-levels label{background:#12181e;border:1px solid #303b46;padding:14px 18px;border-radius:10px;font-size:17px;gap:10px}
       #studio-levels small{padding-left:12px}
       .card h2{font-size:20px}
       .now .cover-ph{display:grid;place-items:center;font-size:56px;color:var(--accent);background:radial-gradient(ellipse at 60% 10%,#21413f,#11191c);border:1px solid #345350}
@@ -84,6 +84,34 @@
       #np-title{font-size:clamp(23px,2.4vw,36px);line-height:1.15;margin:8px 0}
       #np-artist{font-size:19px}
       .now .muted:first-child{color:#09221c;background:var(--accent);border-radius:6px;display:inline-block;padding:3px 9px;font-weight:700}
+    }
+    #studio-levels label:nth-child(3) input{accent-color:#c49bff}
+    #studio-levels output{font-variant-numeric:tabular-nums}
+    #studio-levels input{margin:0;cursor:pointer}
+    #studio-levels input:disabled{cursor:default}
+    .studio-links{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+    .studio-links button{flex:1 1 auto;padding:8px 11px;font-size:14px}
+    .studio-links button[aria-pressed=true],#like:hover{background:#193b37;border-color:var(--accent);color:var(--accent)}
+    #studio-library .row,#studio-library .head,#studio-library .pager{flex-wrap:wrap}
+    #studio-library input[type=search]{width:100%}
+    #studio-library .tracks li{grid-template-columns:34px 36px minmax(0,1fr)}
+    #studio-library .acts{grid-column:3;justify-content:start}
+    #studio-library .card{padding:14px}
+    #studio-library .card h2{font-size:17px}
+    #queue li:hover{background:#17312f}
+    #queue li{padding:11px 6px}
+    #queue img{border-radius:6px}
+    #pause{border-radius:24px;padding-inline:20px}
+    #like{color:#ffa3cb}
+    #np-seek{cursor:pointer}
+    @media(min-width:960px){
+      #tab-player>.card:has(.now){background:transparent;border:none;padding:0 6px}
+      .now{grid-template-columns:clamp(164px,16vw,238px) minmax(0,1fr)}
+      .now #cover{width:100%;height:auto;aspect-ratio:1;object-fit:cover}
+      .now>.studio-meta{display:flex;flex-direction:column;align-items:start;gap:3px}
+      .studio-meta .controls{margin:12px 0 4px;gap:7px;flex-wrap:wrap}
+      .studio-meta .np-progress{width:100%;margin:8px 0}
+      #queue{max-height:52vh;overflow:auto}
     }
     @media(max-width:480px){#studio-tools div{grid-template-columns:1fr}main{padding:8px}.card{padding:11px}.tabs{display:flex;flex-wrap:wrap}.tabs button{flex:auto;font-size:12px;padding:7px}.now{grid-template-columns:60px minmax(0,1fr)}.now img,.cover-ph{width:60px;height:60px}.copy input{flex-basis:135px}}
   `;
@@ -98,7 +126,7 @@
   const memory = document.createElement('small');
   memory.className = 'muted';
   tools.append(label,grid,info,memory);
-  const pictures = '#cover[src],#queue img[src],#history img[src]';
+  const pictures = '#cover[src],#queue img[src],#history img[src],#liked img[src]';
   const release = () => {
     for (const img of document.querySelectorAll(pictures)) {
       if (!img.getAttribute('src')?.startsWith('/cover/')) continue;
@@ -138,7 +166,7 @@
   levels.className='card';levels.id='studio-levels';
   const hint=document.createElement('small');
   hint.textContent='Добавьте плеер на сцену через меню Studio.';
-  const sliders=['Я слышу','Зрители'].map((name,i)=>{
+  const sliders=['Я слышу','Зрители','Запись'].map((name,i)=>{
     const label=document.createElement('label'),value=document.createElement('output'),input=document.createElement('input');
     label.textContent=name;value.textContent='—';input.type='range';input.min=0;input.max=100;input.value=0;input.disabled=true;
     input.oninput=()=>value.textContent=input.value+'%';
@@ -148,19 +176,87 @@
   });
   levels.append(hint);
   window.addEventListener('kr4-levels',e=>{
-    if(!Array.isArray(e.detail)||e.detail.length!==2||!e.detail.every(Number.isInteger))return;
+    if(!Array.isArray(e.detail)||e.detail.length!==3||!e.detail.every(Number.isInteger))return;
     sliders.forEach((f,i)=>f(e.detail[i]));hint.hidden=e.detail[0]>=0;
   });
   playerTab.firstElementChild.after(levels);
-  if(bg && bg.closest('#tab-playlists')){
-    const placeholder=document.createComment('playlists');
-    bg.before(placeholder);
-    const wide=matchMedia('(min-width:960px)');
-    const place=()=>wide.matches&&!playerTab.hidden?playerTab.append(bg):placeholder.after(bg);
+  const wide=matchMedia('(min-width:960px)');
+  const meta=byId('np-title')?.parentElement;
+  const transport=byId('pause')?.closest('.controls');
+  const progress=byId('np-progress');
+  if(meta?.closest('.now') && transport && progress){
+    meta.classList.add('studio-meta');
+    const actions=document.createElement('div');
+    actions.className='controls';
+    const moved=[byId('pause'),byId('like'),byId('skip'),progress]
+      .filter(el=>el && (transport.contains(el)||el===progress))
+      .map(el=>{
+        const anchor=document.createComment('transport');
+        el.before(anchor);
+        return {el,anchor};
+      });
+    const arrange=()=>{
+      if(wide.matches)meta.append(actions);
+      for(const {el,anchor} of moved){
+        if(wide.matches)(el===progress?meta:actions).append(el);
+        else anchor.after(el);
+      }
+      if(!wide.matches)actions.remove();
+    };
+    wide.addEventListener('change',arrange);
+    arrange();
+  }
+  // Reuse live server controls, including their listeners and saved search state.
+  const library=document.createElement('aside');
+  library.id='studio-library';
+  const switches=document.createElement('div');
+  switches.className='studio-links';
+  library.append(switches);
+  const cards=[[bg,'Плейлисты','tab-playlists'],[byId('liked')?.closest('.card'),'♥ Понравившиеся','tab-history']]
+    .filter(([el,,owner])=>el && el.closest('#'+owner))
+    .map(([el,title])=>{
+      const anchor=document.createComment('music library');
+      el.before(anchor);
+      const button=document.createElement('button');
+      button.type='button';
+      button.textContent=title;
+      switches.append(button);
+      button.onclick=()=>{selected=el;place()};
+      return {el,anchor,button};
+    });
+  let selected=cards[0]?.el;
+  const place=()=>{
+    const active=wide.matches&&!playerTab.hidden;
+    for(const {el,anchor,button} of cards){
+      button.setAttribute('aria-pressed',String(selected===el));
+      if(active && el===selected)library.append(el);
+      else anchor.after(el);
+    }
+    if(active)playerTab.append(library);
+    else library.remove();
+  };
+  if(cards.length){
+    switches.hidden=cards.length<2;
     wide.addEventListener('change',place);
     new MutationObserver(place).observe(playerTab,{attributes:true,attributeFilter:['hidden']});
     place();
   }
+  const shortcuts=document.createElement('nav');
+  shortcuts.className='studio-links';
+  shortcuts.setAttribute('aria-label','Разделы настроек музыки');
+  for(const [id,title] of [['settings-form','Награды и лимиты'],['helper-form','Помощники'],['overlay-url','Оверлеи'],['pac-url','Прокси']]){
+    const card=byId(id)?.closest('.card');
+    if(!card?.closest('#tab-settings'))continue;
+    const jump=document.createElement('button');
+    jump.type='button';
+    jump.textContent=title;
+    jump.onclick=()=>card.scrollIntoView({block:'start'});
+    const sync=()=>jump.hidden=card.hidden;
+    new MutationObserver(sync).observe(card,{attributes:true,attributeFilter:['hidden']});
+    sync();
+    shortcuts.append(jump);
+  }
+  if(shortcuts.childElementCount)byId('tab-settings').prepend(shortcuts);
   byId('tab-player').firstElementChild.after(tools);
   info.textContent = 'Один плеер для всех сцен. Оверлей показывает трек без звука.';
   for (const [action,title] of [

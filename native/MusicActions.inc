@@ -14,7 +14,7 @@ connect(levelSync,&QTimer::timeout,body,[this,musicPlayerValid](){
     if(!sync)return;
     OBSSourceAutoRelease src=obs_get_source_by_name("KR4V3R Music Player");
     const bool ready=musicPlayerValid(src,QUrl(extraBrowserDockTargets.at(i)));
-    const QString levels=ready?QStringLiteral("%1,%2").arg(studio_get_gain(src,0)).arg(studio_get_gain(src,1)):QStringLiteral("-1,-1");
+    const QString levels=ready?QStringLiteral("%1,%2,%3").arg(studio_get_gain(src,0)).arg(studio_get_gain(src,1)).arg(studio_get_gain(src,2)):QStringLiteral("-1,-1,-1");
     if(sync->data().toString()!=levels){sync->setData(levels);sync->trigger();}
 });
 levelSync->start(850);
@@ -83,11 +83,11 @@ connect(musicBridge,&QAction::triggered,body,[this,addStudioSource,musicPlayerVa
     const bool all = action=="all";
     const QByteArray name = (overlay ? QStringLiteral("KR4V3R • Сейчас играет") : QStringLiteral("KR4V3R Music Player")).toUtf8();
     OBSSourceAutoRelease existing = obs_get_source_by_name(name.constData());
-    if(action=="music0"||action=="music1"){
+    if(action=="music0"||action=="music1"||action=="music2"){
         bool ok=false;
         const int percent=parts.last().toInt(&ok);
         if(ok && percent>=0 && percent<=100 && musicPlayerValid(existing,expected)){
-            studio_set_gain(existing,action=="music0"?0:1,percent);
+            studio_set_gain(existing,action=="music0"?0:(action=="music1"?1:2),percent);
             SaveProject();
             if(inputsStudio->isVisible())reloadStudio();
         }
