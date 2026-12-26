@@ -1,0 +1,27 @@
+$ErrorActionPreference = 'Stop'
+$root = Join-Path (Get-Location) 'package/services'
+New-Item $root -ItemType Directory -Force | Out-Null
+$node = (Get-Command node.exe).Source
+Copy-Item $node $root
+Copy-Item native/services.mjs $root
+$license = Join-Path (Split-Path $node) LICENSE
+if (Test-Path $license) { Copy-Item $license "$root/NODE-LICENSE.txt" }
+foreach ($name in @('panel','donate')) {
+    $target = Join-Path $root $name
+    New-Item $target -ItemType Directory -Force | Out-Null
+    foreach ($item in @('package.json','package-lock.json','lib','public','LICENSE','README.md')) {
+        if (Test-Path "$name/$item") { Copy-Item "$name/$item" $target -Recurse }
+    }
+    if ($name -eq 'panel') {
+        $p = Join-Path $target 'lib/panel-server.js'
+        $src = [IO.File]::ReadAllText($p)
+        $before = "server.listen(config.port, '0.0.0.0',"
+        if (!$src.Contains($before)) { throw "Unexpected panel bind address" }
+        [IO.File]::WriteAllText($p, $src.Replace($before,"server.listen(config.port, '127.0.0.1',"))
+    }
+    Push-Location $target
+    try {
+        npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+        if ($LASTEXITCODE) { throw "Install failed for $name" }
+    } finally { Pop-Location }
+}

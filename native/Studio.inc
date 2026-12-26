@@ -1,8 +1,12 @@
 // Injected into OBSBasic::OnFirstLoad, after the scene collection has loaded.
 auto *panel = new QDockWidget(QStringLiteral("KR4V3R Studio"), this);
 panel->setObjectName("KR4V3RStudioMixer");
-auto *body = new QWidget(panel);
-panel->setWidget(body);
+auto *scrollStudio = new QScrollArea(panel);
+scrollStudio->setWidgetResizable(true);
+scrollStudio->setMinimumWidth(290);
+auto *body = new QWidget(scrollStudio);
+scrollStudio->setWidget(body);
+panel->setWidget(scrollStudio);
 body->setStyleSheet("QWidget { color:#e7eef1; background:#10161b; } "
     "QPushButton, QComboBox { background:#202e36; padding:6px; border-radius:5px; } "
     "QPushButton:hover { background:#22514c; } "
@@ -100,29 +104,35 @@ addStudioButton(QStringLiteral("Панель музыки"), [this, openStudioDo
         url.hasFragment() || !url.userInfo().isEmpty()) return;
     openStudioDock(QStringLiteral("KR4V3R Music"), url.toString());
 });
-auto addStudioSource = [this, reloadStudio, inputsStudio](bool music) {
-    const QString title = music ? QStringLiteral("KR4V3R Music Player") : QStringLiteral("Donate Goal");
+addStudioButton(QStringLiteral("Stream Panel • Twitch"), [openStudioDock]() {
+    openStudioDock(QStringLiteral("Stream Panel"), QStringLiteral("http://127.0.0.1:3000/"));
+});
+addStudioButton(QStringLiteral("Озвучка и алерты"), [openStudioDock]() {
+    openStudioDock(QStringLiteral("Stream Panel TTS"), QStringLiteral("http://127.0.0.1:3000/tts"));
+});
+auto addStudioSource = [this, reloadStudio, inputsStudio](bool music, bool speech) {
+    const QString title = speech ? QStringLiteral("Stream Panel TTS") : music ? QStringLiteral("KR4V3R Music Player") : QStringLiteral("Donate Goal");
     bool accepted = false;
-    const auto raw = QInputDialog::getText(this, title,
+    const auto raw = speech ? QStringLiteral("http://127.0.0.1:3000/player") : QInputDialog::getText(this, title,
         music ? QStringLiteral("Ссылка «Плеер» (ключ сохранится в файле сцены)") : QStringLiteral("Ссылка для OBS"),
         music ? QLineEdit::Password : QLineEdit::Normal,
         music ? QString() : QStringLiteral("http://localhost:3777/overlay"), &accepted);
-    if (!accepted) return;
+    if (!speech && !accepted) return;
     const QUrl url(raw.trimmed(), QUrl::StrictMode);
     const QUrlQuery query(url);
-    const bool valid = music ?
+    const bool valid = speech || (music ?
         url.scheme() == "https" && url.path().endsWith("/overlay.html") &&
         !query.queryItemValue("key").isEmpty() && query.queryItemValue("sound") == "1" &&
         query.queryItemValue("view") == "0" :
         url.scheme() == "http" && (url.host() == "localhost" || url.host() == "127.0.0.1") &&
-        url.port() == 3777 && url.path() == "/overlay";
+        url.port() == 3777 && url.path() == "/overlay");
     if (!valid || !url.isValid() || url.host().isEmpty() || !url.userInfo().isEmpty() || url.hasFragment()) {
         QMessageBox::warning(this, title, QStringLiteral("Проверьте ссылку для OBS."));
         return;
     }
     auto target = GetCurrentScene();
     if (!target) return;
-    const QString nameStudio = music ? title : title + " " + QUuid::createUuid().toString(QUuid::Id128).left(6);
+    const QString nameStudio = (music || speech) ? title : title + " " + QUuid::createUuid().toString(QUuid::Id128).left(6);
     OBSSourceAutoRelease existing = obs_get_source_by_name(nameStudio.toUtf8().constData());
     if (existing) {
         QMessageBox::information(this, title, QStringLiteral("Источник уже существует. Добавьте его как существующий источник."));
@@ -130,8 +140,8 @@ auto addStudioSource = [this, reloadStudio, inputsStudio](bool music) {
     }
     OBSDataAutoRelease settingsStudio = obs_data_create();
     obs_data_set_string(settingsStudio, "url", url.toEncoded().constData());
-    obs_data_set_int(settingsStudio, "width", music ? 640 : 1000);
-    obs_data_set_int(settingsStudio, "height", music ? 360 : 220);
+    obs_data_set_int(settingsStudio, "width", speech ? 1920 : (music ? 640 : 1000));
+    obs_data_set_int(settingsStudio, "height", speech ? 1080 : (music ? 360 : 220));
     obs_data_set_bool(settingsStudio, "reroute_audio", true);
     obs_data_set_bool(settingsStudio, "shutdown", false);
     OBSSourceAutoRelease created = obs_source_create("browser_source", nameStudio.toUtf8().constData(), settingsStudio, nullptr);
@@ -139,10 +149,10 @@ auto addStudioSource = [this, reloadStudio, inputsStudio](bool music) {
         QMessageBox::warning(this, title, QStringLiteral("Нет браузерного источника."));
         return;
     }
-    if (music) {
+    if (music || speech) {
         obs_source_set_audio_mixers(created, 3);
-        studio_set_gain(created, 0, 15);
-        studio_set_gain(created, 1, 60);
+        studio_set_gain(created, 0, speech ? 25 : 15);
+        studio_set_gain(created, 1, speech ? 80 : 60);
         studio_set_gain(created, 2, 0);
     }
     if (!obs_scene_add(target, created)) {
@@ -153,8 +163,9 @@ auto addStudioSource = [this, reloadStudio, inputsStudio](bool music) {
     inputsStudio->setCurrentIndex(inputsStudio->findData(QString::fromUtf8(obs_source_get_uuid(created))));
     SaveProject();
 };
-addStudioButton(QStringLiteral("+ Сбор на сцену"), [addStudioSource]() { addStudioSource(false); });
-addStudioButton(QStringLiteral("+ Плеер заказов на сцену"), [addStudioSource]() { addStudioSource(true); });
+addStudioButton(QStringLiteral("+ Сбор на сцену"), [addStudioSource]() { addStudioSource(false, false); });
+addStudioButton(QStringLiteral("+ Плеер заказов на сцену"), [addStudioSource]() { addStudioSource(true, false); });
+addStudioButton(QStringLiteral("+ Озвучка и алерты на сцену"), [addStudioSource]() { addStudioSource(false, true); });
 #endif
 layoutStudio->addStretch();
 AddDockWidget(panel, Qt::RightDockWidgetArea);

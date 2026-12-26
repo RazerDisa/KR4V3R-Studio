@@ -15,6 +15,13 @@ jobs:
           persist-credentials: false
       - run: g++ -std=c++17 -Wall -Wextra -Werror test.cpp -o check && ./check
       - run: node donate.test.cjs
+      - uses: actions/checkout@v4
+        with:
+          repository: obsproject/obs-studio
+          ref: "32.1.2"
+          path: upstream
+          persist-credentials: false
+      - run: python3 native/apply.py upstream && python3 native/test_patch.py upstream
   build:
     needs: checks
     runs-on: windows-2022
@@ -46,9 +53,41 @@ jobs:
           Copy-Item README.md package/
           New-Item package/portable_mode.txt -ItemType File
           Set-Content package/KR4V3R-Studio.cmd '@echo off','cd /d "%~dp0bin\64bit"','start "" obs64.exe --portable' -Encoding ascii
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/checkout@v4
+        with:
+          repository: RazerDisa/obs-stream-panel
+          ref: '6caabe63ebd3d008c2e1060828c6ba488394ca5d'
+          path: panel
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: RazerDisa/donate-goal
+          ref: '05036d0ceac6cc813d9cd0e97079f1f90758f824'
+          path: donate
+          persist-credentials: false
+      - run: ./native/package.ps1
+        shell: pwsh
       - uses: actions/upload-artifact@v4
         with:
           name: KR4V3R-Studio-windows-x64
           path: |
             package/
             !package/**/*.pdb
+      - name: Build Windows installer
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          & $iscc native/setup.iss
+          if ($LASTEXITCODE -ne 0) { throw 'Installer build failed' }
+          $exe = Get-Item installer/KR4V3R-Studio-Setup-x64.exe
+          $digest = (Get-FileHash $exe.FullName -Algorithm SHA256).Hash
+          Set-Content installer/SHA256.txt "$digest  $($exe.Name)" -Encoding ascii
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KR4V3R-Studio-Setup
+          path: installer/
+          if-no-files-found: error
