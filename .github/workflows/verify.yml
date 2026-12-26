@@ -22,7 +22,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: ${{ inputs.build || '51977248165' }}
+          run-id: ${{ inputs.build || '51980373318' }}
           name: KR4V3R-Studio-Setup
           path: setup
       - name: Verify checksum and install in temporary directory
@@ -61,7 +61,7 @@ jobs:
                   const r=await fetch('http://127.0.0.1:'+port+path);
                   const text=await r.text();
                   console.log(name,path,r.status,text.length);
-                  if(name==='panel' && path==='/' && !text.includes('studio-count'))throw Error('Missing audience control');
+                  if(name==='panel' && path==='/' && !(text.includes('studio-count') && text.includes('KR4V3R Studio')))throw Error('Missing audience control');
                   if(!r.ok||text.length<100)throw Error('Invalid response');
                 }
                 const browser=await require('playwright-core').chromium.launch({channel:'msedge'});
@@ -145,7 +145,7 @@ jobs:
           }
       - uses: actions/upload-artifact@v4
         with:
-          name: Studio-0.8.0-Workspace
+          name: Studio-0.8.1-Workspace
           path: studio-*.png
 
       - name: Verify native startup after import and rollback
