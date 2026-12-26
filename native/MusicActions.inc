@@ -110,6 +110,7 @@ connect(musicBridge,&QAction::triggered,body,[this,musicBridge,panel,showPacSett
         else if (obs_scene_add(scene,source)) ++added;
         else ++failed;
     }
+    if (added) SaveProject();
     reloadStudio();
     QMessageBox::information(this,title,QStringLiteral("Добавлено в сцен — %1. Уже есть — %2. Ошибок — %3.").arg(added).arg(skipped).arg(failed));
 });

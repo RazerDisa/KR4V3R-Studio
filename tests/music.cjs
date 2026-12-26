@@ -46,6 +46,7 @@ const {chromium} = require('playwright-core');
       const png = await page.screenshot({path:'music'+width+'.png'});
       for(const chunk of png.toString('base64').match(/.{1,3000}/g)) console.log('MUSIC'+width+'_'+chunk);
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
+      assert.equal(await buttons.evaluateAll(list=>new Set(list.map(b=>b.offsetLeft)).size),width===720?2:1);
     }
     await page.goto('http://music.invalid/');
     await inject();

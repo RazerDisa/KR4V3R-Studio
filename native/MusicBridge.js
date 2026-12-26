@@ -23,11 +23,11 @@
     .title,.card{overflow-wrap:anywhere}input,select,.now>*{min-width:0}
     #studio-tools{background:linear-gradient(115deg,#18312f,#192128 68%);border-color:#30534e}
     #studio-tools summary{cursor:pointer;font-weight:650;color:var(--accent)}
-    #studio-tools div{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:7px;margin-top:12px}
+    #studio-tools div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:12px}
     #studio-tools button{text-align:left;font-size:13px;padding:10px 12px}
     #studio-tools button:last-child{grid-column:1/-1}
     #studio-tools output{display:block;color:var(--muted);font-size:12px;margin-top:8px}
-    @media(max-width:480px){main{padding:8px}.card{padding:11px}.tabs{display:flex;flex-wrap:wrap}.tabs button{flex:auto;font-size:12px;padding:7px}.now{grid-template-columns:60px minmax(0,1fr)}.now img,.cover-ph{width:60px;height:60px}.copy input{flex-basis:135px}}
+    @media(max-width:480px){#studio-tools div{grid-template-columns:1fr}main{padding:8px}.card{padding:11px}.tabs{display:flex;flex-wrap:wrap}.tabs button{flex:auto;font-size:12px;padding:7px}.now{grid-template-columns:60px minmax(0,1fr)}.now img,.cover-ph{width:60px;height:60px}.copy input{flex-basis:135px}}
   `;
   document.head.append(style);
   const tools = document.createElement('details');
@@ -58,7 +58,7 @@
       }
       info.textContent = 'Подтвердите действие в Studio.';
       window.confirm('KR4STUDIO/'+action+'|'+link);
-      info.textContent = 'Управление источниками текущей коллекции сцен';
+      info.textContent = 'Один плеер для всех сцен. Оверлей показывает трек без звука.';
     };
   }
 })();
