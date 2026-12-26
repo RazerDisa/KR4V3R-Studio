@@ -18,7 +18,7 @@ public class Win {
  public static IntPtr other(int id,IntPtr main) {
    IntPtr v=IntPtr.Zero;
    EnumWindows((h,a)=>{int pid; GetWindowThreadProcessId(h,out pid); if(pid==id && IsWindowVisible(h)&&h!=main) {
-    var t=new StringBuilder(500);GetWindowText(h,t,500);if(t.Length>0){Console.WriteLine(t); v=h;return false;}}return true;},IntPtr.Zero);
+    var t=new StringBuilder(500);GetWindowText(h,t,500);Rect r;GetClientRect(h,out r);if(r.w>110&&r.h>60){Console.WriteLine(t); v=h;return false;}}return true;},IntPtr.Zero);
    return v;
  }
 }
@@ -59,34 +59,39 @@ try {
  $main=$p.MainWindowHandle
  Write-Host $p.MainWindowTitle
  [void][Win]::SetWindowPos($main,0,0,0,1510,980,0)
- Snap $main live
- Press $main 460 692
- Snap $main transitions
- Press $main 913 694
- Snap $main control
- Press $main 34 110
- Press $main 315 697
- foreach($k in 8,7,6){
-   Press $main 35 (112+62*$k)
-   Snap $main "nav$k"
-   $other=[Win]::other($p.Id,$main)
-   if($other -ne 0){
-     if ($k -eq 6 -or $k -eq 7) {Start-Sleep 4}
-     Snap $other "window$k"
-     if ($k -eq 7){
-       Press $other 140 117
-       Start-Sleep 4
-       Snap $other sources
-     }
-     if($k -eq 8){
-       [void][Win]::SetWindowPos($other,0,0,0,1210,940,0)
-       foreach($t in 0..8){
-         Press $other 86 (37+42*$t)
-         Snap $other "settings$t"
+ $n=0
+ foreach ($mx in 26,104,181,260,362,478,585,675){
+   Press $main $mx 11
+   $menu=[Win]::other($p.Id,$main)
+   if($menu -ne 0){
+     Snap $menu "menu$n"
+     [void][Win]::PostMessage($menu,256,27,0)
+     [void][Win]::PostMessage($menu,257,27,0)
+     Start-Sleep -Milliseconds 300
+   }
+   $n++
+ }
+ Press $main 35 609
+ $other=[Win]::other($p.Id,$main)
+ if($other -ne 0){
+   Press $other 86 163
+   Press $other 951 34
+   Start-Sleep -Milliseconds 400
+   $popup=[Win]::other($p.Id,$other)
+   foreach ($key in 35,13){
+     foreach ($w in @($popup,$other)){
+       if($w -ne 0 -and $w -ne $main){
+        [void][Win]::PostMessage($w,256,$key,0)
+        [void][Win]::PostMessage($w,257,$key,0)
        }
      }
-     [void][Win]::PostMessage($other,16,0,0)
-     Start-Sleep 1
+     Start-Sleep -Milliseconds 250
+   }
+   $n=0
+   foreach ($x in 245,335,400,480,555){
+     Press $other $x 73
+     Snap $other "adv$n"
+     $n++
    }
  }
 } finally { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }

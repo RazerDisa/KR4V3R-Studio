@@ -69,6 +69,7 @@ const {chromium} = require('playwright-core');
           await capture(mod+'-'+key);
         }
         if(mod==='panel'){
+          await tab.setViewportSize({width:740,height:900});
           console.log('HIDDEN',await tab.locator('nav button').allTextContents());
           if(await tab.locator('button[data-tab=chat]').count()){
             await tab.locator('button[data-tab=chat]').first().evaluate(btn=>btn.click());
