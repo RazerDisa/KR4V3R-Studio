@@ -12,7 +12,7 @@ auto *deckRow=new QHBoxLayout(deckBody);
 deckRow->setContentsMargins(14,14,14,14);
 deckRow->setSpacing(18);
 auto *keys=new QGridLayout;
-keys->setSpacing(10);
+keys->setSpacing(14);
 deckRow->addLayout(keys,3);
 auto *editKeys=new QCheckBox(QStringLiteral("Редактировать кнопки"));
 auto *deckTitle=new QLabel(QStringLiteral("Пульт"));
@@ -27,7 +27,7 @@ auto *form=new QVBoxLayout(side);
 side->setMinimumWidth(255);
 side->setMaximumWidth(360);
 side->setObjectName("MacroSide");
-side->setStyleSheet("QWidget#MacroSide{background:#12191f;border-radius:12px;border:1px solid #2c343c;} QLineEdit,QComboBox,QKeySequenceEdit{padding:9px;color:white;background:#0b1116;border:1px solid #35414b;border-radius:7px;}");
+side->setStyleSheet("QWidget#MacroSide{background:#10151a;border-radius:12px;border:1px solid #2c343c;} QLineEdit,QComboBox,QKeySequenceEdit{padding:9px;color:white;background:#0b1116;border:1px solid #35414b;border-radius:7px;}");
 deckRow->addWidget(side,2);
 auto *heading=new QLabel(QStringLiteral("Редактор макроса"));
 heading->setStyleSheet("font-weight:bold;font-size:18px;");
@@ -60,7 +60,6 @@ connect(clearMacro,&QPushButton::clicked,side,[steps,label,binding](){
 auto *prefs = new QSettings(QCoreApplication::applicationDirPath() + "/../../config/studio-deck.ini",
                             QSettings::IniFormat, deckBody);
 const QStringList deckNames{QStringLiteral("Микрофон"),QStringLiteral("Клип 30 с"),QStringLiteral("Отметка"),QStringLiteral("Запись"),QStringLiteral("Игра"),QStringLiteral("Общение"),QStringLiteral("Перерыв"),QStringLiteral("Финал"),QStringLiteral("Повтор"),QStringLiteral("Таймер"),QStringLiteral("Музыка"),QStringLiteral("Алерты")};
-const QStringList deckSymbols{"🎙","🎬","☆","●","🎮","💬","☕","⚑","↶","⏱","♫","🔔"};
 const QStringList deckColors{"#50eec6","#c698ff","#ffdb69","#ff6873","#61b4ff","#ae90ff","#6cfbd4","#ff82c5","#6fcbff","#ffb65c","#be8af9","#ff97c5"};
 auto buttons=std::make_shared<QList<QToolButton *>>();
 auto shortcuts=std::make_shared<QList<QShortcut *>>();
@@ -122,14 +121,54 @@ for(int slot=0;slot<12;++slot){
     buttons->append(keyBtn);
     keyBtn->setText(prefs->value(keyId+"label",deckNames.at(slot)).toString());
     keyBtn->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
-    keyBtn->setCheckable(true);keyBtn->setMinimumSize(104,88);
+    keyBtn->setCheckable(true);keyBtn->setMinimumSize(104,94);
     keyBtn->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Expanding);
-    keyBtn->setStyleSheet("QToolButton{background:#151c22;border:1px solid #343d46;border-radius:12px;font-size:16px;font-weight:bold;color:white;padding:6px;}QToolButton:hover{background:#22363a;}QToolButton:checked{background:#13332f;border:2px solid #51edc9;}");
+    keyBtn->setStyleSheet("QToolButton{background:#151c22;border:1px solid #343d46;border-radius:12px;font-size:17px;font-weight:bold;color:white;padding:6px;}QToolButton:hover{background:#22363a;}QToolButton:checked{background:#13332f;border:2px solid #51edc9;}");
     QPixmap pix(96,96);pix.fill(Qt::transparent);
-    QPainter painter(&pix);painter.setPen(QColor(deckColors.at(slot)));
-    QFont iconFont("Segoe UI Symbol");iconFont.setPixelSize(76);painter.setFont(iconFont);
-    painter.drawText(pix.rect(),Qt::AlignCenter,deckSymbols.at(slot));painter.end();
-    keyBtn->setIcon(QIcon(pix));keyBtn->setIconSize(QSize(58,58));
+    QPainter painter(&pix);
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.scale(4,4);
+    painter.setPen(QPen(QColor(deckColors.at(slot)),1.6,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
+    auto line=[&painter](int x,int y,int u,int v){painter.drawLine(x,y,u,v);};
+    auto circle=[&painter](int x,int y,int r){painter.drawEllipse(QPoint(x,y),r,r);};
+    switch(slot){
+    case 0:
+        painter.drawRoundedRect(QRectF(8,2,8,13),4,4);
+        painter.drawArc(QRectF(5,5,14,13),180*16,180*16);line(12,18,12,22);line(9,22,15,22);break;
+    case 1:
+        painter.drawRoundedRect(QRectF(2,8,20,13),2,2);
+        line(2,8,2,5);line(2,5,20,2);line(20,2,21,5);line(21,5,2,8);
+        line(8,4,11,7);line(14,3,17,6);line(10,12,15,15);line(15,15,10,18);line(10,18,10,12);break;
+    case 2:
+        line(4,2,20,2);line(4,2,4,22);line(20,2,20,22);line(4,22,12,17);line(12,17,20,22);
+        line(9,9,15,9);line(12,6,12,12);break;
+    case 3:
+        circle(12,12,10);painter.setBrush(QColor(deckColors.at(slot)));circle(12,12,4);break;
+    case 4:
+        line(6,5,18,5);line(6,5,3,8);line(3,8,1,18);line(1,18,4,20);line(4,20,8,16);line(8,16,16,16);line(16,16,20,20);line(20,20,23,18);line(23,18,21,8);line(21,8,18,5);
+        line(6,11,10,11);line(8,9,8,13);painter.drawPoint(15,12);painter.drawPoint(18,9);break;
+    case 5:
+        painter.drawRoundedRect(QRectF(2,4,20,14),4,4);line(7,18,7,22);line(7,22,12,18);
+        for(int x:{7,12,17})painter.drawPoint(x,11);break;
+    case 6:
+        painter.drawRoundedRect(QRectF(3,9,15,11),4,4);
+        painter.drawArc(QRectF(14,10,8,7),-90*16,180*16);
+        for(int x:{6,10,14}){line(x,6,x+1,4);line(x+1,4,x,2);}line(2,22,19,22);break;
+    case 7:
+        line(2,22,7,3);line(7,3,22,5);line(22,5,19,15);line(19,15,5,13);line(6,8,20,10);line(12,4,9,13);line(17,5,14,14);break;
+    case 8:
+        painter.drawArc(QRectF(2,2,20,20),205*16,300*16);
+        line(2,9,1,4);line(2,9,7,8);line(10,9,15,12);line(15,12,10,15);line(10,15,10,9);break;
+    case 9:
+        circle(12,13,9);line(12,13,12,8);line(10,1,14,1);line(12,1,12,4);line(19,6,21,4);break;
+    case 10:
+        painter.drawEllipse(QRectF(2,16,7,5));painter.drawEllipse(QRectF(14,13,7,5));line(9,18,9,6);line(9,6,21,3);line(21,3,21,15);break;
+    case 11:
+        painter.drawArc(QRectF(5,4,14,14),0,180*16);line(12,4,12,2);line(5,11,3,18);line(19,11,21,18);line(3,18,21,18);
+        painter.drawArc(QRectF(9,16,6,6),180*16,180*16);break;
+    }
+    painter.end();
+    keyBtn->setIcon(QIcon(pix));keyBtn->setIconSize(QSize(52,52));
     keys->addWidget(keyBtn,1+slot/4,slot%4);
     keys->setRowStretch(1+slot/4,1);keys->setColumnStretch(slot%4,1);
     auto *shortcut=new QShortcut(QKeySequence::fromString(prefs->value(keyId+"shortcut").toString(),QKeySequence::PortableText),this);

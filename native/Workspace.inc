@@ -34,7 +34,16 @@ QWidget#StudioHome {background:#131a20; color:#f0f5f7;}
 QWidget#StudioHome QLabel {background:transparent;color:#b8c8d1;}
 QToolBar#StudioRail QToolButton {background:transparent;color:#abbcc6;border:none;border-radius:8px;padding:5px;}
 QToolBar#StudioRail QToolButton:hover {background:#203238;color:white;}
-QToolBar#StudioRail QToolButton:checked {background:#193e3c;color:#64f0cf;}
+QToolBar#StudioRail QToolButton:checked {background:#143932;color:#69f8d4;border:1px solid #287566;}
+QToolBar#StudioRail {background:#0d1115;border-right:1px solid #2b3338;spacing:4px;}
+QToolBar#StudioTop {background:#0d1115;border-bottom:1px solid #2b3338;}
+QWidget#StudioHead {background:#0d1115;font-size:15px;}
+QWidget#StudioHead QPushButton {font-weight:600;padding:8px 13px;}
+QWidget#StudioHome QPushButton {min-height:20px;}
+QWidget#StudioHome QLineEdit {background:#0e1318;border:1px solid #334249;border-radius:7px;padding:10px;color:white;}
+QDockWidget QAbstractItemView {font-size:14px;}
+QDockWidget::title {font-size:17px;background:#13191e;}
+QDockWidget {border-radius:8px;background:#11161b;}
 )QSS"));
 ui->scenes->setStyleSheet(QStringLiteral("QListWidget::item:selected {border:1px solid #4deac2;background:#16332f;} QListWidget::item { padding:5px; border:1px solid #252e37; border-radius:8px; margin:3px; font-size:14px; }"));
 auto *headBar = new QToolBar(QStringLiteral("Строка эфира"), this);
@@ -47,10 +56,19 @@ auto *headRow = new QWidget(headBar);
 headRow->setObjectName("StudioHead");
 headRow->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
 auto *headLayout = new QHBoxLayout(headRow);
-headLayout->setContentsMargins(8,3,8,3);
+headLayout->setContentsMargins(12,6,12,6);
 headLayout->setSpacing(10);
 headBar->addWidget(headRow);
-auto *studioBrand = new QLabel(QStringLiteral("<span style='color:#54eaca'>▷</span>  KR4V3R <span style='color:#54eaca'>Studio</span>"), headRow);
+auto *brandMark=new QLabel(headRow);
+QPixmap brandLogo(76,76);brandLogo.fill(Qt::transparent);
+{
+    QPainter draw(&brandLogo);draw.setRenderHint(QPainter::Antialiasing);
+    draw.setPen(QPen(QColor("#50eac5"),10,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
+    draw.drawLine(11,8,11,68);draw.drawLine(11,68,67,38);draw.drawLine(67,38,11,8);
+}
+brandLogo.setDevicePixelRatio(2);brandMark->setPixmap(brandLogo);
+headLayout->addWidget(brandMark);
+auto *studioBrand = new QLabel(QStringLiteral("KR4V3R <span style='color:#54eaca'>Studio</span>"),headRow);
 studioBrand->setStyleSheet("font: bold 23px 'Segoe UI'; color:#f7fbff;");
 headLayout->addWidget(studioBrand);
 headLayout->addSpacing(12);
@@ -120,7 +138,7 @@ auto updateHead = [this, headRow, sceneBadge, fpsBadge, liveBadge, btnRec, btnLi
         btnLive->setEnabled(!busy);
         btnLive->setText(liveNow ? QStringLiteral("Завершить эфир") : QStringLiteral("Начать эфир"));
         btnRec->setText(recNow ? QStringLiteral("■  Стоп записи") : QStringLiteral("●  Запись"));
-        btnLive->setStyleSheet(liveNow ? "QPushButton {color:#ff8793;border:1px solid #ff687b;}" :
+        btnLive->setStyleSheet(liveNow ? "QPushButton {color:#ffffff;border:2px solid #4ae6c5;background:#0d1318;}" :
             "QPushButton {background:#54eaca;color:#0a211f;font-weight:bold;} QPushButton:hover {background:#8fffe1;}");
         liveBadge->setStyleSheet(liveNow ? "QLabel {background:#a81d38;color:white;padding:6px;border-radius:5px;font-weight:bold;}" :
             "QLabel {color:#a7bac5;padding:6px;}");
@@ -230,8 +248,8 @@ auto nav = [rail,railGroup,studioIcon](int glyph,const QString &shortName,const 
     key->setIcon(studioIcon(glyph));
     key->setIconSize(QSize(23,23));
     key->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-    key->setStyleSheet("font: 13px 'Segoe UI';text-align:left;");
-    key->setText(shortName);
+    key->setStyleSheet("font: 15px 'Segoe UI';text-align:left;");
+    key->setText("  "+shortName);
     key->setCheckable(true);
     railGroup->addButton(key);
     rail->addWidget(key);
@@ -266,7 +284,7 @@ auto localPanel=[this,body,openStudioDock,showDockStudio,panel](bool donate){
     });
     waiter->start(200);
 };
-nav(11,QStringLiteral("Алерты"),QStringLiteral("Озвучка, алерты и награды"),[localPanel](){localPanel(false);});
+nav(11,QStringLiteral("Озвучка"),QStringLiteral("Озвучка, алерты и награды"),[localPanel](){localPanel(false);});
 nav(4,QStringLiteral("Сборы"),QStringLiteral("Сборы Donate Goal"),[localPanel](){localPanel(true);});
 nav(5,QStringLiteral("Музыка"),QStringLiteral("Музыкальный менеджер"),[this,providerBox,openMusicPanelStudio,panel,showDockStudio,scrollStudio]() {
     if (extraBrowserDockNames.contains(providerBox->currentText())) {
@@ -278,7 +296,7 @@ nav(5,QStringLiteral("Музыка"),QStringLiteral("Музыкальный ме
     providerBox->setFocus();
 });
 #endif
-nav(6,QStringLiteral("Сводка"),QStringLiteral("Статистика"),[this,showDockStudio]() {showDockStudio(statsDock);});
+nav(6,QStringLiteral("Статистика"),QStringLiteral("Статистика"),[this,showDockStudio]() {showDockStudio(statsDock);});
 // PERFORMANCE_UI
 nav(7,QStringLiteral("Настройки"),QStringLiteral("Настройки"),[this]() {ui->action_Settings->trigger();});
 
@@ -313,10 +331,10 @@ auto railMode=[railGroup,collapse,prefs](bool compact){
     for(auto *btn:railGroup->buttons()){
         auto *key=qobject_cast<QToolButton *>(btn);
         if(!key)continue;
-        key->setFixedSize(compact?48:138,40);
+        key->setFixedSize(compact?48:165,42);
         key->setToolButtonStyle(compact?Qt::ToolButtonIconOnly:Qt::ToolButtonTextBesideIcon);
     }
-    collapse->setFixedWidth(compact?48:138);
+    collapse->setFixedWidth(compact?48:165);
     prefs->setValue("workspace/compact",compact);
 };
 railMode(prefs->value("workspace/compact",width()<1240).toBool());

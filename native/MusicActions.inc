@@ -21,14 +21,35 @@ levelSync->start(850);
 auto *musicBridge = new QAction(qApp);
 musicBridge->setObjectName("kr4MusicBridge");
 connect(body,&QObject::destroyed,musicBridge,&QObject::deleteLater);
-connect(musicBridge,&QAction::triggered,body,[this,musicPlayerValid,musicBridge,panel,showPacSetting,inputsStudio,scrollStudio,reloadStudio]() {
+connect(musicBridge,&QAction::triggered,body,[this,addStudioSource,musicPlayerValid,musicBridge,panel,showPacSetting,inputsStudio,scrollStudio,reloadStudio]() {
     const auto args = musicBridge->data().toList();
-    const QString title = QStringLiteral("KR4V3R Music");
+    const bool goalRequest=args.size()==3 && args.at(2).toString().startsWith("goal|");
+    const QString title = goalRequest ? QStringLiteral("Donate Goal") : QStringLiteral("KR4V3R Music");
     const auto idx = extraBrowserDockNames.indexOf(title);
     if (args.size()!=3 || idx<0 || idx>=extraBrowserDocks.size() || idx>=extraBrowserDockTargets.size()) return;
     auto *senderWidget = qobject_cast<QWidget *>(args.at(0).value<QObject *>());
     if (!senderWidget || !extraBrowserDocks[idx]->isAncestorOf(senderWidget)) return;
     const QUrl expected(extraBrowserDockTargets.at(idx));
+    if(goalRequest){
+        const QUrl origin(args.at(1).toString(),QUrl::StrictMode);
+        const QUrl link(args.at(2).toString().mid(5),QUrl::StrictMode);
+        auto local=[](const QUrl &u){
+            return u.isValid() && u.scheme()=="http" && u.host()=="localhost" && u.port()==3777 &&
+                u.userInfo().isEmpty() && !u.hasFragment();
+        };
+        if(!local(expected)||!local(origin)||!local(link)||link.path()!="/overlay")return;
+        const QUrlQuery query(link);
+        if(query.allQueryItemValues("goal").size()>1 || query.allQueryItemValues("view").size()>1)return;
+        const auto params=query.queryItems();
+        for(const auto &pair:params){
+            if(pair.first=="view" && (pair.second=="bar"||pair.second=="top"))continue;
+            if(pair.first=="goal" && QRegularExpression("^[a-zA-Z0-9_-]{1,100}$").match(pair.second).hasMatch())continue;
+            return;
+        }
+        if(QMessageBox::question(this,title,QStringLiteral("Добавить оверлей выбранного сбора в текущую сцену? Он станет виден в эфире, если сцена активна."),QMessageBox::Yes|QMessageBox::No,QMessageBox::No)==QMessageBox::Yes)
+            addStudioSource(false,false,link.toString());
+        return;
+    }
     auto trusted = [expected](const QUrl &u) {
         return expected.scheme()=="https" && u.isValid() && u.scheme()=="https" && !u.host().isEmpty() &&
             u.host()==expected.host() && u.port(443)==expected.port(443) && u.userInfo().isEmpty();

@@ -24,6 +24,12 @@ foreach ($name in @('panel','donate')) {
         if (!$src.Contains($before)) { throw "Unexpected panel bind address" }
         [IO.File]::WriteAllText($p, $src.Replace($before,"server.listen(config.port, '127.0.0.1',"))
     }
+    if ($name -eq 'donate') {
+        python native/Donate.py $target
+        if ($LASTEXITCODE) { throw "Donate Goal theme failed" }
+        node --check "$target/public/panel.js"
+        if ($LASTEXITCODE) { throw "Donate Goal syntax error" }
+    }
     Push-Location $target
     try {
         npm ci --omit=dev --ignore-scripts --no-audit --no-fund

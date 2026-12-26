@@ -119,8 +119,13 @@ auto openStudioDock = [this](const QString &title, const QString &url) {
     }
     AddExtraBrowserDock(title, url, QUuid::createUuid().toString(QUuid::Id128), true);
     const auto createdIndex=extraBrowserDockNames.indexOf(title);
-    if(createdIndex>=0 && createdIndex<extraBrowserDocks.size() && extraBrowserDocks[createdIndex]->isFloating() && (title=="KR4V3R Music"||title=="Stream Panel TTS"))
-        extraBrowserDocks[createdIndex]->resize(qMin(width(),1200),qMin(height(),800));
+    if(createdIndex>=0 && createdIndex<extraBrowserDocks.size() && extraBrowserDocks[createdIndex]->isFloating() && (title=="KR4V3R Music"||title=="Stream Panel TTS"||title=="Donate Goal"))
+        {
+        auto *dock=extraBrowserDocks[createdIndex].get();
+        const int space=width()>1250?190:95;
+        dock->resize(qMax(350,width()-space),qMax(340,height()-145));
+        dock->move(mapToGlobal(QPoint(space-18,95)));
+    }
 };
 addStudioButton(QStringLiteral("Сборы • Donate Goal"), [openStudioDock]() {
     openStudioDock(QStringLiteral("Donate Goal"), QStringLiteral("http://localhost:3777/"));
@@ -133,11 +138,11 @@ addStudioButton(QStringLiteral("Stream Panel • Twitch"), [openStudioDock]() {
 addStudioButton(QStringLiteral("Озвучка и алерты"), [openStudioDock]() {
     openStudioDock(QStringLiteral("Stream Panel TTS"), QStringLiteral("http://127.0.0.1:3000/tts"));
 });
-auto addStudioSource = [this, reloadStudio, inputsStudio, providerBox](bool music, bool speech) {
+auto addStudioSource = [this, reloadStudio, inputsStudio, providerBox](bool music, bool speech, QString goalLink=QString()) {
     const QString title = speech ? QStringLiteral("Stream Panel TTS") : music ? QStringLiteral("KR4V3R Music Player") : QStringLiteral("Donate Goal");
     const bool external = music && providerBox->currentIndex()!=0;
-    bool accepted = false;
-    const auto raw = speech ? QStringLiteral("http://127.0.0.1:3000/player") : QInputDialog::getText(this, music ? providerBox->currentText() : title,
+    bool accepted = !goalLink.isEmpty();
+    const auto raw = accepted ? goalLink : speech ? QStringLiteral("http://127.0.0.1:3000/player") : QInputDialog::getText(this, music ? providerBox->currentText() : title,
         external ? QStringLiteral("HTTPS-ссылка звукового виджета для OBS. Не вставляйте адрес панели. Ключ сохранится в коллекции сцен.") : music ? QStringLiteral("Ссылка «Плеер» (ключ сохранится в файле сцены)") : QStringLiteral("Ссылка для OBS"),
         music ? QLineEdit::Password : QLineEdit::Normal,
         music ? QString() : QStringLiteral("http://localhost:3777/overlay"), &accepted);
@@ -191,8 +196,8 @@ auto addStudioSource = [this, reloadStudio, inputsStudio, providerBox](bool musi
     }
     OBSDataAutoRelease settingsStudio = obs_data_create();
     obs_data_set_string(settingsStudio, "url", url.toEncoded().constData());
-    obs_data_set_int(settingsStudio, "width", speech ? 1920 : (music ? 640 : 1000));
-    obs_data_set_int(settingsStudio, "height", speech ? 1080 : (music ? 360 : 220));
+    obs_data_set_int(settingsStudio, "width", speech ? 1920 : 640);
+    obs_data_set_int(settingsStudio, "height", speech ? 1080 : (music ? 360 : 300));
     obs_data_set_bool(settingsStudio, "reroute_audio", true);
     obs_data_set_bool(settingsStudio, "shutdown", false);
     OBSSourceAutoRelease created = obs_source_create("browser_source", nameStudio.toUtf8().constData(), settingsStudio, nullptr);

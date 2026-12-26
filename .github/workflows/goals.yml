@@ -1,0 +1,30 @@
+name: Studio Donate Goal UI
+on:
+  push:
+    paths: ['native/Donate.*', 'native/MusicBridge.js', 'tests/goals.cjs', '.github/workflows/goals.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: windows-2022
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: RazerDisa/donate-goal
+          ref: '05036d0ceac6cc813d9cd0e97079f1f90758f824'
+          path: donate
+          persist-credentials: false
+      - run: npm ci --prefix donate --omit=dev --ignore-scripts --no-audit --no-fund
+      - run: npm install --no-save --ignore-scripts playwright-core@1.55.0
+      - run: python native/Donate.py donate
+      - run: node tests/goals.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Studio-Goals
+          path: goal-*.png

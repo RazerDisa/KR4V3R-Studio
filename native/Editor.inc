@@ -20,7 +20,12 @@ for(int i=0;i<9;++i){
     field->setKeyboardTracking(false);
     field->setAccessibleName(captions.at(i));
     field->setStyleSheet("background:#10141a;color:white;border:1px solid #38424b;border-radius:6px;padding:5px;");
-    const int y=(i/2)*2+(i>=4?1:0);
+    if(i==0||i==2||i==4){
+        auto *heading=new QLabel(i==0?QStringLiteral("Положение"):i==2?QStringLiteral("Размер"):QStringLiteral("Обрезка"));
+        heading->setStyleSheet("font-size:16px;font-weight:600;color:white;border-top:1px solid #2d383f;padding-top:8px;");
+        fields->addWidget(heading,i==0?0:i==2?3:7,0,1,2);
+    }
+    const int y=(i/2)*2+(i>=4?4:i>=2?2:1);
     fields->addWidget(new QLabel(captions.at(i)),y,i%2);
     fields->addWidget(field,y+1,i%2);
     connect(field,&QDoubleSpinBox::editingFinished,propsPage,[this,field,i,lockScale](){
@@ -61,7 +66,7 @@ for(int i=0;i<9;++i){
         SaveProject();
     });
 }
-fields->addWidget(lockScale,4,0,1,2);
+fields->addWidget(lockScale,6,0,1,2);
 auto propAction=[propsLayout](QString title,auto handler){
     auto *button=new QPushButton(title);
     propsLayout->addWidget(button);

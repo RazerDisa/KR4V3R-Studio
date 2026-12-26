@@ -9,6 +9,17 @@
     document.addEventListener('visibilitychange',update);
     update();
   }
+  if (localPanel && location.port==='3777' && window===window.top) {
+    const add=document.getElementById('studioAdd');
+    if(add){
+      add.hidden=false;
+      add.onclick=event=>{
+        if(!event.isTrusted)return;
+        const link=document.getElementById('overlayUrl').value;
+        if(link)window.confirm('KR4STUDIO/goal|'+link);
+      };
+    }
+  }
   if (localPanel) {
     const rule = document.createElement('style');
     rule.textContent = 'html.kr4-paused body{content-visibility:hidden}html.kr4-paused *{animation-play-state:paused!important}';

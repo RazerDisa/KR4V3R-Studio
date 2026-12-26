@@ -1,0 +1,75 @@
+:root{color-scheme:dark;--bg:#0c1014;--card:#13191e;--line:#2b363e;--muted:#a4b3c0;--accent:#4cebc6;--accent2:#50eac5;--ok:#56ebbb;--err:#ff8194;accent-color:var(--accent)}
+body{font:15px/1.45 "Segoe UI",sans-serif;color:#f0f5f8;overflow-wrap:anywhere}
+header,main{max-width:1480px;margin:auto;padding:20px clamp(12px,2.4vw,36px)}
+header{display:grid;grid-template-columns:1fr auto;gap:18px;background:var(--bg);backdrop-filter:none;padding-bottom:0;border:none}
+header h1{display:flex;align-items:center;gap:12px;font-size:28px;letter-spacing:-.6px}
+header h1 span{font-size:14px;letter-spacing:0;font-weight:500;color:var(--muted);border-left:1px solid #3b484f;padding-left:14px}
+svg{width:20px;height:20px;flex-shrink:0}
+header h1 svg{color:var(--accent);width:32px;height:32px}
+header nav.tabs{grid-area:2/1/3/-1;gap:7px;border-bottom:2px solid var(--accent)}
+nav.tabs button{display:flex;align-items:center;justify-content:center;gap:9px;padding:12px 22px;background:#182127;color:#d9e3eb;border:1px solid var(--line);border-bottom:0;border-radius:9px 9px 0 0}
+nav.tabs button:hover,.goal-picker button:hover,.drop:hover,.drop.over{background:#1c3837}
+nav.tabs button.active,button:not(.ghost):not(.pink):not(.goal-tab):not(.goal-picker button):not(nav button):not(.tools button):not(.drop-clear){background:var(--accent);color:#08241e;border-color:transparent}
+.tab,main,.two-even{gap:16px}
+section,.goal-card,.svc,.design{border:1px solid var(--line);border-radius:12px;padding:20px;min-width:0}
+section h2{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;font-size:19px;line-height:1.35;padding-bottom:15px;border-bottom:1px solid var(--line);margin:0 0 18px;font-weight:650}
+section h2 small,.hint{color:var(--muted)}
+main :is(input:not([type=checkbox]):not([type=range]):not([type=file]),select),code,.goal-picker button,.goal-tab,.svc,.design,.drop,.goal-card,.bar,.status{background:#0e1419;border-color:#354149;color:#eaf1f5;min-width:0}
+button,main select,main input:not([type=checkbox]){border-radius:7px;min-width:0}
+button.ghost,button.pink,.design .tools button{background:#1c272f;border:1px solid #39474f;color:#e7f2f6}
+button.ghost.danger{color:#ff8494;border-color:#73424a}
+button.pink,.hint a,#studioSummary,.goal-card .pct,.goal-card.add,.goal-tab .pct{color:var(--accent)}
+button:hover{filter:brightness(1.09)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.goal-card:hover,.design:hover,.goal-tab:hover{transform:none;border-color:#53b6a0}
+.goal-card.active,.goal-picker button.active,.goal-tab.active,.cu-editing,.design.active{background:#11312e;border-color:var(--accent);color:white}
+.goal-card.active{background:linear-gradient(112deg,#163d36,#102525)}
+.goal-card .money{font-size:27px;font-weight:650}
+.goal-card .t{padding-right:65px}
+.goal-card .bar{background:#2a3a40;height:8px}
+.goal-card .meta button,.goal-card .meta .tags{white-space:nowrap}
+.goal-card .meta button{flex-shrink:0}
+.goal-card.add{border-style:dashed;font-size:16px}
+.goal-card.add b{font-size:32px}
+.goal-cards{grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr))}
+.tab[data-tab=home]>section{position:relative}
+#studioSummary{position:absolute;top:24px;right:22px;font-weight:600}
+.obs{grid-template-columns:minmax(0,1fr)}
+.obs .preview{max-height:300px;background:#0b0f13}
+.send-row{display:flex;gap:8px}.send-row select{flex:1}
+.obs-side .copy input{min-width:0}
+#testAmount{flex:1!important;min-width:0}
+.grid-tight{gap:18px}
+label{font-size:14px;color:#c2cdd5}
+label>input,label>select{margin-top:7px}
+.row{align-items:center}
+.tab[data-tab=home] .two-even{grid-template-columns:minmax(0,1fr) minmax(0,1.22fr);align-items:start}
+.tab[data-tab=home] .grid-tight{grid-template-columns:1fr}
+.tab[data-tab=home] .row{margin-top:24px}
+.tab[data-tab=donations] section{overflow:auto}
+.tab[data-tab=donations] table:has(#recent){min-width:650px}
+.cu-stage{background:radial-gradient(circle at 35% 20%,#233138,#0c1014)}
+.design{padding:0}.design .badge,.tag,#flash{background:#19423c;color:#8effdf}
+#flash.err{color:white;background:#9a243d}
+#flash:not(.show){visibility:hidden}
+main *,header>*{min-width:0}
+@media(max-width:920px){
+ header{position:static;gap:12px}nav.tabs button{flex:1;padding:10px 6px;font-size:13px}
+ .tab[data-tab=home] .two-even{grid-template-columns:1fr}
+ #studioSummary{position:static;margin-bottom:12px}
+ section,.goal-card,.svc{padding:14px}
+ .services,.grid2,.designs{grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))}
+}
+@media(max-width:650px){
+ header nav.tabs{display:grid;grid-template-columns:repeat(6,1fr);gap:5px;border:none}
+ nav.tabs button{grid-column:span 2;border-radius:6px;gap:4px;padding:9px 2px}
+ nav.tabs button:nth-child(n+4){grid-column:span 3}
+ nav.tabs svg,header h1 span{display:none}
+ header h1{font-size:22px;gap:6px}
+ .grid2,details .grid2,.cu-drops,.grid-tight{grid-template-columns:1fr!important}
+ section h2{font-size:17px}
+ .copy,.send-row{flex-wrap:wrap}
+ .goal-card .meta button{font-size:12px}
+ .two-even,.cu-editor,main,.tab{gap:10px}
+ section{overflow-x:auto}
+}

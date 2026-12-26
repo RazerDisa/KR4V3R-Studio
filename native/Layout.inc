@@ -3,7 +3,8 @@ auto *layoutKey=nav(12,QStringLiteral("Панели"),QStringLiteral("Редак
     auto &dialog=*new QDialog(this);
     dialog.setObjectName("StudioLayoutWindow");dialog.setAttribute(Qt::WA_DeleteOnClose);
     dialog.setWindowTitle(QStringLiteral("Рабочее пространство"));
-    dialog.resize(820,525);
+    dialog.resize(qMin(width()-40,1100),qMin(height()-50,670));
+    dialog.setStyleSheet("QDialog#StudioLayoutWindow {background:#0d1216;color:white;} QCheckBox{padding:10px;font-size:15px;border-bottom:1px solid #29333a;} QCheckBox:checked{color:#69efcc;} QScrollArea{border:1px solid #2e393e;border-radius:10px;} QPushButton{padding:9px 13px;}");
     auto *v=new QVBoxLayout(&dialog);
     auto *title=new QLabel(QStringLiteral("Редактор рабочего пространства"));
     title->setStyleSheet("font-size:23px;font-weight:700;");
@@ -34,9 +35,9 @@ auto *layoutKey=nav(12,QStringLiteral("Панели"),QStringLiteral("Редак
     v->addLayout(line);
     auto *columns=new QHBoxLayout;
     auto *screenPreview=new QLabel;
-    screenPreview->setMinimumSize(320,210);
+    screenPreview->setMinimumSize(320,210);screenPreview->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Ignored);
     screenPreview->setAlignment(Qt::AlignCenter);
-    auto update=[this,screenPreview](){screenPreview->setPixmap(grab().scaled(470,330,Qt::KeepAspectRatio,Qt::SmoothTransformation));};
+    auto update=[this,screenPreview](){screenPreview->setPixmap(grab().scaled(qMax(350,screenPreview->width()-10),qMax(250,screenPreview->height()-10),Qt::KeepAspectRatio,Qt::SmoothTransformation));};
     update();columns->addWidget(screenPreview,2);
     auto *area=new QScrollArea;area->setWidgetResizable(true);
     auto *choices=new QWidget;auto *list=new QVBoxLayout(choices);
@@ -71,5 +72,5 @@ auto *layoutKey=nav(12,QStringLiteral("Панели"),QStringLiteral("Редак
         openStudioDock(caption,url.toString());dialog.accept();
     });
     if(qEnvironmentVariable("KR4V3R_UI_CHECK")=="1")QTimer::singleShot(750,&dialog,[&dialog](){dialog.grab().save("studio-layout.png");dialog.accept();});
-    dialog.show();
+    dialog.show();QTimer::singleShot(100,&dialog,update);
 });
