@@ -1,0 +1,73 @@
+name: Publish Studio 0.8.1
+on:
+  push:
+    branches: ['redesign/0.8.0']
+    paths: ['.github/workflows/release-081.yml']
+permissions:
+  contents: write
+  actions: read
+concurrency: studio-release-081
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TARGET: 4606b33408ff3c591d6e6a6baf7cc87c84d11b10
+      TAG: v0.8.1
+    steps:
+      - name: Validate tested artifacts and publish
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(gh api repos/$GH_REPO/actions/runs/51986232641 --jq '.head_sha+" "+.conclusion')" = "$TARGET success"
+          test "$(gh api repos/$GH_REPO/actions/runs/51989309035 --jq '.conclusion')" = success
+          if gh release view "$TAG" >/dev/null 2>&1 || gh api repos/$GH_REPO/git/ref/tags/$TAG >/dev/null 2>&1; then
+            echo "Existing version, leaving it untouched"
+            exit 1
+          fi
+          portable=KR4V3R-Studio-0.8.1-windows-x64.zip
+          setup=KR4V3R-Studio-Setup-x64.exe
+          gh api repos/$GH_REPO/actions/artifacts/17928151640/zip > installer.zip
+          gh api repos/$GH_REPO/actions/artifacts/17927878674/zip > "$portable"
+          echo "5c06abed0620f6ae5a8ee2e4577fcfa3c9b7ccf5aca61c8015da4b5989a62244  installer.zip" | sha256sum -c -
+          echo "62e074f3c67c83bc758ca124b93fce2bdbda72ff80813357914df861f5ee1bbc  $portable" | sha256sum -c -
+          unzip -q installer.zip "$setup" SHA256.txt
+          sha256sum -c SHA256.txt
+          unzip -tq "$portable"
+          unzip -Z1 "$portable" > paths.txt
+          grep -Fx KR4V3R-Studio.cmd paths.txt
+          grep -Fx bin/64bit/obs64.exe paths.txt
+          grep -Fx services/migrate.mjs paths.txt
+          sha256sum "$setup" "$portable" > SHA256SUMS.txt
+          cat > notes.md <<'NOTES'
+          ## KR4V3R Studio для Windows x64
+
+          Самостоятельная сборка на базе OBS Studio 32.1.2. Устанавливать OBS отдельно не нужно.
+          [Коммит сборки](https://github.com/RazerDisa/KR4V3R-Studio/commit/4606b33408ff3c591d6e6a6baf7cc87c84d11b10) · [Проверка установки](https://github.com/RazerDisa/KR4V3R-Studio/actions/runs/51989309035)
+
+          ### Что изменилось
+
+          - Обновили оформление рабочего пространства, редактора сцен, пульта, настроек и монитора производительности.
+          - В KR4V3R Music добавили отдельные регуляторы для наушников, зрителей и записи. Для управления звуком добавьте плеер заказов на сцену и проверьте назначение дорожек перед эфиром.
+          - В широком окне плейлисты и понравившиеся доступны рядом с очередью. Для новых функций нужна актуальная версия сервера KR4V3R Music.
+          - Встроенную панель Donate Goal оформили в стиле Studio.
+
+          ### Как запустить
+
+          - **Установщик** — скачайте `KR4V3R-Studio-Setup-x64.exe`.
+          - **Портативная версия** — распакуйте `KR4V3R-Studio-0.8.1-windows-x64.zip` в папку с правом записи и запустите `KR4V3R-Studio.cmd`.
+          - Перед обновлением закройте Studio и сохраните резервную копию папки `config`. Архивы Source code содержат исходники.
+          - Для проверки скачанных файлов используйте SHA256SUMS.txt.
+
+          Проверены чистая установка, запуск, импорт тестового профиля и откат. Эфир с реальным оборудованием не проверялся.
+          NOTES
+          gh release create "$TAG" "$setup" "$portable" SHA256SUMS.txt --target "$TARGET" --title 'KR4V3R Studio 0.8.1 · Windows x64' --notes-file notes.md --latest
+          gh release view "$TAG" --json url,isDraft,isPrerelease,assets --jq '{url,isDraft,isPrerelease,files:[.assets[]|{name,size,state}]}'
+          mkdir downloaded
+          gh release download "$TAG" --dir downloaded
+          cd downloaded
+          sha256sum -c ../SHA256SUMS.txt
+          cmp SHA256SUMS.txt ../SHA256SUMS.txt
+
