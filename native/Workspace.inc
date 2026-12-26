@@ -235,10 +235,30 @@ homeKey->setChecked(true);
 // STUDIO_PAGES
 nav(10,QStringLiteral("Записи"),QStringLiteral("Открыть папку записей"),[this](){ui->actionShow_Recordings->trigger();});
 #ifdef BROWSER_AVAILABLE
-nav(11,QStringLiteral("Алерты"),QStringLiteral("Озвучка, алерты и награды"),[openStudioDock](){openStudioDock(QStringLiteral("Stream Panel TTS"),QStringLiteral("http://127.0.0.1:3000/tts"));});
-nav(4,QStringLiteral("Сборы"),QStringLiteral("Сборы Donate Goal"),[openStudioDock]() {
-    openStudioDock(QStringLiteral("Donate Goal"),QStringLiteral("http://localhost:3777/"));
-});
+auto localPanel=[this,body,openStudioDock,showDockStudio,panel](bool donate){
+    const QString service=donate?"donate":"panel";
+    auto *worker=body->findChild<QProcess *>("StudioLocal"+service);
+    auto *start=body->findChild<QPushButton *>("StudioStart"+service);
+    if(!worker||!start)return;
+    auto open=[donate,openStudioDock](){
+        if(donate)openStudioDock(QStringLiteral("Donate Goal"),QStringLiteral("http://localhost:3777/"));
+        else openStudioDock(QStringLiteral("Stream Panel TTS"),QStringLiteral("http://127.0.0.1:3000/tts/"));
+    };
+    if(worker->state()==QProcess::Running&&worker->property("ready").toBool()){open();return;}
+    if(worker->state()==QProcess::NotRunning)start->click();
+    if(worker->property("waiting").toBool())return;
+    worker->setProperty("waiting",true);
+    auto *waiter=new QTimer(worker);
+    connect(waiter,&QTimer::timeout,worker,[open,worker,waiter,showDockStudio,panel,retries=50]()mutable{
+        if(worker->state()!=QProcess::NotRunning&&!worker->property("ready").toBool()&&--retries>0)return;
+        worker->setProperty("waiting",false);waiter->stop();waiter->deleteLater();
+        if(worker->state()==QProcess::Running&&worker->property("ready").toBool())open();
+        else showDockStudio(panel);
+    });
+    waiter->start(200);
+};
+nav(11,QStringLiteral("Алерты"),QStringLiteral("Озвучка, алерты и награды"),[localPanel](){localPanel(false);});
+nav(4,QStringLiteral("Сборы"),QStringLiteral("Сборы Donate Goal"),[localPanel](){localPanel(true);});
 nav(5,QStringLiteral("Музыка"),QStringLiteral("Музыкальный менеджер"),[this,providerBox,openMusicPanelStudio,panel,showDockStudio,scrollStudio]() {
     if (extraBrowserDockNames.contains(providerBox->currentText())) {
         openMusicPanelStudio();

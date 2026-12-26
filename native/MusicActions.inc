@@ -1,8 +1,27 @@
 // The browser plugin and frontend are separate Qt modules. Dispatch only on the GUI thread.
+auto musicPlayerValid=[](obs_source_t *src,const QUrl &origin){
+    if(!src||QString::fromUtf8(obs_source_get_unversioned_id(src))!="browser_source")return false;
+    OBSDataAutoRelease data=obs_source_get_settings(src);
+    const QUrl target(QString::fromUtf8(obs_data_get_string(data,"url")));
+    return target.scheme()=="https" && target.host()==origin.host() && target.port(443)==origin.port(443)
+        && target.path()=="/overlay.html" && obs_data_get_bool(data,"reroute_audio") && QUrlQuery(target).queryItemValue("sound")=="1";
+};
+auto *levelSync=new QTimer(body);
+connect(levelSync,&QTimer::timeout,body,[this,musicPlayerValid](){
+    const auto i=extraBrowserDockNames.indexOf(QStringLiteral("KR4V3R Music"));
+    if(i<0||i>=extraBrowserDocks.size()||i>=extraBrowserDockTargets.size()||!extraBrowserDocks[i]->isVisible())return;
+    auto *sync=extraBrowserDocks[i]->findChild<QAction *>("kr4MusicLevels");
+    if(!sync)return;
+    OBSSourceAutoRelease src=obs_get_source_by_name("KR4V3R Music Player");
+    const bool ready=musicPlayerValid(src,QUrl(extraBrowserDockTargets.at(i)));
+    const QString levels=ready?QStringLiteral("%1,%2").arg(studio_get_gain(src,0)).arg(studio_get_gain(src,1)):QStringLiteral("-1,-1");
+    if(sync->data().toString()!=levels){sync->setData(levels);sync->trigger();}
+});
+levelSync->start(850);
 auto *musicBridge = new QAction(qApp);
 musicBridge->setObjectName("kr4MusicBridge");
 connect(body,&QObject::destroyed,musicBridge,&QObject::deleteLater);
-connect(musicBridge,&QAction::triggered,body,[this,musicBridge,panel,showPacSetting,inputsStudio,scrollStudio,reloadStudio]() {
+connect(musicBridge,&QAction::triggered,body,[this,musicPlayerValid,musicBridge,panel,showPacSetting,inputsStudio,scrollStudio,reloadStudio]() {
     const auto args = musicBridge->data().toList();
     const QString title = QStringLiteral("KR4V3R Music");
     const auto idx = extraBrowserDockNames.indexOf(title);
@@ -43,6 +62,17 @@ connect(musicBridge,&QAction::triggered,body,[this,musicBridge,panel,showPacSett
     const bool all = action=="all";
     const QByteArray name = (overlay ? QStringLiteral("KR4V3R • Сейчас играет") : QStringLiteral("KR4V3R Music Player")).toUtf8();
     OBSSourceAutoRelease existing = obs_get_source_by_name(name.constData());
+    if(action=="music0"||action=="music1"){
+        bool ok=false;
+        const int percent=parts.last().toInt(&ok);
+        if(ok && percent>=0 && percent<=100 && musicPlayerValid(existing,expected)){
+            studio_set_gain(existing,action=="music0"?0:1,percent);
+            SaveProject();
+            if(inputsStudio->isVisible())reloadStudio();
+        }
+        if(auto *sync=senderWidget->findChild<QAction *>("kr4MusicLevels"))sync->setData(QVariant());
+        return;
+    }
     auto selectPlayer = [=](obs_source_t *src) {
         reloadStudio();
         inputsStudio->setCurrentIndex(inputsStudio->findData(QString::fromUtf8(obs_source_get_uuid(src))));

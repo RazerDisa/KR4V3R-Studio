@@ -1,4 +1,4 @@
-/* Studio 0.3 — preserve native indicators and property-specific controls. */
+/* Studio 0.8 — preserve native indicators and property-specific controls. */
 QDialog, QMessageBox, QMenuBar, QStatusBar, QDialog QScrollArea, QDialog QStackedWidget,
 QDialog QScrollArea > QWidget > QWidget { background-color:#10161b; color:#e7edf2; }
 QMenuBar::item { background:transparent; padding:5px 8px; }
@@ -28,7 +28,7 @@ QDialog QPushButton:disabled, QDockWidget#controlsDock QPushButton:disabled {bac
 QDialog QAbstractItemView, QDialog QComboBox QAbstractItemView {background:#11191f; alternate-background-color:#162129;
  color:#dce7ee; selection-background-color:#1d4843; selection-color:#73ffdc; border:1px solid #28373f; }
 QDialog QListWidget#listWidget {background:#0d141a; border-radius:7px; padding:4px;}
-QDialog QListWidget#listWidget::item {margin:2px; padding:6px 4px; border-radius:5px; }
+QDialog QListWidget#listWidget::item {margin:2px; padding:8px 5px; border-radius:7px; font-size:14px; }
 QDialog QListWidget#listWidget::item:hover {background:#1b3037;}
 QDialog QListWidget#listWidget::item:selected {background:#183c38; color:#67f2d2; border-left:3px solid #52edc9;}
 QDialog QHeaderView::section {background:#1c2931; color:#cfdde5; border:1px solid #283841; padding:5px;}

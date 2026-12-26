@@ -118,6 +118,9 @@ auto openStudioDock = [this](const QString &title, const QString &url) {
         return;
     }
     AddExtraBrowserDock(title, url, QUuid::createUuid().toString(QUuid::Id128), true);
+    const auto createdIndex=extraBrowserDockNames.indexOf(title);
+    if(createdIndex>=0 && createdIndex<extraBrowserDocks.size() && extraBrowserDocks[createdIndex]->isFloating() && (title=="KR4V3R Music"||title=="Stream Panel TTS"))
+        extraBrowserDocks[createdIndex]->resize(qMin(width(),1200),qMin(height(),800));
 };
 addStudioButton(QStringLiteral("Сборы • Donate Goal"), [openStudioDock]() {
     openStudioDock(QStringLiteral("Donate Goal"), QStringLiteral("http://localhost:3777/"));

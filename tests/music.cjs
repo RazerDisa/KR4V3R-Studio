@@ -40,13 +40,22 @@ const {chromium} = require('playwright-core');
     },[base,player,pac]);
     for(let i=0;i<5;i++) await buttons.nth(i).click();
     assert.deepEqual(messages,['player|'+player,'overlay|'+base,'all|'+player,'mix|','pac|'+pac].map(s=>'KR4STUDIO/'+s));
-    for(const width of [720,360]){
+    const ranges=page.locator('#studio-levels input');
+    assert.equal(await ranges.first().isDisabled(),true);
+    await page.evaluate(()=>window.dispatchEvent(new CustomEvent('kr4-levels',{detail:[15,60]})));
+    assert.equal(await ranges.first().inputValue(),'15');
+    assert.equal(await ranges.last().inputValue(),'60');
+    await ranges.first().press('ArrowRight');
+    assert.equal(messages.at(-1),'KR4STUDIO/music0|16');
+    assert.equal(await ranges.last().inputValue(),'60');
+    for(const width of [1280,720,360]){
       await page.setViewportSize({width,height:width===720?930:1200});
       await page.evaluate(()=>window.scrollTo(0,0));
+      assert.equal(await page.locator('#bg-card').evaluate(el=>el.parentElement.id),width===1280?'tab-player':'tab-playlists');
       const png = await page.screenshot({path:'music'+width+'.png'});
       for(const chunk of png.toString('base64').match(/.{1,3000}/g)) console.log('MUSIC'+width+'_'+chunk);
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
-      assert.equal(await buttons.evaluateAll(list=>new Set(list.map(b=>b.offsetLeft)).size),width===720?2:1);
+      assert.equal(await buttons.evaluateAll(list=>new Set(list.map(b=>b.offsetLeft)).size),width>=720?2:1);
     }
     const restored = await page.evaluate(async () => {
       const cover = document.createElement('img');

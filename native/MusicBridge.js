@@ -47,6 +47,24 @@
     #studio-tools button{text-align:left;font-size:13px;padding:10px 12px}
     #studio-tools button:last-child{grid-column:1/-1}
     #studio-tools output{display:block;color:var(--muted);font-size:12px;margin-top:8px}
+    :root{--bg:#0c1014;--panel:#12181e;--accent:#4ceeca}
+    #studio-levels{display:grid;gap:12px}
+    #studio-levels label{display:grid;grid-template-columns:1fr auto;gap:10px;font-size:16px;font-weight:600}
+    #studio-levels input{width:100%;grid-column:1/-1;padding:0;accent-color:var(--accent)}
+    #studio-levels label:nth-child(2) input{accent-color:#58aafa}
+    #studio-levels small{color:var(--muted)}
+    @media(min-width:960px){
+      main{max-width:1480px;padding:20px}
+      #tab-player{grid-template-columns:minmax(0,2fr) minmax(332px,1fr);align-items:start}
+      #tab-player>*{grid-column:1}
+      #tab-player>#studio-levels{grid-area:1/2}
+      #tab-player>#bg-card{grid-column:2;grid-row:2/span 4}
+      .now{grid-template-columns:154px minmax(0,1fr);gap:22px}
+      .now img,.now .cover-ph{width:154px;height:154px}
+      #np-title{font-size:clamp(23px,2.4vw,36px);line-height:1.15;margin:8px 0}
+      #np-artist{font-size:19px}
+      .now .muted:first-child{color:#09221c;background:var(--accent);border-radius:6px;display:inline-block;padding:3px 9px;font-weight:700}
+    }
     @media(max-width:480px){#studio-tools div{grid-template-columns:1fr}main{padding:8px}.card{padding:11px}.tabs{display:flex;flex-wrap:wrap}.tabs button{flex:auto;font-size:12px;padding:7px}.now{grid-template-columns:60px minmax(0,1fr)}.now img,.cover-ph{width:60px;height:60px}.copy input{flex-basis:135px}}
   `;
   document.head.append(style);
@@ -95,6 +113,34 @@
   }
   tools.addEventListener('toggle',visibility);
   watchVisibility(visibility);
+  const playerTab=byId('tab-player'), bg=byId('bg-card');
+  const levels=document.createElement('section');
+  levels.className='card';levels.id='studio-levels';
+  const hint=document.createElement('small');
+  hint.textContent='Добавьте плеер на сцену через меню Studio.';
+  const sliders=['Я слышу','Зрители'].map((name,i)=>{
+    const label=document.createElement('label'),value=document.createElement('output'),input=document.createElement('input');
+    label.textContent=name;value.textContent='—';input.type='range';input.min=0;input.max=100;input.value=0;input.disabled=true;
+    input.oninput=()=>value.textContent=input.value+'%';
+    input.onchange=e=>{if(e.isTrusted)window.confirm('KR4STUDIO/music'+i+'|'+input.value)};
+    label.append(value,input);levels.append(label);
+    return n=>{input.disabled=n<0;if(!input.matches(':active')){input.value=Math.max(0,n);value.textContent=n<0?'—':n+'%'}};
+  });
+  levels.append(hint);
+  window.addEventListener('kr4-levels',e=>{
+    if(!Array.isArray(e.detail)||e.detail.length!==2||!e.detail.every(Number.isInteger))return;
+    sliders.forEach((f,i)=>f(e.detail[i]));hint.hidden=e.detail[0]>=0;
+  });
+  playerTab.firstElementChild.after(levels);
+  if(bg){
+    const placeholder=document.createComment('playlists');
+    bg.before(placeholder);
+    const wide=matchMedia('(min-width:960px)');
+    const place=()=>wide.matches&&!playerTab.hidden?playerTab.append(bg):placeholder.after(bg);
+    wide.addEventListener('change',place);
+    new MutationObserver(place).observe(playerTab,{attributes:true,attributeFilter:['hidden']});
+    place();
+  }
   byId('tab-player').firstElementChild.after(tools);
   info.textContent = 'Один плеер для всех сцен. Оверлей показывает трек без звука.';
   for (const [action,title] of [
