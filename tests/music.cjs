@@ -48,6 +48,23 @@ const {chromium} = require('playwright-core');
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
       assert.equal(await buttons.evaluateAll(list=>new Set(list.map(b=>b.offsetLeft)).size),width===720?2:1);
     }
+    const restored = await page.evaluate(async () => {
+      const cover = document.createElement('img');
+      cover.src='/cover/fixture';
+      const audio=document.querySelector('audio');
+      document.getElementById('queue').append(cover);
+      window.dispatchEvent(new Event('kr4-dock-hide'));
+      if (cover.hasAttribute('src')) return false;
+      const next = new Image();
+      next.src='/cover/next';
+      document.getElementById('queue').append(next);
+      await Promise.resolve();
+      if (next.hasAttribute('src')) return false;
+      window.dispatchEvent(new Event('kr4-dock-show'));
+      return cover.getAttribute('src')==='/cover/fixture' &&
+        next.getAttribute('src')==='/cover/next' && document.querySelector('audio')===audio;
+    });
+    assert.equal(restored,true);
     await page.goto('http://music.invalid/');
     await inject();
     assert.equal(await buttons.count(),0);

@@ -1,0 +1,20 @@
+if (widget) {
+        auto *panelView = widget;
+        QMetaObject::invokeMethod(panelView,[panelView]() {
+            for (auto *parent=panelView->parentWidget();parent;parent=parent->parentWidget()) {
+                auto *dockWidget=qobject_cast<QDockWidget *>(parent);
+                if (!dockWidget) continue;
+                auto notify=[panelView](bool visible) {
+                    panelView->executeJavaScript(visible ?
+                        "window.dispatchEvent(new Event('kr4-dock-show'))" :
+                        "window.dispatchEvent(new Event('kr4-dock-hide'))");
+                };
+                if (!panelView->property("kr4Visibility").toBool()) {
+                    QObject::connect(dockWidget,&QDockWidget::visibilityChanged,panelView,notify);
+                    panelView->setProperty("kr4Visibility",true);
+                }
+                notify(dockWidget->isVisible());
+                break;
+            }
+        },Qt::QueuedConnection);
+    }

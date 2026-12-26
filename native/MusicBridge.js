@@ -1,10 +1,30 @@
 (() => {
+  // Only suspend visual work. Audio elements, WebSockets and event handlers stay live.
+  const localPanel = ['127.0.0.1','localhost'].includes(location.hostname) &&
+    ['3000','3777'].includes(location.port) && location.pathname === '/';
+  let dockHidden = false;
+  function watchVisibility(update) {
+    window.addEventListener('kr4-dock-hide',()=>{ dockHidden=true; update(); });
+    window.addEventListener('kr4-dock-show',()=>{ dockHidden=false; update(); });
+    document.addEventListener('visibilitychange',update);
+    update();
+  }
+  if (localPanel) {
+    const rule = document.createElement('style');
+    rule.textContent = 'html.kr4-paused body{content-visibility:hidden}html.kr4-paused *{animation-play-state:paused!important}';
+    document.head.append(rule);
+    watchVisibility(()=>document.documentElement.classList.toggle('kr4-paused',dockHidden||document.hidden));
+    return;
+  }
   const byId = id => document.getElementById(id);
   if (location.protocol !== 'https:' || byId('studio-tools') ||
       !['player-url','overlay-url','pac-url','tab-player','tab-playlists','tab-bans',
         'tab-settings','tab-history'].every(byId) || !document.querySelector('main .tabs')) return;
   const style = document.createElement('style');
   style.textContent = `
+    html.kr4-paused :is(#queue,#history,.tabs,.topbar,.now,#studio-tools){content-visibility:hidden}
+    html.kr4-paused main *{animation-play-state:paused!important}
+    #queue li,#history li{content-visibility:auto;contain-intrinsic-size:auto 54px}
     :root{color-scheme:dark;--bg:#101419;--panel:#191f26;--line:#303b46;--text:#eff6fa;--muted:#a3b2c1;--accent:#4ce1c3;--red:#ff8392;accent-color:var(--accent)}
     body{font:14px/1.45 'Segoe UI',sans-serif}
     main,.tab{gap:12px;min-width:0;grid-template-columns:minmax(0,1fr)}
@@ -37,7 +57,44 @@
   const label = document.createElement('summary');
   label.textContent = 'KR4V3R Studio  ·  Сцены и звук';
   const grid = document.createElement('div'), info = document.createElement('output');
-  tools.append(label,grid,info);
+  const memory = document.createElement('small');
+  memory.className = 'muted';
+  tools.append(label,grid,info,memory);
+  const pictures = '#cover[src],#queue img[src],#history img[src]';
+  const release = () => {
+    for (const img of document.querySelectorAll(pictures)) {
+      if (!img.getAttribute('src')?.startsWith('/cover/')) continue;
+      img.dataset.kr4Cover = img.getAttribute('src');
+      img.removeAttribute('src');
+    }
+  };
+  const observer = new MutationObserver(release);
+  let sampleTimer;
+  function measureHeap() {
+    const bytes = performance.memory?.usedJSHeapSize;
+    memory.textContent = bytes ? 'Память JavaScript (оценка) ≈ '+Math.round(bytes/1048576)+' МиБ' : '';
+  }
+  function visibility() {
+    clearInterval(sampleTimer);
+    observer.disconnect();
+    const hidden = dockHidden || document.hidden;
+    document.documentElement.classList.toggle('kr4-paused',hidden);
+    if (hidden) {
+      release();
+      observer.observe(document.querySelector('main'),{childList:true,subtree:true});
+    } else {
+      for (const img of document.querySelectorAll('img[data-kr4-cover]')) {
+        img.src = img.dataset.kr4Cover;
+        delete img.dataset.kr4Cover;
+      }
+      if (tools.open && performance.memory) {
+        measureHeap();
+        sampleTimer = setInterval(measureHeap,15000);
+      }
+    }
+  }
+  tools.addEventListener('toggle',visibility);
+  watchVisibility(visibility);
   byId('tab-player').firstElementChild.after(tools);
   info.textContent = 'Один плеер для всех сцен. Оверлей показывает трек без звука.';
   for (const [action,title] of [

@@ -85,9 +85,10 @@ if (root/browser).exists():
 elif sys.platform == 'win32':
     raise RuntimeError("Missing browser submodule")
 exec(read("Bridge.py"))
-headers = "QAction QVariant vector QPainter QIcon QPen QPixmap QTimer QElapsedTimer QToolBar QToolButton QButtonGroup QRegularExpression QHBoxLayout QFont QProcess QScrollArea QCoreApplication QSettings QDialog QDialogButtonBox QCheckBox QComboBox QDockWidget QGridLayout QInputDialog QLabel QLineEdit QMessageBox QPushButton QSignalBlocker QSlider QUrl QUrlQuery QUuid QVBoxLayout"
+exec(read("Performance.py"))
+headers = "QScrollBar QPlainTextEdit QTabWidget QEvent memory util/platform.h util/source-profiler.h QAction QVariant vector QPainter QIcon QPen QPixmap QTimer QElapsedTimer QToolBar QToolButton QButtonGroup QRegularExpression QHBoxLayout QFont QProcess QScrollArea QCoreApplication QSettings QDialog QDialogButtonBox QCheckBox QComboBox QDockWidget QGridLayout QInputDialog QLabel QLineEdit QMessageBox QPushButton QSignalBlocker QSlider QUrl QUrlQuery QUuid QVBoxLayout"
 edit(ui, '#include "OBSBasic.hpp"', '#include "OBSBasic.hpp"\n' +
-     '\n'.join(f'#include <{h}>' for h in headers.split()))
+     '\n'.join(f'#include <{h}>' for h in headers.split()) + '\n' + read('Gpu.inc'))
 edit(ui, 'setWindowTitle(QT_UTF8(name.str().c_str()));',
      'setWindowTitle(QStringLiteral("KR4V3R Studio  •  ") + QT_UTF8(name.str().c_str()));')
 dock = Path(__file__).with_name("Studio.inc").read_text(encoding="utf-8")
@@ -98,6 +99,7 @@ dock = dock.replace("layoutStudio->addStretch();", Path(__file__).with_name("Ser
 dock += "\n" + Path(__file__).with_name("Deck.inc").read_text(encoding="utf-8")
 dock += "\n" + Path(__file__).with_name("Workspace.inc").read_text(encoding="utf-8")
 dock = dock.replace("// STUDIO_ICONS", Path(__file__).with_name("Icons.inc").read_text(encoding="utf-8"))
+dock = dock.replace("// PERFORMANCE_UI", read("Performance.inc"))
 line = "OnEvent(OBS_FRONTEND_EVENT_FINISHED_LOADING);"
 edit(ui, line, "{\n" + dock + "\n}\n\t" + line)
 for path, content in files.items():

@@ -1,10 +1,10 @@
 client = 'plugins/obs-browser/panel/browser-panel-client.cpp'
 if (root/client).exists():
     anchor = 'if (widget && !widget->script.empty())'
-    edit(client, anchor, 'if (widget) frame->ExecuteJavaScript(R"KRST(' + read('MusicBridge.js') + ')KRST", CefString(), 0);\n\t' + anchor)
+    edit(client, anchor, 'if (widget) frame->ExecuteJavaScript(R"KRST(' + read('MusicBridge.js') + ')KRST", CefString(), 0);\n\t' + read('DockVisibility.inc') + anchor)
     anchor = '::OnJSDialog(CefRefPtr<CefBrowser>, const CefString &,'
     edit(client, anchor, anchor.replace(' &,',' &studioOrigin,'))
-    edit(client, '#include <QClipboard>', '#include <QClipboard>\n#include <QAction>\n#include <QVariant>')
+    edit(client, '#include <QClipboard>', '#include <QClipboard>\n#include <QDockWidget>\n#include <QAction>\n#include <QVariant>')
     anchor = 'QString parentTitle = widget->parentWidget()->windowTitle();'
     edit(client, anchor, """
     const auto request = QString::fromStdString(message_text.ToString());

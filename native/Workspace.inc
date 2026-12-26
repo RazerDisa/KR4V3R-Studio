@@ -65,10 +65,10 @@ headLayout->addWidget(btnLive);
 connect(btnRec, &QPushButton::clicked, this, [this]() { RecordActionTriggered(); });
 connect(btnLive, &QPushButton::clicked, this, [this]() { StreamActionTriggered(); });
 auto *beat = new QTimer(headRow);
-beat->setInterval(500);
+beat->setInterval(1000);
 auto updateHead = [this, headRow, sceneBadge, fpsBadge, liveBadge, btnRec, btnLive,
                    elapsedStudio=QElapsedTimer(), stateStudio=-1]() mutable {
-    if (!outputHandler) return;
+    if (!outputHandler || isMinimized() || !isVisible()) return;
     const bool liveNow = StreamingActive();
     const bool recNow = RecordingActive();
     const bool busy = streamingStarting || streamingStopping;
@@ -226,6 +226,7 @@ nav(5,QStringLiteral("Музыка"),QStringLiteral("Музыкальный ме
 });
 #endif
 nav(6,QStringLiteral("Сводка"),QStringLiteral("Статистика"),[this,showDockStudio]() {showDockStudio(statsDock);});
+// PERFORMANCE_UI
 nav(7,QStringLiteral("Настройки"),QStringLiteral("Настройки"),[this]() {ui->action_Settings->trigger();});
 
 auto arrangeStudio = [this,homeDock,panel,deck]() {
