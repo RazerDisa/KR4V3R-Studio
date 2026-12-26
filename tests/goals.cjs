@@ -53,4 +53,4 @@ const path=require('node:path');
   assert.equal(await page.inputValue('#g_target'),'23000');
   assert.deepEqual(errors,[]);
  }finally{await browser?.close();await service.close();}
-})().catch(err=>{console.error(err);process.exitCode=1});
+})().then(()=>process.stdout.write('Donate Goal checks passed\n',()=>process.exit(0))).catch(err=>{console.error(err);process.stderr.write('Donate Goal checks failed\n',()=>process.exit(1))});
