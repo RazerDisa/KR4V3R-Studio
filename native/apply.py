@@ -62,12 +62,35 @@ ui = "frontend/widgets/OBSBasic.cpp"
 edit(ui, "if (!first_run && !has_last_version && !Active())", 'if (!first_run && !has_last_version && !Active() && qEnvironmentVariable("KR4V3R_UI_CHECK") != "1")')
 lang = 'const char *lang = config_get_string(userConfig, "General", "Language");'
 edit("frontend/OBSApp.cpp", lang, 'if (!config_has_user_value(userConfig, "General", "Language"))\n\t\tconfig_set_string(userConfig, "General", "Language", "ru-RU");\n\t' + lang)
+resources = Path(__file__).parent
+def read(name):
+    return (resources/name).read_text(encoding="utf-8")
+edit("frontend/OBSApp_Themes.cpp","setStyleSheet(stylesheet);",
+     'setStyleSheet(stylesheet + QStringLiteral(R"STUDIO(\n' + read("Studio.qss") + ')STUDIO"));')
+# No system-wide changes. Only the embedded browser receives the optional PAC.
+edit("frontend/OBSApp.cpp",lang,r'''const char *pacSetting = config_get_string(userConfig, "Studio", "MusicPAC");
+    qunsetenv("KR4V3R_STUDIO_PAC");
+    if (pacSetting && *pacSetting) {
+        const QUrl u(QString::fromUtf8(pacSetting), QUrl::StrictMode);
+        if (u.isValid() && u.scheme() == "https" && !u.host().isEmpty() && u.userInfo().isEmpty() &&
+            !u.hasQuery() && !u.hasFragment() && u.path() == "/proxy.pac" && u.toEncoded().size() < 1024)
+            qputenv("KR4V3R_STUDIO_PAC", u.toEncoded());
+    }
+    ''' + lang)
+edit("frontend/OBSApp.cpp", "bool OBSApp::InitLocale()", '#include <QUrl>\nbool OBSApp::InitLocale()')
+browser = "plugins/obs-browser/browser-app.cpp"
+if (root/browser).exists():
+    marker = 'command_line->AppendSwitchWithValue("autoplay-policy", "no-user-gesture-required");'
+    edit(browser, marker, marker + "\n" + read("proxy.inc"))
+elif sys.platform == 'win32':
+    raise RuntimeError("Missing browser submodule")
 headers = "QPainter QIcon QPen QPixmap QTimer QElapsedTimer QToolBar QToolButton QButtonGroup QRegularExpression QHBoxLayout QFont QProcess QScrollArea QCoreApplication QSettings QDialog QDialogButtonBox QCheckBox QComboBox QDockWidget QGridLayout QInputDialog QLabel QLineEdit QMessageBox QPushButton QSignalBlocker QSlider QUrl QUrlQuery QUuid QVBoxLayout"
 edit(ui, '#include "OBSBasic.hpp"', '#include "OBSBasic.hpp"\n' +
      '\n'.join(f'#include <{h}>' for h in headers.split()))
 edit(ui, 'setWindowTitle(QT_UTF8(name.str().c_str()));',
      'setWindowTitle(QStringLiteral("KR4V3R Studio  •  ") + QT_UTF8(name.str().c_str()));')
 dock = Path(__file__).with_name("Studio.inc").read_text(encoding="utf-8")
+dock = dock.replace("// MUSIC_PAC_UI", read("ProxyUI.inc"))
 dock = dock.replace("layoutStudio->addStretch();", Path(__file__).with_name("Services.inc").read_text(encoding="utf-8") + "\nlayoutStudio->addStretch();")
 dock += "\n" + Path(__file__).with_name("Deck.inc").read_text(encoding="utf-8")
 dock += "\n" + Path(__file__).with_name("Workspace.inc").read_text(encoding="utf-8")

@@ -262,5 +262,22 @@ if (qEnvironmentVariable("KR4V3R_UI_CHECK") == "1") {
             return;
         blog(LOG_INFO,"Studio workspace %dx%d, preview %dx%d",width(),height(),ui->preview->width(),ui->preview->height());
         grab().save(QStringLiteral("studio-ui-check.png"));
+        auto *settingsCheck = new OBSBasicSettings(this);
+        settingsCheck->show();
+        QTimer::singleShot(1700,settingsCheck,[this,settingsCheck]() {
+            settingsCheck->grab().save(QStringLiteral("studio-settings.png"));
+            settingsCheck->hide();
+            settingsCheck->deleteLater();
+            OBSSourceAutoRelease swatch = obs_source_create_private("color_source_v3","Studio",nullptr);
+            if (!swatch) return;
+            OBSSource refStudio = swatch.Get();
+            auto *propsCheck = new OBSBasicProperties(this,refStudio);
+            propsCheck->Init();
+            QTimer::singleShot(1500,propsCheck,[propsCheck]() {
+                propsCheck->grab().save(QStringLiteral("studio-properties.png"));
+                propsCheck->hide();
+                propsCheck->deleteLater();
+            });
+        });
     });
 }

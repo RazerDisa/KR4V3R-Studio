@@ -1,0 +1,47 @@
+/* Studio 0.3 — preserve native indicators and property-specific controls. */
+QDialog, QMessageBox, QMenuBar, QStatusBar, QDialog QScrollArea, QDialog QStackedWidget,
+QDialog QScrollArea > QWidget > QWidget { background-color:#10161b; color:#e7edf2; }
+QMenuBar::item { background:transparent; padding:5px 8px; }
+QMenuBar::item:selected, QMenu::item:selected { background:#204440; color:#88ffe2; }
+QMenu { background:#151e25; color:#edf3f7; border:1px solid #334249; padding:5px; }
+QMenu::separator { background:#334249; height:1px; margin:4px 8px; }
+QMenu::item:disabled, QDialog QLabel:disabled, QDialog QCheckBox:disabled {color:#73838e;}
+QDialog QLabel, QDialog QCheckBox, QDialog QRadioButton {color:#dbe5ed;}
+QDialog QGroupBox { background:#151e24; border:1px solid #2b3a43; border-radius:8px;
+  margin-top:14px; padding:14px 9px 8px 9px; color:#70f3d3; }
+QDialog QGroupBox::title {subcontrol-origin:margin; subcontrol-position:top left; left:12px;
+  padding:0 6px; background:#151e24; color:#71e8cf; }
+QDialog QLineEdit, QDialog QAbstractSpinBox, QDialog QComboBox, QDialog QPlainTextEdit,
+QDialog QTextEdit, QDialog QTextBrowser, QDialog QKeySequenceEdit {
+ background:#0b1217; border:1px solid #35444d; border-radius:5px; padding:4px 7px;
+ selection-background-color:#225b53; selection-color:white; color:#edf3f7; }
+QDialog QLineEdit:focus, QDialog QAbstractSpinBox:focus, QDialog QComboBox:focus, QDialog QTextEdit:focus {
+ border-color:#4fe4c3; }
+QDialog QComboBox:disabled, QDialog QAbstractSpinBox:disabled, QDialog QLineEdit:disabled {
+ color:#80919a; background:#172128; }
+QDialog QPushButton, QDockWidget#controlsDock QPushButton { background:#22303a; color:#eaf3f7;
+ border:1px solid #36464f; border-radius:6px; padding:6px 10px; }
+QDialog QPushButton:hover, QDockWidget#controlsDock QPushButton:hover { background:#20433f; border-color:#54eaca; }
+QDialog QPushButton:default, QDialog QPushButton:checked, QDockWidget#controlsDock QPushButton:checked {
+ background:#51e6c6; color:#09261e; border-color:#51e6c6; }
+QDialog QPushButton:disabled, QDockWidget#controlsDock QPushButton:disabled {background:#182229; color:#788891;}
+QDialog QAbstractItemView, QDialog QComboBox QAbstractItemView {background:#11191f; alternate-background-color:#162129;
+ color:#dce7ee; selection-background-color:#1d4843; selection-color:#73ffdc; border:1px solid #28373f; }
+QDialog QListWidget#listWidget {background:#0d141a; border-radius:7px; padding:4px;}
+QDialog QListWidget#listWidget::item {margin:2px; padding:6px 4px; border-radius:5px; }
+QDialog QListWidget#listWidget::item:hover {background:#1b3037;}
+QDialog QListWidget#listWidget::item:selected {background:#183c38; color:#67f2d2; border-left:3px solid #52edc9;}
+QDialog QHeaderView::section {background:#1c2931; color:#cfdde5; border:1px solid #283841; padding:5px;}
+QDialog QTabWidget::pane {border:1px solid #2b3a43; background:#121b21; border-radius:6px;}
+QDialog QTabBar::tab { background:#19252e; padding:7px 10px; color:#bfd0da; border-bottom:2px solid #2c3941; }
+QDialog QTabBar::tab:selected {background:#193c39; border-bottom:2px solid #52eac7; color:#72f6d6;}
+QDialog QSlider::groove:horizontal {height:5px; background:#35434d; border-radius:2px;}
+QDialog QSlider::sub-page:horizontal {background:#4de5c3; border-radius:2px;}
+QDialog QSlider::handle:horizontal {background:#edfffc; width:12px; margin:-4px 0; border-radius:6px;}
+QDialog QProgressBar::chunk {background:#47dfbe;}
+QDialog QScrollBar::handle:vertical {background:#435660; border-radius:4px; min-height:24px;}
+QDialog QScrollBar::handle:vertical:hover {background:#45c8ae;}
+QDialog#OBSBasicProperties QFrame#previewFrame { background:#080d12; border:1px solid #27363d; border-radius:8px; }
+QDialog#OBSBasicProperties QFrame#propertiesFrame { background:#131b21; border:1px solid #2b3a43; border-radius:8px; }
+QDialog#OBSBasicProperties QSplitter::handle {background:#294340; margin:3px;}
+QDialog#OBSBasicSettings QStackedWidget#settingsPages {border:1px solid #27363d; border-radius:8px; padding:4px;}

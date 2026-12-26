@@ -22,13 +22,16 @@ inputsStudio->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIc
 auto *refreshStudio = new QPushButton(QStringLiteral("Обновить"), body);
 gridStudio->addWidget(inputsStudio, 0, 0, 1, 2);
 gridStudio->addWidget(refreshStudio, 0, 2);
-auto *monitorStudio = new QCheckBox(QStringLiteral("Слушать и выводить в эфир"), body);
+auto *monitorStudio = new QCheckBox(QStringLiteral("Слушать и выводить на дорожки"), body);
 gridStudio->addWidget(monitorStudio, 1, 0, 1, 3);
 const QStringList labelsStudio{QStringLiteral("Наушники"), QStringLiteral("Дорожка 1"), QStringLiteral("Дорожка 2")};
 for (int bus = 0; bus < 3; ++bus) {
     auto *slider = new QSlider(Qt::Horizontal, body);
     slider->setRange(0, 100);
+    const QStringList tones{QStringLiteral("#54eaca"),QStringLiteral("#6fb6ff"),QStringLiteral("#c6a4ff")};
+    slider->setStyleSheet(QStringLiteral("QSlider::sub-page:horizontal {background:%1;}").arg(tones.at(bus)));
     auto *valueLabel = new QLabel(body);
+    valueLabel->setStyleSheet(QStringLiteral("color:%1;font-weight:bold;").arg(tones.at(bus)));
     gridStudio->addWidget(new QLabel(labelsStudio.at(bus), body), bus+2, 0);
     gridStudio->addWidget(slider, bus+2, 1);
     gridStudio->addWidget(valueLabel, bus+2, 2);
@@ -76,6 +79,27 @@ reloadStudio();
 auto *hintStudio = new QLabel(QStringLiteral("Уровни относительно основного микшера. Выберите дорожку 1 для эфира и 2 для записи в настройках вывода. Не захватывайте устройство мониторинга повторно."), body);
 hintStudio->setWordWrap(true);
 layoutStudio->addWidget(hintStudio);
+auto *deviceInfo = new QLabel(body);
+deviceInfo->setTextFormat(Qt::PlainText);
+deviceInfo->setWordWrap(true);
+auto refreshDevice = [deviceInfo]() {
+    const char *deviceName = nullptr;
+    obs_get_audio_monitoring_device(&deviceName,nullptr);
+    deviceInfo->setText(QStringLiteral("Выход • ") + (deviceName && *deviceName ?
+        QString::fromUtf8(deviceName) : QStringLiteral("По умолчанию")));
+};
+layoutStudio->addWidget(deviceInfo);
+connect(refreshStudio,&QPushButton::clicked,body,refreshDevice);
+refreshDevice();
+auto *deviceHelp = new QPushButton(QStringLiteral("Как подключить звуковую карту"),body);
+layoutStudio->addWidget(deviceHelp);
+connect(deviceHelp,&QPushButton::clicked,body,[this]() {
+    QMessageBox::information(this,QStringLiteral("Наушники и эфир"),
+        QStringLiteral("В настройках аудио выберите выход карты для мониторинга. Обновите список.\n\n"
+        "Наушники меняют только ваше прослушивание. Ручка PHONES обычно управляет выходом карты, а GAIN меняет входной сигнал.\n\n"
+        "Не добавляйте повторно звук наушников через Loopback, стереомикшер или захват всего рабочего стола. "
+        "Проверьте это короткой записью дорожки эфира."));
+});
 #ifdef BROWSER_AVAILABLE
 auto addStudioButton = [body, layoutStudio](const QString &title, auto callback) {
     auto *btn = new QPushButton(title, body);
@@ -109,6 +133,7 @@ auto openMusicPanelStudio = [this,openStudioDock]() {
     openStudioDock(QStringLiteral("KR4V3R Music"), url.toString());
 };
 addStudioButton(QStringLiteral("Панель музыки"), openMusicPanelStudio);
+// MUSIC_PAC_UI
 addStudioButton(QStringLiteral("Stream Panel • Twitch"), [openStudioDock]() {
     openStudioDock(QStringLiteral("Stream Panel"), QStringLiteral("http://127.0.0.1:3000/"));
 });

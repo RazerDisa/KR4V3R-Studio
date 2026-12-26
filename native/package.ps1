@@ -13,6 +13,10 @@ foreach ($name in @('panel','donate')) {
         if (Test-Path "$name/$item") { Copy-Item "$name/$item" $target -Recurse }
     }
     if ($name -eq 'panel') {
+        python native/Panel.py $target
+        if ($LASTEXITCODE) { throw "Panel overlay failed" }
+        node --check "$target/public/app.js"
+        if ($LASTEXITCODE) { throw "Panel syntax error" }
         $p = Join-Path $target 'lib/panel-server.js'
         $src = [IO.File]::ReadAllText($p)
         $before = "server.listen(config.port, '0.0.0.0',"
