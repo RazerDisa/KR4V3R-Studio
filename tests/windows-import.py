@@ -21,8 +21,10 @@ def request(op):
 def launch(plan):
     write(root/'studio-transfer.json',json.dumps(plan))
     exe=app/'bin/64bit/obs64.exe'
+    seen={log.name for log in (cfg/'logs').glob('*.txt')}
     p=subprocess.Popen([str(exe),'--portable','--disable-updater','--disable-shutdown-check'],cwd=exe.parent)
     user=ct.windll.user32
+    titles=set()
     @ct.WINFUNCTYPE(wt.BOOL,wt.HWND,wt.LPARAM)
     def dismiss(hwnd,param):
         pid=wt.DWORD()
@@ -30,10 +32,12 @@ def launch(plan):
         if pid.value==p.pid:
             name=ct.create_unicode_buffer(256)
             user.GetWindowTextW(hwnd,name,256)
+            if name.value and name.value not in titles:
+                titles.add(name.value)
+                print(ascii(name.value),flush=True)
             if name.value=='Перенос из OBS':
                 user.PostMessageW(hwnd,0x10,0,0)
         return True
-    seen={log.name for log in (cfg/'logs').glob('*.txt')}
     try:
         for i in range(90):
             time.sleep(.5)
@@ -46,9 +50,16 @@ def launch(plan):
                         print('WIZARD',plan['action'], 'loaded', 'MigratedScene' in content)
                         assert ('MigratedScene' in content)==(plan['action']=='apply')
                         return
+        print('pending', (root/'studio-transfer.json').exists(), 'has backup', (root/'studio-migrations/latest.json').exists())
+        for log in (cfg/'logs').glob('*.txt'):
+            if log.name not in seen: print(ascii(log.read_text(encoding='utf8',errors='replace')[-1600:]))
         raise RuntimeError('No startup log')
     finally:
-        subprocess.run(['taskkill','/PID',str(p.pid),'/T','/F'],check=False)
+        if p.poll() is None:
+            subprocess.run(['powershell','-NoProfile','-Command',f'(Get-Process -Id {p.pid}).CloseMainWindow()'])
+            try: p.wait(timeout=8)
+            except subprocess.TimeoutExpired: pass
+        if p.poll() is None: subprocess.run(['taskkill','/PID',str(p.pid),'/T','/F'],check=False)
         p.wait()
 if __name__=='__main__':
     if not source.exists():

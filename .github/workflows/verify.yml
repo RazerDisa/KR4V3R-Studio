@@ -117,5 +117,5 @@ jobs:
           name: Studio-0.7.0-Workspace
           path: studio-*.png
 
-      - name: Load migrated profile and scene, then undo
+      - name: Verify native startup after import and rollback
         run: python tests/windows-import.py
