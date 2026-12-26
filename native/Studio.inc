@@ -122,17 +122,7 @@ auto openStudioDock = [this](const QString &title, const QString &url) {
 addStudioButton(QStringLiteral("Сборы • Donate Goal"), [openStudioDock]() {
     openStudioDock(QStringLiteral("Donate Goal"), QStringLiteral("http://localhost:3777/"));
 });
-auto openMusicPanelStudio = [this,openStudioDock]() {
-    if (extraBrowserDockNames.contains(QStringLiteral("KR4V3R Music"))) {
-        openStudioDock(QStringLiteral("KR4V3R Music"), QString());
-        return;
-    }
-    const QUrl url(QInputDialog::getText(this, QStringLiteral("Музыка"), QStringLiteral("HTTPS-адрес панели без ключа плеера")).trimmed());
-    if (!url.isValid() || url.host().isEmpty() || url.scheme() != "https" || url.hasQuery() ||
-        url.hasFragment() || !url.userInfo().isEmpty()) return;
-    openStudioDock(QStringLiteral("KR4V3R Music"), url.toString());
-};
-addStudioButton(QStringLiteral("Панель музыки"), openMusicPanelStudio);
+// MUSIC_PROVIDERS
 // MUSIC_PAC_UI
 addStudioButton(QStringLiteral("Stream Panel • Twitch"), [openStudioDock]() {
     openStudioDock(QStringLiteral("Stream Panel"), QStringLiteral("http://127.0.0.1:3000/"));
@@ -140,20 +130,23 @@ addStudioButton(QStringLiteral("Stream Panel • Twitch"), [openStudioDock]() {
 addStudioButton(QStringLiteral("Озвучка и алерты"), [openStudioDock]() {
     openStudioDock(QStringLiteral("Stream Panel TTS"), QStringLiteral("http://127.0.0.1:3000/tts"));
 });
-auto addStudioSource = [this, reloadStudio, inputsStudio](bool music, bool speech) {
+auto addStudioSource = [this, reloadStudio, inputsStudio, providerBox](bool music, bool speech) {
     const QString title = speech ? QStringLiteral("Stream Panel TTS") : music ? QStringLiteral("KR4V3R Music Player") : QStringLiteral("Donate Goal");
+    const bool external = music && providerBox->currentIndex()!=0;
     bool accepted = false;
-    const auto raw = speech ? QStringLiteral("http://127.0.0.1:3000/player") : QInputDialog::getText(this, title,
-        music ? QStringLiteral("Ссылка «Плеер» (ключ сохранится в файле сцены)") : QStringLiteral("Ссылка для OBS"),
+    const auto raw = speech ? QStringLiteral("http://127.0.0.1:3000/player") : QInputDialog::getText(this, music ? providerBox->currentText() : title,
+        external ? QStringLiteral("HTTPS-ссылка звукового виджета для OBS. Не вставляйте адрес панели. Ключ сохранится в коллекции сцен.") : music ? QStringLiteral("Ссылка «Плеер» (ключ сохранится в файле сцены)") : QStringLiteral("Ссылка для OBS"),
         music ? QLineEdit::Password : QLineEdit::Normal,
         music ? QString() : QStringLiteral("http://localhost:3777/overlay"), &accepted);
     if (!speech && !accepted) return;
     const QUrl url(raw.trimmed(), QUrl::StrictMode);
     const QUrlQuery query(url);
     const bool valid = speech || (music ?
-        url.scheme() == "https" && url.path().endsWith("/overlay.html") &&
+        url.scheme() == "https" && (external ?
+            (url.path().size()>1 || !url.query().isEmpty()) :
+            url.path().endsWith("/overlay.html") &&
         !query.queryItemValue("key").isEmpty() && query.queryItemValue("sound") == "1" &&
-        query.queryItemValue("view") == "0" :
+        query.queryItemValue("view") == "0") :
         url.scheme() == "http" && (url.host() == "localhost" || url.host() == "127.0.0.1") &&
         url.port() == 3777 && url.path() == "/overlay");
     if (!valid || !url.isValid() || url.host().isEmpty() || !url.userInfo().isEmpty() || url.hasFragment()) {
@@ -164,6 +157,31 @@ auto addStudioSource = [this, reloadStudio, inputsStudio](bool music, bool speec
     if (!target) return;
     const QString nameStudio = (music || speech) ? title : title + " " + QUuid::createUuid().toString(QUuid::Id128).left(6);
     OBSSourceAutoRelease existing = obs_get_source_by_name(nameStudio.toUtf8().constData());
+    if (music && existing) {
+        if (QString::fromUtf8(obs_source_get_unversioned_id(existing)) != "browser_source") {
+            QMessageBox::warning(this,title,QStringLiteral("Имя занято другим типом источника."));
+            return;
+        }
+        OBSDataAutoRelease prior = obs_source_get_settings(existing);
+        const bool changed = QUrl(QString::fromUtf8(obs_data_get_string(prior,"url"))) != url;
+        if (changed && QMessageBox::question(this,providerBox->currentText(),
+            QStringLiteral("Заменить текущий музыкальный плеер во всех сценах, где он используется? Звук может прерваться. Очереди и награды не переносятся."),
+            QMessageBox::Yes|QMessageBox::No,QMessageBox::No)!=QMessageBox::Yes) return;
+        if (!obs_scene_find_source_recursive(target,nameStudio.toUtf8().constData()) && !obs_scene_add(target,existing)) {
+            QMessageBox::warning(this,title,QStringLiteral("Не удалось добавить источник в сцену."));
+            return;
+        }
+        if (changed) {
+            OBSDataAutoRelease patch = obs_data_create();
+            obs_data_set_string(patch,"url",url.toEncoded().constData());
+            obs_data_set_bool(patch,"reroute_audio",true);
+            obs_source_update(existing,patch);
+        }
+        reloadStudio();
+        inputsStudio->setCurrentIndex(inputsStudio->findData(QString::fromUtf8(obs_source_get_uuid(existing))));
+        SaveProject();
+        return;
+    }
     if (existing) {
         QMessageBox::information(this, title, QStringLiteral("Источник уже существует. Добавьте его как существующий источник."));
         return;
@@ -194,7 +212,9 @@ auto addStudioSource = [this, reloadStudio, inputsStudio](bool music, bool speec
     SaveProject();
 };
 addStudioButton(QStringLiteral("+ Сбор на сцену"), [addStudioSource]() { addStudioSource(false, false); });
-addStudioButton(QStringLiteral("+ Плеер заказов на сцену"), [addStudioSource]() { addStudioSource(true, false); });
+auto *playerBtn = new QPushButton(QStringLiteral("Добавить или сменить плеер"),body);
+layoutStudio->insertWidget(layoutStudio->indexOf(providerHint)+2,playerBtn);
+connect(playerBtn,&QPushButton::clicked,body,[addStudioSource]() {addStudioSource(true,false);});
 addStudioButton(QStringLiteral("+ Озвучка и алерты на сцену"), [addStudioSource]() { addStudioSource(false, true); });
 #endif
 layoutStudio->addStretch();

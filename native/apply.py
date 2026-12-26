@@ -90,6 +90,7 @@ edit(ui, '#include "OBSBasic.hpp"', '#include "OBSBasic.hpp"\n' +
 edit(ui, 'setWindowTitle(QT_UTF8(name.str().c_str()));',
      'setWindowTitle(QStringLiteral("KR4V3R Studio  •  ") + QT_UTF8(name.str().c_str()));')
 dock = Path(__file__).with_name("Studio.inc").read_text(encoding="utf-8")
+dock = dock.replace("// MUSIC_PROVIDERS", read("Music.inc"))
 dock = dock.replace("// MUSIC_PAC_UI", read("ProxyUI.inc"))
 dock = dock.replace("layoutStudio->addStretch();", Path(__file__).with_name("Services.inc").read_text(encoding="utf-8") + "\nlayoutStudio->addStretch();")
 dock += "\n" + Path(__file__).with_name("Deck.inc").read_text(encoding="utf-8")

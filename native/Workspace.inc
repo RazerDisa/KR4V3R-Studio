@@ -215,7 +215,15 @@ nav(3,QStringLiteral("Пульт"),QStringLiteral("Пульт"),[deck,showDockSt
 nav(4,QStringLiteral("Сборы"),QStringLiteral("Сборы Donate Goal"),[openStudioDock]() {
     openStudioDock(QStringLiteral("Donate Goal"),QStringLiteral("http://localhost:3777/"));
 });
-nav(5,QStringLiteral("Музыка"),QStringLiteral("Музыкальный менеджер"),openMusicPanelStudio);
+nav(5,QStringLiteral("Музыка"),QStringLiteral("Музыкальный менеджер"),[this,providerBox,openMusicPanelStudio,panel,showDockStudio,scrollStudio]() {
+    if (extraBrowserDockNames.contains(providerBox->currentText())) {
+        openMusicPanelStudio();
+        return;
+    }
+    showDockStudio(panel);
+    scrollStudio->ensureWidgetVisible(providerBox,0,95);
+    providerBox->setFocus();
+});
 #endif
 nav(6,QStringLiteral("Сводка"),QStringLiteral("Статистика"),[this,showDockStudio]() {showDockStudio(statsDock);});
 nav(7,QStringLiteral("Настройки"),QStringLiteral("Настройки"),[this]() {ui->action_Settings->trigger();});
@@ -257,6 +265,17 @@ if (!prefs->value("workspace/layout21",false).toBool()) {
 }
 // CI launches a clean portable profile and collects a single window-only layout check.
 if (qEnvironmentVariable("KR4V3R_UI_CHECK") == "1") {
+#ifdef BROWSER_AVAILABLE
+    QTimer::singleShot(10000,this,[this,panel,providerBox,scrollStudio]() {
+        panel->show();
+        panel->raise();
+        scrollStudio->ensureWidgetVisible(providerBox,0,95);
+        QTimer::singleShot(500,this,[this,providerBox]() {
+            if (providerBox->isVisible() && providerBox->count()==4)
+                grab().save(QStringLiteral("studio-music.png"));
+        });
+    });
+#endif
     QTimer::singleShot(4000,this,[this,headBar,rail,homeDock]() {
         if (!isVisible() || !headBar->isVisible() || !rail->isVisible() || !homeDock->isVisible())
             return;
