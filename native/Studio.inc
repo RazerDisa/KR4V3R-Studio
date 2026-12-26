@@ -8,12 +8,20 @@ auto *body = new QWidget(scrollStudio);
 scrollStudio->setWidget(body);
 panel->setWidget(scrollStudio);
 body->setStyleSheet("QWidget { color:#e7eef1; background:#10161b; } "
-    "QPushButton, QComboBox { background:#202e36; padding:6px; border-radius:5px; } "
+    "QPushButton, QComboBox { background:#1b252c; padding:8px; border:1px solid #334249;border-radius:7px; } "
     "QPushButton:hover { background:#22514c; } "
     "QSlider::groove:horizontal { height:5px; background:#374751; } "
     "QSlider::sub-page:horizontal { background:#58e5c4; } "
     "QSlider::handle:horizontal { background:#e9fff8; width:12px; margin:-5px 0; border-radius:6px; }");
 auto *layoutStudio = new QVBoxLayout(body);
+layoutStudio->setContentsMargins(14,12,14,14);
+layoutStudio->setSpacing(9);
+auto studioSection=[layoutStudio,body](QString name){
+    auto *section=new QLabel(name,body);
+    section->setStyleSheet("font-weight:600;font-size:17px;color:#effaf8;border-bottom:1px solid #2e4447;padding:10px 0 9px;");
+    layoutStudio->addWidget(section);
+};
+studioSection(QStringLiteral("Быстрый микшер"));
 auto *gridStudio = new QGridLayout;
 layoutStudio->addLayout(gridStudio);
 auto *inputsStudio = new QComboBox(body);
@@ -24,7 +32,7 @@ gridStudio->addWidget(inputsStudio, 0, 0, 1, 2);
 gridStudio->addWidget(refreshStudio, 0, 2);
 auto *monitorStudio = new QCheckBox(QStringLiteral("Слушать и выводить на дорожки"), body);
 gridStudio->addWidget(monitorStudio, 1, 0, 1, 3);
-const QStringList labelsStudio{QStringLiteral("Наушники"), QStringLiteral("Дорожка 1"), QStringLiteral("Дорожка 2")};
+const QStringList labelsStudio{QStringLiteral("Наушники"), QStringLiteral("Зрители"), QStringLiteral("Запись")};
 for (int bus = 0; bus < 3; ++bus) {
     auto *slider = new QSlider(Qt::Horizontal, body);
     slider->setRange(0, 100);
@@ -76,7 +84,8 @@ auto reloadStudio = [inputsStudio]() {
 };
 connect(refreshStudio, &QPushButton::clicked, body, reloadStudio);
 reloadStudio();
-auto *hintStudio = new QLabel(QStringLiteral("Уровни относительно основного микшера. Выберите дорожку 1 для эфира и 2 для записи в настройках вывода. Не захватывайте устройство мониторинга повторно."), body);
+auto *hintStudio = new QLabel(QStringLiteral("Дорожка 1 — эфир, 2 — запись. Проверьте назначение в настройках вывода."), body);
+hintStudio->setStyleSheet("color:#a7bac5;");
 hintStudio->setWordWrap(true);
 layoutStudio->addWidget(hintStudio);
 auto *deviceInfo = new QLabel(body);
@@ -127,11 +136,12 @@ auto openStudioDock = [this](const QString &title, const QString &url) {
         dock->move(mapToGlobal(QPoint(space-18,95)));
     }
 };
+// MUSIC_PROVIDERS
+// MUSIC_PAC_UI
+studioSection(QStringLiteral("Оверлеи и события"));
 addStudioButton(QStringLiteral("Сборы • Donate Goal"), [openStudioDock]() {
     openStudioDock(QStringLiteral("Donate Goal"), QStringLiteral("http://localhost:3777/"));
 });
-// MUSIC_PROVIDERS
-// MUSIC_PAC_UI
 addStudioButton(QStringLiteral("Stream Panel • Twitch"), [openStudioDock]() {
     openStudioDock(QStringLiteral("Stream Panel"), QStringLiteral("http://127.0.0.1:3000/"));
 });

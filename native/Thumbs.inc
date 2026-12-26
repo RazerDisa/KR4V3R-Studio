@@ -1,5 +1,5 @@
 // Scene covers are cached per collection. Do not start inactive capture sources.
-ui->scenes->setIconSize(QSize(78,44));
+ui->scenes->setIconSize(QSize(96,54));
 auto coverCache=std::make_shared<QHash<QString,QIcon>>();
 auto *covers=new QTimer(rail);
 connect(covers,&QTimer::timeout,rail,[this,coverCache](){

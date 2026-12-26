@@ -8,8 +8,13 @@ if (App()->IsPortableMode() && qApp->property("studioTransferOwner").toBool()) {
         }
         QDialog wizard(this);
         wizard.setWindowTitle(transferTitle);
-        wizard.resize(690,600);
+        wizard.resize(qMin(width()-44,880),qMin(height()-42,695));
         auto *layout=new QVBoxLayout(&wizard);
+        layout->setContentsMargins(22,18,22,18);
+        layout->setSpacing(10);
+        auto *banner=new QLabel(QStringLiteral("Перенос настроек из OBS"),&wizard);
+        banner->setStyleSheet("color:#f4fafc;font-size:23px;font-weight:700;padding-bottom:8px;border-bottom:1px solid #324049;");
+        layout->addWidget(banner);
         auto *headline=new QLabel(QStringLiteral("Выберите папку obs-studio. Оригинал останется без изменений. При совпадении имён создаются копии."),&wizard);
         headline->setWordWrap(true);
         layout->addWidget(headline);
@@ -22,7 +27,9 @@ if (App()->IsPortableMode() && qApp->property("studioTransferOwner").toBool()) {
         auto *columns=new QHBoxLayout();
         auto list=[&](const QString &title) {
             auto *col=new QVBoxLayout();
-            col->addWidget(new QLabel(title,&wizard));
+            auto *section=new QLabel(title,&wizard);
+            section->setStyleSheet("font-size:16px;font-weight:600;color:#56efcd;");
+            col->addWidget(section);
             auto *box=new QListWidget(&wizard);
             box->setAccessibleName(title);
             col->addWidget(box);
@@ -45,6 +52,7 @@ if (App()->IsPortableMode() && qApp->property("studioTransferOwner").toBool()) {
         report->setReadOnly(true);
         layout->addWidget(report,1);
         auto *note=new QLabel(QStringLiteral("Импортируйте только доверенные сцены и ссылки. Медиафайлы остаются на месте. Плагины, скрипты и сеансы входа не копируются. Перенос и откат применяются при перезапуске Studio."),&wizard);
+        note->setStyleSheet("color:#a7bac5;padding:6px;");
         note->setWordWrap(true);
         layout->addWidget(note);
         auto *row=new QHBoxLayout();

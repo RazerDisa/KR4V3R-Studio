@@ -138,7 +138,8 @@ class Routing final : public QWidget {
         const QStringList heads{QStringLiteral("Я слышу"),QStringLiteral("Зрители  ·  1"),QStringLiteral("Запись  ·  2")};
         for(int bus=0;bus<3;++bus){
             auto *title=new QLabel(heads.at(bus));
-            title->setStyleSheet(QStringLiteral("font-size:18px;font-weight:700;color:%1;padding:13px;border:1px solid %1;border-radius:9px;background:%2;").arg(colors.at(bus),QStringList{"#11332e","#142b44","#2b2340"}.at(bus)));
+            title->setAlignment(Qt::AlignCenter);
+            title->setStyleSheet(QStringLiteral("font-size:21px;font-weight:700;color:%1;padding:15px;border:1px solid %1;border-radius:9px;background:%2;").arg(colors.at(bus),QStringList{"#11332e","#142b44","#2b2340"}.at(bus)));
             grid->addWidget(title,0,bus+1);
             grid->setColumnStretch(bus+1,3);
         }
@@ -163,19 +164,21 @@ class Routing final : public QWidget {
             name->setMaximumWidth(228);
             const bool special=names.at(i).startsWith("KR4V3R Music")||names.at(i).contains("TTS")||names.at(i).contains(QStringLiteral("музык"),Qt::CaseInsensitive)||names.at(i).contains(QStringLiteral("алерт"),Qt::CaseInsensitive);
             name->setStyleSheet(special?"background:#14362f;border:1px solid #45d6b5;color:#9affdf;padding:10px;border-radius:9px;font-weight:700;":"background:#161b20;padding:10px;border-radius:9px;font-weight:600;");
+            name->setStyleSheet(name->styleSheet()+"font-size:16px;");
             grid->addWidget(name,i+1,0);
             for(int bus=0;bus<3;++bus){
                 auto *cell=new QWidget;
                 cell->setObjectName("RouteCell");
                 auto *controls=new QGridLayout(cell);
                 controls->setSpacing(5);
-                controls->setContentsMargins(9,11,9,10);
+                controls->setContentsMargins(10,12,10,11);
                 const auto color=colors.at(bus);
-                cell->setStyleSheet(QStringLiteral("QWidget#RouteCell{background:%3;border:1px solid %2;border-radius:9px;} QSlider::groove:horizontal{background:#354049;height:6px;border-radius:3px;} QSlider::sub-page:horizontal{background:%1;border-radius:3px;} QSlider::handle:horizontal{background:#f1faf9;width:14px;border-radius:7px;margin:-4px 0;} QProgressBar{border:0;background:#29313b;}QProgressBar::chunk{background:%1;} QSpinBox{background:#0d1218;color:#f7fafb;border:1px solid #34424a;border-radius:5px;padding:4px;} QToolButton{background:#232d35;border-radius:5px;padding:4px;}QToolButton:hover{background:#365862;}").arg(color,special?"#297966":"#293239",special?"#102927":"#161c22"));
+                cell->setStyleSheet(QStringLiteral("QWidget#RouteCell{background:%3;border:1px solid %2;border-radius:9px;} QSlider::groove:horizontal{background:#354049;height:6px;border-radius:3px;} QSlider::sub-page:horizontal{background:%1;border-radius:3px;} QSlider::handle:horizontal{background:#f1faf9;width:14px;border-radius:7px;margin:-4px 0;} QProgressBar{border:0;background:#29313b;}QProgressBar::chunk{background:%1;} QSpinBox{font-size:15px;background:#0d1218;color:#f7fafb;border:1px solid #34424a;border-radius:5px;padding:4px;} QToolButton{background:#232d35;border-radius:5px;padding:4px;}QToolButton:hover{background:#365862;}").arg(color,special?"#297966":"#293239",special?"#102927":"#161c22"));
                 auto *route=row.route[bus]=new QCheckBox;
                 route->setToolTip(bus?QStringLiteral("Отправлять на дорожку %1").arg(bus):QStringLiteral("Слушать в наушниках"));
                 route->setAccessibleName(names.at(i)+" "+route->toolTip());
                 auto *key=row.mute[bus]=new QToolButton;
+                key->setIconSize(QSize(20,20));key->setMinimumSize(34,34);
                 key->setAccessibleName(names.at(i)+" "+heads.at(bus)+QStringLiteral(" • звук"));
                 auto *slider=row.gain[bus]=new QSlider(Qt::Horizontal);
                 slider->setRange(0,100);
@@ -185,7 +188,7 @@ class Routing final : public QWidget {
                 value->setRange(0,100);value->setSuffix("%");
                 value->setKeyboardTracking(false);
                 value->setButtonSymbols(QAbstractSpinBox::NoButtons);
-                value->setFixedWidth(58);
+                value->setFixedWidth(62);value->setAlignment(Qt::AlignCenter);
                 auto *bar=row.bars[bus]=new QProgressBar;
                 bar->setRange(0,100);bar->setTextVisible(false);bar->setFixedHeight(3);
                 bar->setToolTip(QStringLiteral("Оценка пика по входному сигналу и уровню этой шины"));
@@ -232,7 +235,7 @@ public:
         layout->setContentsMargins(16,16,16,16);layout->setSpacing(12);
         auto *top=new QHBoxLayout;
         auto *title=new QLabel(QStringLiteral("Микшер — Расширенная маршрутизация"));
-        title->setStyleSheet("font-size:21px;font-weight:700;color:#f2f7f9;");
+        title->setStyleSheet("font-size:24px;font-weight:700;color:#f2f7f9;");
         top->addWidget(title);top->addStretch();
         top->addWidget(new QLabel(QStringLiteral("Наушники")));
         device=new QComboBox;device->setMaximumWidth(330);device->setMinimumWidth(165);

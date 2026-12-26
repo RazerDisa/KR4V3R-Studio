@@ -45,3 +45,31 @@ QDialog#OBSBasicProperties QFrame#previewFrame { background:#080d12; border:1px 
 QDialog#OBSBasicProperties QFrame#propertiesFrame { background:#131b21; border:1px solid #2b3a43; border-radius:8px; }
 QDialog#OBSBasicProperties QSplitter::handle {background:#294340; margin:3px;}
 QDialog#OBSBasicSettings QStackedWidget#settingsPages {border:1px solid #27363d; border-radius:8px; padding:4px;}
+
+/* Common Studio palette for native dialogs, source tools and dock controls. */
+QDialog, QDialog QScrollArea, QDialog QStackedWidget,
+QDialog QScrollArea > QWidget > QWidget {background:#0d1115;color:#f0f5f7;}
+QDialog QGroupBox {background:#13191e; border-color:#2c363d; padding:16px 13px 10px 13px;}
+QDialog QGroupBox::title {background:#13191e;color:#edf3f7;font-size:15px;font-weight:600;}
+QDialog#OBSBasicSettings QListWidget#listWidget {background:#10151a;border:1px solid #293239;padding:6px;}
+QDialog#OBSBasicSettings QListWidget#listWidget::item {border-radius:8px; padding:9px 5px; font-size:15px; color:#e7f0f4;}
+QDialog#OBSBasicSettings QListWidget#listWidget::item:selected {background:#18423c;color:#8cffdc;border:1px solid #46dfbd;}
+QDialog#OBSBasicSettings QComboBox,QDialog#OBSBasicSettings QLineEdit,QDialog#OBSBasicSettings QAbstractSpinBox {
+  background:#10151a;border:1px solid #39454d;border-radius:6px;padding:5px 8px;min-height:20px;}
+QDialog QComboBox QAbstractItemView, QDockWidget QComboBox QAbstractItemView {
+  background:#141b21;color:#f4faf9;selection-color:#7dfade;selection-background-color:#153832;border:1px solid #374449;}
+QDialog QPushButton {border-radius:7px;padding:7px 12px;}
+QDialog QTabBar::tab {background:#192126;color:#dfe7ed;border-top-left-radius:7px;border-top-right-radius:7px;padding:9px 14px;}
+QDialog QTabBar::tab:selected {background:#4cebc6;color:#081d19;border-color:#4cebc6;}
+QDialog QTabWidget::pane {background:#11171c;border:1px solid #2f3c42;border-top:2px solid #4cebc6;}
+QDialog QAbstractItemView::item:selected {background:#173932;color:#87ffdf;}
+QDialog QLineEdit:focus,QDialog QComboBox:focus,QDialog QAbstractSpinBox:focus {border-color:#4cebc6;}
+QToolTip {color:#f3f8fa;background:#172328;border:1px solid #39524e;padding:5px;}
+QDockWidget QHeaderView::section {background:#182127;color:#cddce3;padding:6px;border:1px solid #283339;}
+QDockWidget QScrollArea {border:0;background:#10161a;}
+QDockWidget QScrollBar::handle:vertical {background:#35434c;border-radius:4px;min-height:24px;}
+QDockWidget QScrollBar::handle:vertical:hover {background:#4acdaf;}
+QDockWidget QSlider::groove:horizontal {height:6px;background:#35434d;border-radius:3px;}
+QDockWidget QSlider::sub-page:horizontal {background:#50ecc8;border-radius:3px;}
+QDockWidget QSlider::handle:horizontal {background:#f1faf9;width:14px;border-radius:7px;margin:-4px 0;}
+QStatusBar {background:#0d1115;color:#adbec7;border-top:1px solid #293238;}

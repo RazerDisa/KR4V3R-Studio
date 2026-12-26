@@ -1,3 +1,4 @@
+studioSection(QStringLiteral("Локальные сервисы"));
 auto *servicesStudio = new QGridLayout;
 layoutStudio->addLayout(servicesStudio);
 for (int i = 0; i < 2; ++i) {

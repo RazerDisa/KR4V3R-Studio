@@ -7,7 +7,7 @@ auto *providerBox = new QComboBox(body);
 providerBox->addItems(musicTitles);
 providerBox->setCurrentIndex(qBound(0,musicPrefs->value("provider",0).toInt(),3));
 providerBox->setAccessibleName(QStringLiteral("Музыкальный сервис"));
-layoutStudio->addWidget(new QLabel(QStringLiteral("Музыкальный сервис"),body));
+studioSection(QStringLiteral("Музыка и заказы"));
 layoutStudio->addWidget(providerBox);
 auto *providerHint = new QLabel(body);
 providerHint->setWordWrap(true);
@@ -15,7 +15,7 @@ layoutStudio->addWidget(providerHint);
 auto setProvider = [providerHint,musicPrefs](int idx) {
     musicPrefs->setValue("provider",idx);
     providerHint->setText(idx==0 ?
-        QStringLiteral("Панель и очередь загружаются с вашего сервера. Откройте «Плеер» → «Сцены и звук».") :
+        QStringLiteral("Панель загружается с вашего сервера. После обновления сервера перезагрузите панель.") :
         QStringLiteral("Заказы и баллы остаются в выбранном сервисе. Нужен совместимый браузерный плеер. Смена панели не переключает звук."));
 };
 connect(providerBox,&QComboBox::currentIndexChanged,body,setProvider);
@@ -43,3 +43,18 @@ auto openMusicPanelStudio = [this,openStudioDock,providerBox,musicTitles]() {
     openStudioDock(title,url.toString());
 };
 addStudioButton(QStringLiteral("Открыть панель музыки"),openMusicPanelStudio);
+auto *reloadMusic=new QPushButton(QStringLiteral("Перезагрузить панель"),body);
+reloadMusic->setToolTip(QStringLiteral("Загрузить текущую версию с сервера. Воспроизведение внутри этой панели может прерваться."));
+layoutStudio->addWidget(reloadMusic);
+auto refreshMusicButton=[reloadMusic](int index){reloadMusic->setVisible(index==0);};
+refreshMusicButton(providerBox->currentIndex());
+connect(providerBox,&QComboBox::currentIndexChanged,body,refreshMusicButton);
+connect(reloadMusic,&QPushButton::clicked,body,[this,openMusicPanelStudio](){
+    const auto index=extraBrowserDockNames.indexOf(QStringLiteral("KR4V3R Music"));
+    if(index<0||index>=extraBrowserDocks.size()){openMusicPanelStudio();return;}
+    auto *dock=extraBrowserDocks[index].get();
+    dock->show();dock->raise();
+    auto *action=dock->findChild<QAction *>("kr4ReloadMusic");
+    if(!action){QMessageBox::information(this,QStringLiteral("Музыка"),QStringLiteral("Панель ещё не загрузилась."));return;}
+    if(QMessageBox::question(this,QStringLiteral("Музыка"),QStringLiteral("Загрузить панель заново? Несохранённые изменения пропадут. Если музыка играет в самой панели, она прервётся."),QMessageBox::Yes|QMessageBox::No,QMessageBox::No)==QMessageBox::Yes)action->trigger();
+});

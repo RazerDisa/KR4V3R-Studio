@@ -18,6 +18,7 @@ auto *editKeys=new QCheckBox(QStringLiteral("Редактировать кноп
 auto *deckTitle=new QLabel(QStringLiteral("Пульт"));
 deckTitle->setStyleSheet("font-weight:700;font-size:25px;");
 keys->addWidget(deckTitle,0,0,1,2);
+keys->setContentsMargins(4,4,4,4);
 keys->addWidget(editKeys,0,2,1,2);
 auto *feedback = new QLabel(QStringLiteral("Названия — шаблоны. Выберите плитку и назначьте действия справа."), deckBody);
 feedback->setWordWrap(true);
@@ -134,7 +135,7 @@ for(int slot=0;slot<12;++slot){
     keyBtn->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
     keyBtn->setCheckable(true);keyBtn->setMinimumSize(104,94);
     keyBtn->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Expanding);
-    keyBtn->setStyleSheet("QToolButton{background:#151c22;border:1px solid #343d46;border-radius:12px;font-size:17px;font-weight:bold;color:white;padding:6px;}QToolButton:hover{background:#22363a;}QToolButton:checked{background:#13332f;border:2px solid #51edc9;}");
+    keyBtn->setStyleSheet("QToolButton{background:#11171c;border:1px solid #343d46;border-radius:14px;font-size:18px;font-weight:bold;color:white;padding:6px;}QToolButton:hover{background:#22363a;}QToolButton:checked{background:#102f2d;border:3px solid #51edc9;}");
     QPixmap pix(96,96);pix.fill(Qt::transparent);
     QPainter painter(&pix);
     painter.setRenderHint(QPainter::Antialiasing);
@@ -179,7 +180,7 @@ for(int slot=0;slot<12;++slot){
         painter.drawArc(QRectF(9,16,6,6),180*16,180*16);break;
     }
     painter.end();
-    keyBtn->setIcon(QIcon(pix));keyBtn->setIconSize(QSize(52,52));
+    keyBtn->setIcon(QIcon(pix));keyBtn->setIconSize(QSize(62,62));
     keys->addWidget(keyBtn,1+slot/4,slot%4);
     keys->setRowStretch(1+slot/4,1);keys->setColumnStretch(slot%4,1);
     auto *shortcut=new QShortcut(QKeySequence::fromString(prefs->value(keyId+"shortcut").toString(),QKeySequence::PortableText),this);

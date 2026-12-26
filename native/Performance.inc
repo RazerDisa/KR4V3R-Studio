@@ -1,8 +1,13 @@
 // Display work only. Never change OBS output FPS, encoder or audio.
 auto *perf = new QDialog(this);
 perf->setWindowTitle(QStringLiteral("KR4V3R Studio  •  Производительность"));
-perf->resize(610,470);
+perf->resize(780,570);
 auto *perfLayout = new QVBoxLayout(perf);
+perfLayout->setContentsMargins(20,18,20,18);
+perfLayout->setSpacing(11);
+auto *perfTitle=new QLabel(QStringLiteral("Производительность"),perf);
+perfTitle->setStyleSheet("font-size:25px;font-weight:700;color:white;");
+perfLayout->addWidget(perfTitle);
 auto *mode = new QComboBox(perf);
 mode->addItems({QStringLiteral("Экономичный"),QStringLiteral("Сбалансированный"),QStringLiteral("Максимальное качество")});
 mode->setCurrentIndex(qBound(0,prefs->value("performance/mode",1).toInt(),2));
@@ -10,14 +15,34 @@ mode->setAccessibleName(QStringLiteral("Режим производительн�
 auto *desc = new QLabel(perf);
 desc->setWordWrap(true);
 auto *tabs = new QTabWidget(perf);
-auto *summary = new QLabel(tabs);
-summary->setMargin(16);
+auto *metricsPage=new QWidget;
+auto *metricsLayout=new QGridLayout(metricsPage);
+metricsLayout->setContentsMargins(12,14,12,12);
+metricsLayout->setSpacing(10);
+std::array<QLabel *,6> metricValues{};
+const QStringList metricLabels{QStringLiteral("Процессор"),QStringLiteral("Видеокарта"),QStringLiteral("Память"),QStringLiteral("Частота кадров"),QStringLiteral("Отрисовка"),QStringLiteral("Пропущено кадров")};
+for(int i=0;i<6;++i){
+    auto *tile=new QFrame(metricsPage);
+    tile->setObjectName("StudioMetric");
+    tile->setStyleSheet("QFrame#StudioMetric{background:#161f25;border-radius:9px;border:1px solid #2d3a43;}QLabel{background:transparent;color:#aabdc7;}");
+    auto *box=new QVBoxLayout(tile);
+    box->setContentsMargins(15,10,15,12);
+    box->addWidget(new QLabel(metricLabels.at(i)));
+    auto *number=metricValues[i]=new QLabel(QStringLiteral("—"));
+    number->setStyleSheet(QStringLiteral("font-size:21px;font-weight:700;color:%1;").arg(QStringList{"#51efc9","#64b9ff","#cfa7ff","#f2f7f9","#f2f7f9","#f2f7f9"}.at(i)));
+    box->addWidget(number);
+    metricsLayout->addWidget(tile,i/3,i%3);
+    metricsLayout->setColumnStretch(i%3,1);
+}
+auto *summary = new QLabel(metricsPage);
+metricsLayout->addWidget(summary,2,0,1,3);
+summary->setMargin(4);
 summary->setWordWrap(true);
 summary->setTextFormat(Qt::PlainText);
 summary->setText(QStringLiteral("Собираем показатели…"));
 auto *sources = new QPlainTextEdit(tabs);
 sources->setReadOnly(true);
-tabs->addTab(summary,QStringLiteral("Нагрузка"));
+tabs->addTab(metricsPage,QStringLiteral("Нагрузка"));
 tabs->addTab(sources,QStringLiteral("Источники"));
 perfLayout->addWidget(new QLabel(QStringLiteral("Режим производительности"),perf));
 perfLayout->addWidget(mode);
@@ -90,7 +115,7 @@ connect(perf,&QDialog::finished,perf,[poll,profileTab,meters](int) {
     profileTab(-1);
     meters->reset();
 });
-connect(poll,&QTimer::timeout,perf,[perf,tabs,sources,summary,meters]() {
+connect(poll,&QTimer::timeout,perf,[perf,tabs,sources,summary,meters,metricValues]() {
     if (!perf->isVisible() || perf->isMinimized() || !*meters) return;
     if (tabs->currentIndex()==1) {
         QStringList rows;
@@ -115,14 +140,13 @@ connect(poll,&QTimer::timeout,perf,[perf,tabs,sources,summary,meters]() {
         return;
     }
     auto &m=**meters;
-    summary->setText(QStringLiteral("CPU    %1     •     GPU    %2     •     ОЗУ    %3 МиБ\n\n"
-        "Частота    %4 FPS     •     Отрисовка    %5 мс\n\n"
-        "Пропуски отрисовки    %6 из %7 кадров\n\n"
-        "CPU и память основного процесса. GPU — самый загруженный движок этого процесса. Прочерк означает, что данных нет.")
-        .arg(m.cpu ? QString::number(os_cpu_usage_info_query(m.cpu),'f',1)+" %" : QStringLiteral("—"))
-        .arg(m.gpu.read()).arg(qulonglong(os_get_proc_resident_size()/1048576))
-        .arg(obs_get_active_fps(),0,'f',1).arg(double(obs_get_average_frame_time_ns())/1e6,0,'f',2)
-        .arg(obs_get_lagged_frames()).arg(obs_get_total_frames()));
+    metricValues[0]->setText(m.cpu?QString::number(os_cpu_usage_info_query(m.cpu),'f',1)+" %":QStringLiteral("—"));
+    metricValues[1]->setText(m.gpu.read());
+    metricValues[2]->setText(QString::number(qulonglong(os_get_proc_resident_size()/1048576))+QStringLiteral(" МиБ"));
+    metricValues[3]->setText(QString::number(obs_get_active_fps(),'f',1)+" FPS");
+    metricValues[4]->setText(QString::number(double(obs_get_average_frame_time_ns())/1e6,'f',2)+QStringLiteral(" мс"));
+    metricValues[5]->setText(QString::number(obs_get_lagged_frames()));
+    summary->setText(QStringLiteral("Всего кадров %1. CPU и память основного процесса. GPU показывает самый загруженный движок процесса.").arg(obs_get_total_frames()));
 });
 auto *perfKey=nav(8,QStringLiteral("Нагрузка"),QStringLiteral("Производительность"),[perf,meters,poll,profileTab,tabs]() {
     if (!*meters) *meters=std::make_unique<StudioMetrics>();

@@ -13,6 +13,7 @@ auto *layoutKey=nav(12,QStringLiteral("Панели"),QStringLiteral("Редак
     hint->setWordWrap(true);v->addWidget(hint);
     auto *line=new QHBoxLayout;
     auto *layouts=new QComboBox;
+    line->addWidget(new QLabel(QStringLiteral("Макет")));
     auto refresh=[prefs,layouts](){
         layouts->clear();prefs->beginGroup("studioLayouts");layouts->addItems(prefs->childKeys());prefs->endGroup();
     };
@@ -51,6 +52,7 @@ auto *layoutKey=nav(12,QStringLiteral("Панели"),QStringLiteral("Редак
     }
     list->addStretch();area->setWidget(choices);columns->addWidget(area,1);v->addLayout(columns,1);
     auto *web=new QPushButton(QStringLiteral("+   Добавить веб-панель"));
+    web->setStyleSheet("background:#12332f;color:#71ffdc;font-size:15px;font-weight:600;border:1px solid #4cebc6;");
     v->addWidget(web);
     connect(web,&QPushButton::clicked,&dialog,[this,&dialog,openStudioDock](){
         QDialog form(&dialog);form.setWindowTitle(QStringLiteral("Добавить веб-панель"));

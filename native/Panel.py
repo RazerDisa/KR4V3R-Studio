@@ -104,3 +104,23 @@ button:not(.primary):not(.warn):not(.danger):not(.active){background-color:#1a25
 @media(max-width:999px){#tab-main .dash{grid-template-columns:1fr}#tab-main .dash>.card{grid-column:1/-1}}
 @media(max-width:680px){header nav{flex-wrap:wrap}nav button{flex:1;padding:7px 5px}}
 """)
+
+# Use the same typography and controls for the optional bundled Stream Panel.
+change('index.html','<div class="brand"><img src="/icon.svg" alt=""><span>Stream Panel</span></div>',
+       '<div class="brand"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 3v18l17-9Z" stroke="#52ebc6" stroke-width="3" stroke-linejoin="round" fill="none"/></svg><span>KR4V3R Studio</span></div>')
+with (root/'app.css').open('a', encoding='utf8') as out:
+    out.write("""
+:root{--bg:#0c1014;--card:#13191e;--card-2:#1a232b;--line:#2c3941;--accent:#176459;--accent-2:#57ebc8;--radius:10px;accent-color:var(--accent-2)}
+body{font-family:"Segoe UI",sans-serif}
+.topbar,.tabbar{background:#0e1317;backdrop-filter:none;border-color:var(--line)}
+.brand svg{height:27px;width:27px}
+.brand{font-size:18px}
+.card h2{color:#f2f7fa;border-bottom:1px solid var(--line);padding-bottom:10px;font-size:18px}
+.card h3{color:#bdd0db;text-transform:none;font-size:15px;letter-spacing:0}
+.btn:not(.on,.armed,.primary,.danger),.card input:not([type=checkbox],[type=range],[type=color]),.card select,.card textarea,.card-help,.scene:not(.program,.preview){background:#11191e;color:#edf6f9;border-color:#344049;border-radius:7px}
+.btn.primary{background:#52ebc6;color:#082620;border-color:#52ebc6}
+.btn.primary:hover{background:#80f8da}
+.btn:not(.armed,.danger):hover,.scene:hover{border-color:var(--accent-2)}
+:focus-visible{outline:2px solid #52ebc6;outline-offset:2px}
+@media(min-width:950px){.topbar{padding:14px 20px}.card{padding:17px}.scene-grid{gap:12px}}
+""")

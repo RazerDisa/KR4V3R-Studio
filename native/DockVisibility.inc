@@ -14,6 +14,13 @@ if (widget) {
                     panelView->setProperty("kr4Visibility",true);
                 }
                 if(dockWidget->windowTitle()==QStringLiteral("KR4V3R Music")){
+                    if(!panelView->findChild<QAction *>("kr4ReloadMusic")){
+                        auto *reload=new QAction(panelView);
+                        reload->setObjectName("kr4ReloadMusic");
+                        QObject::connect(reload,&QAction::triggered,panelView,[panelView](){
+                            panelView->executeJavaScript("window.location.reload()");
+                        });
+                    }
                     auto *levels=panelView->findChild<QAction *>("kr4MusicLevels");
                     if(!levels){
                         levels=new QAction(panelView);

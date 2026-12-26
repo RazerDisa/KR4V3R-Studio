@@ -96,6 +96,9 @@ edit(ui, '#include "OBSBasic.hpp"', '#include "OBSBasic.hpp"\n' +
      '\n'.join(f'#include <{h}>' for h in headers.split()) + '\n' + read('Gpu.inc') + '\n' + read('Routing.hpp'))
 edit(ui, 'setWindowTitle(QT_UTF8(name.str().c_str()));',
      'setWindowTitle(QStringLiteral("KR4V3R Studio  •  ") + QT_UTF8(name.str().c_str()));')
+settings = 'frontend/settings/OBSBasicSettings.cpp'
+edit(settings,'#include "OBSBasicSettings.hpp"', '#include "OBSBasicSettings.hpp"\n#include <QScreen>\n#include <QPushButton>\n#include <QHBoxLayout>')
+edit(settings,'ui->setupUi(this);','ui->setupUi(this);\n'+read('Settings.inc'))
 dock = Path(__file__).with_name("Studio.inc").read_text(encoding="utf-8")
 dock = dock.replace("// MUSIC_PROVIDERS", read("Music.inc"))
 dock = dock.replace("// MUSIC_PAC_UI", read("ProxyUI.inc"))
@@ -106,7 +109,7 @@ dock += "\n" + Path(__file__).with_name("Workspace.inc").read_text(encoding="utf
 dock = dock.replace("// STUDIO_ICONS", Path(__file__).with_name("Icons.inc").read_text(encoding="utf-8"))
 dock = dock.replace("// PERFORMANCE_UI", read("Performance.inc"))
 dock += "\n" + read("Migration.inc")
-for name in ["Pages","Editor","Layout","Thumbs"]:
+for name in ["Pages","Editor","Layout","Thumbs","Preview"]:
     dock = dock.replace("// STUDIO_"+name.upper(),read(name+".inc"))
 dock += "\n" + read("Check.inc")
 line = "OnEvent(OBS_FRONTEND_EVENT_FINISHED_LOADING);"

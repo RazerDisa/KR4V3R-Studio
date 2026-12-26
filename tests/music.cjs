@@ -74,6 +74,19 @@ const {chromium} = require('playwright-core');
         next.getAttribute('src')==='/cover/next' && document.querySelector('audio')===audio;
     });
     assert.equal(restored,true);
+    // A provider release can add tabs and remove optional capabilities.
+    await page.goto('https://music.invalid/next');
+    await page.evaluate(()=>{
+      document.getElementById('tab-bans').remove();
+      document.getElementById('pac-url').remove();
+      const next=document.createElement('button');
+      next.textContent='Новая вкладка';
+      document.querySelector('main .tabs').append(next);
+    });
+    await inject();
+    assert.equal(await buttons.count(),4);
+    assert.ok(await page.getByText('Новая вкладка').isVisible());
+    assert.equal(await page.locator('#studio-levels input').count(),2);
     await page.goto('http://music.invalid/');
     await inject();
     assert.equal(await buttons.count(),0);

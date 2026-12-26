@@ -79,7 +79,7 @@ jobs:
         shell: pwsh
       - uses: actions/upload-artifact@v4
         with:
-          name: KR4V3R-Studio-0.8.0-windows-x64
+          name: KR4V3R-Studio-0.8.1-windows-x64
           path: |
             package/
             !package/**/*.pdb

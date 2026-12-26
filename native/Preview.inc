@@ -1,0 +1,44 @@
+// Keep the OBS canvas and source toolbar intact, including Studio Mode.
+auto *liveStrip=new QFrame(ui->centralwidget);
+liveStrip->setObjectName("StudioLiveStrip");
+liveStrip->setStyleSheet("QFrame#StudioLiveStrip{background:#12181d;border:1px solid #293239;border-top-left-radius:9px;border-top-right-radius:9px;} QLabel{background:transparent;color:#ebf3f6;font-weight:600;font-size:16px;} QToolButton{background:#192228;border:1px solid #364149;border-radius:6px;color:white;padding:6px;}QToolButton:hover{border-color:#52ebc6;}QToolButton:checked{background:#17433b;color:#65fbd8;}");
+auto *stripLayout=new QHBoxLayout(liveStrip);
+stripLayout->setContentsMargins(11,5,8,5);stripLayout->setSpacing(7);
+auto *liveIcon=new QLabel;
+liveIcon->setPixmap(studioIcon(9).pixmap(21,21));
+stripLayout->addWidget(liveIcon);
+auto *previewHeading=new QLabel(QStringLiteral("Эфир"));
+stripLayout->addWidget(previewHeading);
+auto *previewScene=new QLabel;
+previewScene->setTextFormat(Qt::PlainText);
+previewScene->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);
+previewScene->setStyleSheet("color:#a7bac4;font-weight:400;font-size:14px;");
+stripLayout->addWidget(previewScene,1);
+auto stripAction=[stripLayout,liveStrip,studioIcon](int icon,QString text){
+    auto *button=new QToolButton(liveStrip);
+    button->setText(text);button->setToolTip(text);button->setAccessibleName(text);
+    button->setIcon(studioIcon(icon));button->setIconSize(QSize(17,17));
+    stripLayout->addWidget(button);return button;
+};
+auto *goStudio=stripAction(12,QStringLiteral("Режим студии"));
+auto *goPhoto=stripAction(13,QStringLiteral("Снимок эфира"));
+auto *goReplay=stripAction(14,QStringLiteral("Сохранить повтор"));
+auto *goMix=stripAction(2,QStringLiteral("Микшер"));
+goStudio->setCheckable(true);goStudio->setChecked(IsPreviewProgramMode());
+connect(goStudio,&QToolButton::clicked,modeButton,&QPushButton::click);
+connect(modeButton,&QPushButton::toggled,goStudio,&QToolButton::setChecked);
+connect(goPhoto,&QToolButton::clicked,this,[this](){ScreenshotProgram();});
+connect(goReplay,&QToolButton::clicked,replayQuick,&QPushButton::click);
+connect(goMix,&QToolButton::clicked,mixKey,&QToolButton::click);
+auto updateStrip=[this,liveStrip,previewScene,previewHeading,goStudio,goReplay](){
+    if(!liveStrip->isVisible())return;
+    const auto src=GetCurrentSceneSource();
+    const QString name=src?QString::fromUtf8(obs_source_get_name(src)):QString();
+    previewScene->setText(previewScene->fontMetrics().elidedText(name,Qt::ElideRight,previewScene->width()));
+    previewHeading->setText(IsPreviewProgramMode()?QStringLiteral("Студия"):QStringLiteral("Эфир"));
+    goStudio->setToolButtonStyle(liveStrip->width()>510?Qt::ToolButtonTextBesideIcon:Qt::ToolButtonIconOnly);
+    goReplay->setToolButtonStyle(liveStrip->width()>670?Qt::ToolButtonTextBesideIcon:Qt::ToolButtonIconOnly);
+};
+ui->verticalLayout->insertWidget(0,liveStrip);
+connect(beat,&QTimer::timeout,liveStrip,updateStrip);
+QTimer::singleShot(0,liveStrip,updateStrip);

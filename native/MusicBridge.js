@@ -29,8 +29,8 @@
   }
   const byId = id => document.getElementById(id);
   if (location.protocol !== 'https:' || byId('studio-tools') ||
-      !['player-url','overlay-url','pac-url','tab-player','tab-playlists','tab-bans',
-        'tab-settings','tab-history'].every(byId) || !document.querySelector('main .tabs')) return;
+      !byId('tab-player')?.firstElementChild || !document.querySelector('main .tabs') ||
+      !(byId('player-url') || byId('overlay-url')) || window!==window.top) return;
   const style = document.createElement('style');
   style.textContent = `
     html.kr4-paused :is(#queue,#history,.tabs,.topbar,.now,#studio-tools){content-visibility:hidden}
@@ -42,7 +42,7 @@
     main{padding:14px}.card{padding:14px;border-radius:14px;min-width:0}
     .card h2,h1,.title{font-size:17px;letter-spacing:-.25px}
     .topbar,.tw-actions,.copy{flex-wrap:wrap}
-    .tabs{display:grid;grid-template-columns:repeat(5,1fr);gap:3px;border:none;padding:6px 0}
+    .tabs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(108px,100%),1fr));gap:3px;border:none;padding:6px 0}
     .tabs button{border:0;border-radius:8px;font-size:13px;padding:9px 3px}
     .tabs button[aria-selected=true]{background:#173c39;color:var(--accent)}
     .tabs .ti{display:none}
@@ -56,7 +56,7 @@
     #studio-tools summary{cursor:pointer;font-weight:650;color:var(--accent)}
     #studio-tools div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:12px}
     #studio-tools button{text-align:left;font-size:13px;padding:10px 12px}
-    #studio-tools button:last-child{grid-column:1/-1}
+    #studio-tools button:last-child:nth-child(odd){grid-column:1/-1}
     #studio-tools output{display:block;color:var(--muted);font-size:12px;margin-top:8px}
     :root{--bg:#0c1014;--panel:#12181e;--accent:#4ceeca}
     #studio-levels{display:grid;gap:12px}
@@ -152,7 +152,7 @@
     sliders.forEach((f,i)=>f(e.detail[i]));hint.hidden=e.detail[0]>=0;
   });
   playerTab.firstElementChild.after(levels);
-  if(bg){
+  if(bg && bg.closest('#tab-playlists')){
     const placeholder=document.createComment('playlists');
     bg.before(placeholder);
     const wide=matchMedia('(min-width:960px)');
@@ -169,12 +169,14 @@
     ['pac','Подключить прокси автоматически']
   ]) {
     const button = document.createElement('button');
+    const field=(action==='overlay'||action==='pac'?action:'player')+'-url';
+    if(action!=='mix'&&!byId(field))continue;
     button.type = 'button';
     button.textContent = title;
     grid.append(button);
     button.onclick = event => {
       if (!event.isTrusted) return;
-      const link = action === 'mix' ? '' : byId((action === 'pac' || action === 'overlay' ? action : 'player')+'-url').value;
+      const link = action === 'mix' ? '' : byId(field)?.value;
       if (!link && action !== 'mix') {
         info.textContent = action === 'pac' ? 'Сервер не предоставил адрес PAC. Проверьте настройки прокси.' : 'Ссылка пока недоступна. Проверьте вход в канал.';
         return;
