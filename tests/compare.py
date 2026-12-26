@@ -15,20 +15,21 @@ def report(**data):
     print('RESULT',line)
     with open('results.jsonl','a') as f: f.write(line+'\n')
 def sample(p):
-    mem=private=cpu=0
+    mem=private=0
+    cpu={}
     names=[]
     for child in [p]+p.children(recursive=True):
         try:
             t=child.cpu_times()
             m=child.memory_info()
             names.append(child.name())
-            cpu+=t.system+t.user
+            cpu[child.pid]=t.system+t.user
             mem+=m.rss
             private+=m.private
         except psutil.NoSuchProcess: pass
     return time.perf_counter(),cpu,mem/2**20,private/2**20,sorted(names)
 def measure(app,iteration,stage,p,c):
-    time.sleep(8)
+    time.sleep(12)
     a=c.get_stats()
     start=sample(p)
     samples=[]
@@ -37,18 +38,28 @@ def measure(app,iteration,stage,p,c):
         samples.append(sample(p))
     end=samples[-1]
     b=c.get_stats()
-    assert all(x[4]==start[4] for x in samples),'Process tree changed'
-    report(app=app,run=iteration,stage=stage,cpu=round(100*(end[1]-start[1])/(end[0]-start[0])/cores,3),
+    # Accumulate each PID independently, including work before a child exits.
+    last=start[1].copy()
+    elapsed=0
+    for row in samples:
+        for pid,t in row[1].items():
+            elapsed+=max(0,t-last.get(pid,0))
+            last[pid]=t
+    changes=sum(x[4]!=start[4] for x in samples)
+    if stage!='empty':
+        print('Overlay screenshot bytes (base64)',len(c.get_source_screenshot('Overlay','png',640,180,-1).image_data))
+    report(app=app,run=iteration,stage=stage,cpu=round(100*elapsed/(end[0]-start[0])/cores,3),
            rss=round(statistics.mean(x[2] for x in samples),1),private=round(statistics.mean(x[3] for x in samples),1),
            fps=round(b.active_fps,2),renderMs=round(b.average_frame_render_time,3),
            missed=b.render_skipped_frames-a.render_skipped_frames,frames=b.render_total_frames-a.render_total_frames,
            skipped=b.output_skipped_frames-a.output_skipped_frames,encoded=b.output_total_frames-a.output_total_frames,
-           processes=end[4])
+           changed=changes,processes=end[4])
 def bench(app,i):
     exe=next((root/app).rglob('obs64.exe'))
     cfg=exe.parents[2]/'config'/'obs-studio'
     plugin=cfg/'plugin_config'/'obs-websocket'
     plugin.mkdir(parents=True,exist_ok=True)
+    (cfg/'global.ini').write_text('[General]\nBrowserHWAccel=false\n')
     password=secrets.token_urlsafe(24)
     (plugin/'config.json').write_text(json.dumps(dict(server_enabled=True,auth_required=True,server_password=password,server_port=4455,first_load=False,alerts_enabled=False)))
     (cfg/'user.ini').write_text('[General]\nFirstRun=true\n[Basic]\nProfile=Bench\nProfileDir=Bench\n')
@@ -86,7 +97,7 @@ def bench(app,i):
             proc.wait()
         log=max((cfg/'logs').glob('*.txt'),key=lambda f:f.stat().st_mtime)
         for line in log.read_text(encoding='utf-8-sig',errors='replace').splitlines():
-            if any(k in line.lower() for k in ['d3d11 on','base resolution','output resolution','fps:','startup complete','encoder:','total frames','lagged','skipped','listening','loaded scenes','source:','x264 encoder','bitrate:','preset:']): print(line)
+            if any(k in line.lower() for k in ['d3d11 on','base resolution','output resolution','fps:','startup complete','encoder:','total frames','lagged','skipped','listening','loaded scenes','source:','x264 encoder','bitrate:','preset:','failed to','browser process']): print(line)
         import shutil
         shutil.rmtree(cfg)
 for i,app in enumerate(['OBS','Studio','Studio','OBS','OBS','Studio']):
