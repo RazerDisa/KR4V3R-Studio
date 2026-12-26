@@ -63,7 +63,7 @@ jobs:
 
           Проверены чистая установка, запуск, импорт тестового профиля и откат. Эфир с реальным оборудованием не проверялся.
           NOTES
-          gh release create "$TAG" "$setup" "$portable" SHA256SUMS.txt --target "$TARGET" --title 'KR4V3R Studio 0.8.1 · Windows x64' --notes-file notes.md --latest
+          gh release create "$TAG" "$setup" "$portable" SHA256SUMS.txt --target "$GITHUB_SHA" --title 'KR4V3R Studio 0.8.1 · Windows x64' --notes-file notes.md --latest
           gh release view "$TAG" --json url,isDraft,isPrerelease,assets --jq '{url,isDraft,isPrerelease,files:[.assets[]|{name,size,state}]}'
           mkdir downloaded
           gh release download "$TAG" --dir downloaded
