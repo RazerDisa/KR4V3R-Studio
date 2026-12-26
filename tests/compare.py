@@ -1,13 +1,14 @@
 """Portable Windows A/B test. Uses only synthetic offline content."""
 from pathlib import Path
-import os, time, subprocess, secrets, json, statistics, psutil
+import sys, time, subprocess, secrets, json, statistics, psutil
 import obsws_python as obs
 import imageio_ffmpeg
+width,height=(640,360) if '--light' in sys.argv else (1280,720)
 root=Path.cwd()
 cores=psutil.cpu_count()
 print('Logical CPUs',cores)
 video=root/'clip.mp4'
-subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(),'-loglevel','error','-y','-f','lavfi','-i','testsrc2=size=1280x720:rate=30','-f','lavfi','-i','sine=frequency=440:sample_rate=48000','-t','12','-c:v','libx264','-preset','veryfast','-crf','21','-c:a','aac',str(video)],check=True)
+subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(),'-loglevel','error','-y','-f','lavfi','-i',f'testsrc2=size={width}x{height}:rate=30','-f','lavfi','-i','sine=frequency=440:sample_rate=48000','-t','12','-c:v','libx264','-preset','veryfast','-crf','21','-c:a','aac',str(video)],check=True)
 html=root/'overlay.html'
 html.write_text('<style>body{background:transparent;color:cyan;font:36px Arial}div{animation:move 3s infinite alternate}@keyframes move{to{transform:translateX(160px)}}</style><div>Studio benchmark</div>')
 def report(**data):
@@ -48,7 +49,7 @@ def measure(app,iteration,stage,p,c):
     changes=sum(x[4]!=start[4] for x in samples)
     if stage!='empty':
         print('Overlay screenshot bytes (base64)',len(c.get_source_screenshot('Overlay','png',640,180,-1).image_data))
-    report(app=app,run=iteration,stage=stage,cpu=round(100*elapsed/(end[0]-start[0])/cores,3),
+    report(width=width,app=app,run=iteration,stage=stage,cpu=round(100*elapsed/(end[0]-start[0])/cores,3),
            rss=round(statistics.mean(x[2] for x in samples),1),private=round(statistics.mean(x[3] for x in samples),1),
            fps=round(b.active_fps,2),renderMs=round(b.average_frame_render_time,3),
            missed=b.render_skipped_frames-a.render_skipped_frames,frames=b.render_total_frames-a.render_total_frames,
@@ -65,7 +66,7 @@ def bench(app,i):
     (cfg/'user.ini').write_text('[General]\nFirstRun=true\n[Basic]\nProfile=Bench\nProfileDir=Bench\n')
     profile=cfg/'basic'/'profiles'/'Bench'
     profile.mkdir(parents=True,exist_ok=True)
-    (profile/'basic.ini').write_text('[General]\nName=Bench\n[Video]\nBaseCX=1280\nBaseCY=720\nOutputCX=1280\nOutputCY=720\nFPSType=0\nFPSCommon=30\n[Output]\nMode=Simple\n[SimpleOutput]\nStreamEncoder=x264\nRecQuality=Stream\nVBitrate=3500\nPreset=veryfast\nFilePath='+root.as_posix()+'\nRecFormat2=mkv\n')
+    (profile/'basic.ini').write_text(f'[General]\nName=Bench\n[Video]\nBaseCX={width}\nBaseCY={height}\nOutputCX={width}\nOutputCY={height}\nFPSType=0\nFPSCommon=30\n[Output]\nMode=Simple\n[SimpleOutput]\nStreamEncoder=x264\nRecQuality=Stream\nVBitrate=3500\nPreset=veryfast\nFilePath='+root.as_posix()+'\nRecFormat2=mkv\n')
     print('Starting',app,i,exe)
     proc=subprocess.Popen([str(exe),'--portable','--disable-updater','--disable-shutdown-check'],cwd=exe.parent,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
     p=psutil.Process(proc.pid)
@@ -73,7 +74,7 @@ def bench(app,i):
         time.sleep(10)
         c=obs.ReqClient(host='127.0.0.1',port=4455,password=password,timeout=8)
         print(c.get_version().obs_version,c.get_video_settings().base_width,c.get_video_settings().output_width)
-        assert c.get_video_settings().output_width==1280
+        assert c.get_video_settings().output_width==width
         scene=c.get_current_program_scene().current_program_scene_name
         measure(app,i,'empty',p,c)
         c.create_input(scene,'Clip','ffmpeg_source',{'is_local_file':True,'local_file':str(video),'looping':True,'hw_decode':False},True)

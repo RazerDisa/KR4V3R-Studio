@@ -32,7 +32,7 @@ jobs:
           if ($zip.digest -and ('sha256:'+(Get-FileHash obs.zip).Hash) -ne $zip.digest) { throw 'Checksum mismatch' }
           7z x obs.zip -oOBS -bso0
           python -m pip install -q psutil obsws-python==1.8.0 imageio-ffmpeg
-      - run: python -u tests/compare.py
+      - run: python -u tests/compare.py --light
       - uses: actions/upload-artifact@v4
         if: always()
         with:
