@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KR4V3R music</title>
+<style>
+  :root { --bg:#0e0e10; --panel:#18181b; --line:#2a2a2e; --text:#efeff1; --muted:#adadb8; --accent:#9147ff; --yellow:#ffcc00; --red:#eb0400; }
+  * { box-sizing: border-box; }
+  [hidden] { display:none !important; }
+  body { margin:0; font:15px/1.4 system-ui, sans-serif; background:var(--bg); color:var(--text); }
+  main { max-width: 860px; margin: 0 auto; padding: 24px 16px; display:grid; grid-template-columns: minmax(0, 1fr); gap:16px; }
+  h1 { font-size:20px; margin:0; display:flex; align-items:center; gap:12px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:16px; }
+  .now { display:grid; grid-template-columns: 120px 1fr; gap:16px; align-items:center; }
+  .now img, .cover-ph { width:120px; height:120px; border-radius:8px; object-fit:cover; background:var(--line); }
+  .title { font-size:20px; font-weight:700; }
+  .muted { color:var(--muted); font-size:13px; }
+  .controls { display:flex; gap:8px; align-items:center; margin-top:12px; flex-wrap:wrap; }
+  .switch { display:inline-flex; gap:6px; align-items:center; font-size:13px; color:var(--muted); cursor:pointer; }
+  #suspended { margin-top:8px; font-size:13px; }
+  button { background:var(--line); color:var(--text); border:0; border-radius:6px; padding:8px 12px; font:inherit; cursor:pointer; }
+  button:hover { filter:brightness(1.25); }
+  button.primary { background:var(--accent); }
+  button.danger { background:transparent; color:var(--red); }
+  button:focus-visible, input:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .progress { display:flex; gap:8px; align-items:center; margin-top:10px; font-variant-numeric: tabular-nums; }
+  .progress input { flex:1; } input[type=range] { accent-color:var(--accent); }
+  input[type=text] { flex:1; background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:6px; padding:8px 10px; font:inherit; }
+  .row { display:flex; gap:8px; }
+  ol { list-style:none; margin:0; padding:0; }
+  li { display:grid; grid-template-columns: 28px 40px 1fr auto auto; gap:10px; align-items:center; padding:8px 0; border-top:1px solid var(--line); }
+  li:first-child { border-top:0; }
+  li img { width:40px; height:40px; border-radius:4px; }
+  .n { color:var(--muted); text-align:right; font-variant-numeric: tabular-nums; }
+  .actions button { padding:4px 8px; }
+  .badge { font-size:12px; padding:3px 8px; border-radius:20px; font-weight:600; }
+  .badge.on { background:#00a35c33; color:#4ade80; } .badge.off { background:#eb040033; color:#ff6b6b; }
+  .empty { color:var(--muted); padding:8px 0; }
+  .toast { color:var(--yellow); font-size:13px; margin-top:8px; min-height:1em; }
+  a { color:var(--accent); }
+  .head { display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; }
+  .head h2 { font-size:16px; margin:0; }
+  .src { font-size:11px; padding:1px 6px; border-radius:4px; margin-left:6px; vertical-align:middle; font-weight:600; }
+  .src.yandex { background:#ffcc0026; color:var(--yellow); } .src.vk { background:#0077ff33; color:#5fa8ff; }
+  .src.youtube { background:#ff000033; color:#ff6b6b; }
+  .yt:empty { display:none; } .yt { margin-top:10px; } .yt iframe { width:356px; max-width:100%; height:200px; border:0; border-radius:8px; }
+  .topbar { display:flex; justify-content:space-between; align-items:center; }
+  .tw { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; }
+  .tw-actions { display:flex; gap:8px; flex-wrap:wrap; }
+  a.button { background:var(--line); color:var(--text); border-radius:6px; padding:8px 12px; text-decoration:none; }
+  a.button.primary { background:var(--accent); }
+  .dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:6px; background:var(--muted); }
+  .dot.on { background:#4ade80; } .dot.error { background:#ff6b6b; } .dot.starting { background:var(--yellow); }
+  code { background:var(--bg); padding:1px 5px; border-radius:4px; }
+  .settings { display:grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap:12px 16px; }
+  .settings label { display:grid; gap:4px; font-size:13px; color:var(--muted); }
+  .settings label.check { display:flex; align-items:center; gap:8px; color:var(--text); font-size:15px; }
+  .settings input[type=text], .settings input[type=number], .settings input[type=password], .settings select {
+    background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:6px; padding:8px 10px; font:inherit; width:100%; }
+  .settings .wide { grid-column: 1 / -1; }
+  .settings textarea { background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:6px; padding:8px 10px; font:inherit; width:100%; resize:vertical; }
+  .bg-list { margin:12px 0; padding:0; list-style:none; }
+  .bg-list li { display:flex; align-items:center; gap:8px; padding:8px 0; border-top:1px solid var(--line); }
+  .bg-list li:first-child { border-top:0; }
+  .bg-list .bg-name { flex:1; min-width:0; overflow-wrap:anywhere; }
+  .bg-list li.active .bg-name b { color:var(--accent); }
+  .bg-list .playing { color:var(--accent); font-size:13px; white-space:nowrap; }
+  #bg-select { background:var(--line); color:var(--text); border:0; border-radius:6px; padding:8px; font:inherit; max-width:260px; }
+  fieldset { border:1px solid var(--line); border-radius:8px; padding:12px; margin:0 0 12px; }
+  legend { padding:0 6px; color:var(--muted); font-size:13px; }
+  .copy { display:flex; gap:8px; }
+  .copy input { flex:1; min-width:0; }
+  details.local { margin-top:10px; }
+  details.local summary { cursor:pointer; }
+  /* Вкладки */
+  .tabs { display:flex; gap:4px; overflow-x:auto; position:sticky; top:0; z-index:5; background:var(--bg); padding:4px 0; border-bottom:1px solid var(--line); scrollbar-width:none; }
+  .tabs button { background:transparent; color:var(--muted); border-radius:6px 6px 0 0; padding:8px 10px; white-space:nowrap; border-bottom:2px solid transparent; }
+  .tabs button[aria-selected=true] { color:var(--text); border-bottom-color:var(--accent); }
+  .tab { display:grid; gap:16px; }
+  .tab[hidden] { display:none; }
+  .tw-mini { background:transparent; padding:6px 8px; font-size:13px; color:var(--muted); }
+  button.icon { padding:6px 9px; }
+  .tracks li { grid-template-columns: 44px 40px minmax(0,1fr) auto; }
+  .tracks .n { white-space:nowrap; }
+  .tracks .acts { display:flex; gap:4px; flex-wrap:wrap; justify-content:flex-end; }
+  .tracks .acts button { padding:4px 8px; }
+  .t-name { overflow-wrap:anywhere; }
+  .pl-tracks { margin:6px 0 10px; padding:8px; background:var(--bg); border-radius:8px; }
+  .pl-tracks ol { max-height:420px; overflow:auto; }
+  .pl-tracks li { grid-template-columns: minmax(0,1fr) auto; gap:8px; padding:6px 0; font-size:14px; }
+  .pl-tracks li.banned { opacity:.45; }
+  .pl-tracks input { width:100%; margin-bottom:6px; }
+  .ban-list li { grid-template-columns: minmax(0,1fr) auto; }
+  .start-now { margin:8px 0; }
+  .start-now .row { align-items:center; flex-wrap:wrap; }
+  #bg-card .check, .card > .check { display:flex; gap:8px; align-items:flex-start; margin:6px 0; }
+  select { background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:6px; padding:8px; font:inherit; }
+  dialog { background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:10px; padding:16px; max-width:360px; width:calc(100% - 32px); }
+  dialog::backdrop { background:#0009; }
+  dialog h3 { margin:0 0 6px; font-size:16px; }
+  .dlg-actions { display:grid; gap:8px; margin-top:12px; }
+  .danger-fill { background:#eb040026; color:#ff8a8a; text-align:left; }
+  .np-progress { display:flex; align-items:center; gap:10px; margin-top:12px; font-variant-numeric:tabular-nums; font-size:13px; color:var(--muted); }
+  .np-progress .bar { flex:1; height:6px; background:var(--line); border-radius:3px; position:relative; cursor:pointer; }
+  .np-progress .bar::before { content:''; position:absolute; inset:-9px 0; } /* попасть пальцем по тонкой полосе */
+  .np-progress .bar:hover, .np-progress .bar:focus-visible { height:8px; }
+  .np-progress .bar div { height:100%; width:0; background:var(--accent); border-radius:3px; transition:width .5s linear; pointer-events:none; }
+  .np-progress.paused .bar div { background:var(--muted); }
+  .player-state { margin-top:8px; font-size:13px; color:#ff8a8a; }
+  .undo { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:10px; padding:6px 6px 6px 10px; background:var(--bg); border:1px solid var(--line); border-radius:8px; font-size:13px; }
+  .undo span { overflow-wrap:anywhere; color:var(--muted); }
+  .tracks li[draggable=true] { cursor:grab; }
+  .tracks li.dragging { opacity:.4; }
+  .tracks li.drop-before { box-shadow: inset 0 2px 0 var(--accent); }
+  .tracks li.drop-after { box-shadow: inset 0 -2px 0 var(--accent); }
+  .grip { color:var(--muted); cursor:grab; user-select:none; }
+  .brand-footer { text-align:center; color:var(--muted); font-size:12px; letter-spacing:.04em; padding:4px 0 8px; }
+  /* Узкое окно — например, док-панель OBS */
+  @media (max-width: 560px) {
+    main { padding:10px 8px; gap:10px; }
+    .card { padding:12px; }
+    .topbar { flex-wrap:wrap; gap:8px; }
+    .now { grid-template-columns: 64px 1fr; gap:12px; }
+    .now img, .cover-ph { width:64px; height:64px; }
+    .title { font-size:16px; }
+    li { grid-template-columns: 20px 32px 1fr auto auto; gap:6px; font-size:14px; }
+    .tracks li { grid-template-columns: 36px 32px minmax(0,1fr); }
+    .tracks .acts { grid-column: 3; justify-content:flex-start; }
+    .tabs { gap:0; justify-content:space-between; }
+    .tabs button { padding:8px 4px; font-size:13px; }
+    .tabs .ti { display:none; }
+    .tab { gap:10px; }
+    li img { width:32px; height:32px; }
+    .actions button { padding:4px 6px; }
+    .row { flex-wrap:wrap; } .row input { min-width:0; } .row input[type=text] { flex:1 1 160px; }
+    #ban-form select { flex:1 1 100%; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <div class="topbar">
+    <h1><span class="brand" title="KR4V3R music">🎵</span> <span id="ch-name">KR4V3R music</span> <span id="status" class="badge"></span></h1>
+    <div class="tw-actions">
+      <button type="button" class="tw-mini" id="tw-mini" title="Twitch"><span class="dot"></span>Twitch</button>
+      <a class="button" id="admin-link" href="/admin" hidden>Админка</a><button id="logout">Выйти</button>
+    </div>
+  </div>
+
+  <nav class="tabs" role="tablist" aria-label="Разделы панели">
+    <button role="tab" data-tab="player"><span class="ti">🎵</span> Плеер</button>
+    <button role="tab" data-tab="playlists"><span class="ti">📃</span> Плейлисты</button>
+    <button role="tab" data-tab="history"><span class="ti">🕘</span> История</button>
+    <button role="tab" data-tab="bans"><span class="ti">🚫</span> Баны</button>
+    <button role="tab" data-tab="settings"><span class="ti">⚙</span> Настройки</button>
+  </nav>
+
+  <!-- ========== Плеер ========== -->
+  <div class="tab" id="tab-player" role="tabpanel">
+  <section class="card" aria-live="polite">
+    <div class="now">
+      <div id="cover" class="cover-ph"></div>
+      <div>
+        <div class="muted">Сейчас играет</div>
+        <div class="title" id="np-title">—</div>
+        <div id="np-artist"></div>
+        <div class="muted" id="np-by"></div>
+      </div>
+    </div>
+    <div class="np-progress" id="np-progress" hidden>
+      <div class="bar" id="np-seek" role="slider" tabindex="0" aria-label="Перемотка трека" aria-valuemin="0" title="Нажмите, чтобы перемотать. Стрелки ← → — на 10 секунд"><div id="np-bar"></div></div>
+      <span id="np-time">0:00 / 0:00</span>
+    </div>
+    <div class="player-state" id="player-state" role="status" hidden></div>
+    <div class="controls">
+      <button id="pause" class="primary">⏸ Пауза</button>
+      <button id="restart" title="Начать текущий трек сначала">⏮ Сначала</button>
+      <button id="skip">⏭ Пропустить</button>
+      <button id="toggle-open"></button>
+      <button id="toggle-bg" title="Фоновый плейлист играет, когда заказов нет. Выключите, чтобы между заказами была тишина"></button>
+      <select id="bg-select" aria-label="Какой фоновый плейлист играет" hidden></select>
+      <label class="switch" title="Включено — заказ ждёт, пока доиграет фоновый трек. Выключено — заказ сразу прерывает фон, а фоновый трек потом продолжится с того же места"><input type="checkbox" id="play-to-end"> Доигрывать фон до конца</label>
+      <button id="play-start" hidden title="Включить стартовый трек следующим">⭐ Стартовый трек</button>
+      <button id="ban-current" class="icon" title="Забанить трек, исполнителя или зрителя" aria-label="Забанить" hidden>🚫</button>
+    </div>
+    <div class="muted" id="suspended" hidden></div>
+    <div class="undo" id="undo" hidden><span id="undo-label"></span><button id="undo-btn">↩ Вернуть</button></div>
+    <div class="toast" id="toast"></div>
+    <details class="local">
+      <summary class="muted">Играть музыку в этом окне (если не используете плеер в OBS)</summary>
+      <div class="progress">
+        <span id="t-cur">0:00</span>
+        <input id="seek" type="range" min="0" max="100" value="0" step="0.1" aria-label="Позиция трека">
+        <span id="t-dur">0:00</span>
+      </div>
+      <div class="controls">
+        <button class="primary" id="play">▶ Начать воспроизведение</button>
+        <label class="muted">Громкость <input id="volume" type="range" min="0" max="1" step="0.01" aria-label="Громкость"></label>
+      </div>
+      <div id="yt" class="yt"></div>
+      <p class="muted">Включайте, только если плеер не добавлен в OBS, — иначе трек заиграет дважды.</p>
+    </details>
+    <audio id="audio" preload="auto"></audio>
+  </section>
+
+  <section class="card">
+    <div class="head"><h2>Добавить трек вручную</h2></div>
+    <form class="row" id="add-form">
+      <input type="text" id="add-input" placeholder="Ссылка на трек или плейлист (до 20 треков), или «исполнитель — название»">
+      <button class="primary">Добавить</button>
+    </form>
+  </section>
+
+  <section class="card">
+    <div class="head"><h2>Очередь <span class="muted" id="count"></span></h2><button class="danger" id="clear">Очистить</button></div>
+    <ol id="queue" class="tracks"></ol>
+  </section>
+  </div>
+
+  <!-- ========== Плейлисты ========== -->
+  <div class="tab" id="tab-playlists" role="tabpanel" hidden>
+  <section class="card">
+    <div class="head"><h2>⭐ Стартовый трек</h2></div>
+    <p class="muted">Играет первым, когда начинается стрим. Выберите по ссылке или кнопкой ⭐ у трека в плейлисте или в истории.</p>
+    <div id="start-now" class="start-now"></div>
+    <form class="row" id="start-form">
+      <input type="text" id="start-link" placeholder="Ссылка на трек или «исполнитель — название»" aria-label="Стартовый трек">
+      <button class="primary">Выбрать</button>
+    </form>
+    <label class="check"><input type="checkbox" id="start-auto"> Включать автоматически, когда начинается стрим</label>
+    <div class="toast" id="start-msg" role="status"></div>
+  </section>
+
+  <section class="card" id="bg-card">
+    <div class="head"><h2>Фоновые плейлисты</h2></div>
+    <p class="muted">Играют, когда заказов нет. Ссылка на плейлист или альбом Яндекс Музыки или YouTube — до 10 плейлистов, в каждом до 1000 треков. «Треки» — выбрать трек из плейлиста.</p>
+    <form class="row" id="bg-add-form">
+      <input type="text" id="bg-link" placeholder="Ссылка на плейлист или альбом" aria-label="Ссылка на фоновый плейлист">
+      <button class="primary">Добавить</button>
+    </form>
+    <div class="toast" id="bg-msg" role="status"></div>
+    <ol class="bg-list" id="bg-list"></ol>
+    <p class="muted" id="bg-empty">Плейлистов пока нет.</p>
+    <label class="check"><input type="checkbox" id="bg-shuffle"> Перемешивать</label>
+    <label class="check"><input type="checkbox" id="bg-auto"> Включать фон, когда начинается стрим на Twitch, и выключать, когда заканчивается</label>
+    <div class="muted"><span id="bg-status"></span> <button type="button" id="bg-reload" hidden>↻ Обновить текущий плейлист</button></div>
+  </section>
+  </div>
+
+  <!-- ========== История ========== -->
+  <div class="tab" id="tab-history" role="tabpanel" hidden>
+  <section class="card">
+    <div class="head"><h2>Недавно играли</h2></div>
+    <p class="muted">▶ — следующим, ＋ — в конец очереди, ⭐ — стартовый трек, 🚫 — бан.</p>
+    <div class="toast" id="hist-msg" role="status"></div>
+    <ol id="history" class="tracks"></ol>
+  </section>
+  </div>
+
+  <!-- ========== Баны ========== -->
+  <div class="tab" id="tab-bans" role="tabpanel" hidden>
+  <section class="card">
+    <div class="head"><h2>Забанить</h2></div>
+    <p class="muted">Забаненный зритель не может заказывать — баллы ему вернутся. Треки забаненных исполнителей и забаненные треки не играют ни в заказах, ни в фоне. Трек можно забанить кнопкой 🚫 в очереди, в «Сейчас играет» и в истории.</p>
+    <form class="row" id="ban-form">
+      <select id="ban-type" aria-label="Кого банить"><option value="users">Зритель (логин)</option><option value="artists">Исполнитель</option></select>
+      <input type="text" id="ban-value" placeholder="Логин Twitch или имя исполнителя" aria-label="Кого банить">
+      <button class="primary">Забанить</button>
+    </form>
+    <div class="toast" id="ban-msg" role="status"></div>
+  </section>
+  <section class="card">
+    <div class="head"><h2>Зрители <span class="muted" id="bans-users-n"></span></h2></div><ol class="ban-list" id="bans-users"></ol>
+  </section>
+  <section class="card">
+    <div class="head"><h2>Исполнители <span class="muted" id="bans-artists-n"></span></h2></div><ol class="ban-list" id="bans-artists"></ol>
+  </section>
+  <section class="card">
+    <div class="head"><h2>Треки <span class="muted" id="bans-tracks-n"></span></h2></div><ol class="ban-list" id="bans-tracks"></ol>
+  </section>
+  <section class="card">
+    <div class="head"><h2>Запрещённые слова</h2></div>
+    <form class="row" id="words-form">
+      <input type="text" id="words" placeholder="слова через запятую" aria-label="Запрещённые слова">
+      <button class="primary">Сохранить</button>
+    </form>
+    <p class="muted">Трек, в названии или исполнителе которого есть такое слово, зрители заказать не смогут.</p>
+    <div class="toast" id="words-msg" role="status"></div>
+  </section>
+  </div>
+
+  <!-- ========== Настройки ========== -->
+  <div class="tab" id="tab-settings" role="tabpanel" hidden>
+  <section class="card">
+    <div class="head"><h2>Twitch</h2></div>
+    <div class="tw">
+      <div><div id="tw-status"><span class="dot"></span>Twitch: проверяю…</div><div class="muted" id="tw-hint"></div><div class="muted" id="tw-chat"></div></div>
+      <div class="tw-actions" id="tw-actions"></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="head"><h2>Бот для ответов в чат</h2></div>
+    <div class="tw"><div id="bot-status" class="muted">…</div><div class="tw-actions" id="bot-actions"></div></div>
+    <div class="toast" id="bot-msg" role="status"></div>
+    <p class="muted">Подключите отдельный аккаунт Twitch (например, <i>ваш_ник_bot</i>) — бот будет отвечать в чат от своего имени.
+      Без него отвечает общий бот или сам канал. <b>Важно:</b> на странице Twitch проверьте, какой аккаунт указан: если ваш —
+      нажмите «Не вы?» (Not you?) и войдите аккаунтом бота. Аккаунт бота лучше сделать модератором канала (<code>/mod ник_бота</code>), чтобы его сообщения не резал медленный режим.</p>
+  </section>
+
+  <section class="card">
+    <div class="head"><h2>Помощники <span class="muted" id="helpers-n"></span></h2></div>
+    <p class="muted">Помощники пользуются командами модераторов на вашем канале (!sr, !skip, !sropen, !srclose, !srclear, !фон и русские аналоги), даже если на Twitch они не модераторы. На других каналах эти права не действуют.</p>
+    <form class="row" id="helper-form">
+      <input type="text" id="helper-login" placeholder="Ник Twitch" aria-label="Ник Twitch помощника" autocomplete="off">
+      <button class="primary">Добавить</button>
+    </form>
+    <div class="toast" id="helper-msg" role="status"></div>
+    <ol class="ban-list" id="helpers"></ol>
+  </section>
+
+  <section class="card" id="yt-proxy-card" hidden>
+    <div class="head"><h2>YouTube в OBS (Windows)</h2></div>
+    <p class="muted">Чтобы видео с YouTube играли в OBS, в Windows должен быть включён сценарий прокси. VPN часто его стирают —
+      тогда YouTube в OBS зависает на загрузке. Скачайте файл и <b>запускайте OBS через него</b> вместо обычного ярлыка:
+      он каждый раз заново включает прокси и открывает OBS. Прав администратора не нужно.</p>
+    <div class="tw-actions"><a class="button primary" href="/obs-youtube.bat" download>Скачать «OBS-YouTube.bat»</a></div>
+    <p class="muted">Windows может предупредить «Неизвестный издатель» — нажмите «Подробнее» → «Выполнить в любом случае».
+      Удобно положить файл на рабочий стол. Если VPN включали во время стрима — после его выключения закройте OBS и запустите файл ещё раз.
+      Адрес сценария вручную («Параметры» → «Сеть и Интернет» → «Прокси» → «Использовать сценарий настройки»):</p>
+    <div class="copy"><input type="text" id="pac-url" readonly aria-label="Адрес сценария прокси"><button id="copy-pac">Скопировать</button></div>
+  </section>
+
+  <section class="card">
+    <div class="head"><h2>Оверлей для OBS</h2></div>
+    <p class="muted"><b>1. Плеер</b> — невидимый, только звук. Источник «Браузер», галочка «Управлять аудио через OBS». Играет сам, входить и нажимать ничего не нужно.</p>
+    <div class="copy"><input type="text" id="player-url" readonly aria-label="Ссылка на невидимый плеер"><button id="copy-player">Скопировать</button></div>
+    <p class="muted"><b>2. Оверлей «Сейчас играет»</b> (по желанию) — картинка без звука, 600×140.</p>
+    <div class="copy"><input type="text" id="overlay-url" readonly aria-label="Ссылка на оверлей"><button id="copy-overlay">Скопировать</button></div>
+    <p class="muted">Ссылки личные — не показывайте их на стриме.</p>
+    <div class="toast" id="copy-msg" role="status"></div>
+  </section>
+
+  <section class="card">
+    <div class="head"><h2>Настройки канала</h2></div>
+    <form id="settings-form">
+      <fieldset><legend>Награда за баллы</legend><div class="settings">
+        <details class="wide" id="import-rewards">
+          <summary style="cursor:pointer">Скопировать настройки другой награды Twitch</summary>
+          <p>Меняется только награда KR4V3R Music. Чужая награда, её заказы и баллы останутся в прежнем сервисе.</p>
+          <button type="button" id="import-load">Получить награды канала</button>
+          <div id="import-picker" hidden>
+            <label>Исходная награда<select id="import-source"></select></label>
+            <p id="import-preview" style="white-space:pre-line"></p>
+            <button type="button" id="import-fill">Подставить в форму</button>
+          </div>
+          <p id="import-note" role="status"></p>
+        </details>
+        <label>Название<input type="text" name="rewardTitle" maxlength="45" required></label>
+        <label>Цена, баллов<input type="number" name="rewardCost" min="1" max="1000000" required></label>
+        <label>Кулдаун, секунд (0 — нет)<input type="number" name="rewardCooldownSec" min="0" max="604800"></label>
+        <label class="wide">Подсказка зрителю<input type="text" name="rewardPrompt" maxlength="200"></label>
+      </div></fieldset>
+      <fieldset><legend>Правила заказов</legend><div class="settings">
+        <label>Макс. длина трека, секунд (0 — без ограничения)<input type="number" name="maxDurationSec" min="0" max="3600"></label>
+        <label>Мин. просмотров на YouTube (0 — без ограничения)<input type="number" name="minYoutubeViews" min="0" max="100000000000" step="1"></label>
+        <label>Треков одного зрителя в очереди<input type="number" name="maxPerUser" min="0" max="50"></label>
+        <label>Размер очереди<input type="number" name="maxQueue" min="1" max="500"></label>
+        <label>Префикс команд<input type="text" name="prefix" maxlength="3"></label>
+        <label class="check"><input type="checkbox" name="allowSearch"> Разрешить заказ по названию</label>
+        <label>Где искать по названию<select name="searchSources">
+          <option value="yandex">Только Яндекс Музыка</option>
+          <option value="yandex,youtube">Сначала Яндекс, потом YouTube</option><option value="youtube,yandex">Сначала YouTube, потом Яндекс</option>
+          <option value="youtube">Только YouTube</option>
+          <option value="yandex,vk" data-vk>Сначала Яндекс, потом VK</option><option value="vk,yandex" data-vk>Сначала VK, потом Яндекс</option>
+          <option value="vk" data-vk>Только VK</option></select></label>
+      </div></fieldset>
+      <fieldset><legend>Музыкальные сервисы</legend><div class="settings">
+        <label>Токен Яндекс Музыки — <span id="ya-state"></span><input type="password" name="yandexToken" autocomplete="off" placeholder="вставьте, чтобы заменить"></label>
+        <label class="check"><input type="checkbox" name="clearYandexToken"> Удалить свой токен Яндекса</label>
+        <label>Токен VK — <span id="vk-state"></span><input type="password" name="vkToken" autocomplete="off" placeholder="вставьте, чтобы заменить"></label>
+        <label class="check"><input type="checkbox" name="clearVkToken"> Удалить свой токен VK</label>
+      </div></fieldset>
+      <div class="row"><button class="primary">Сохранить</button><span class="toast" id="settings-msg" role="status"></span></div>
+    </form>
+  </section>
+  <p class="muted">Закрытие заказов ставит награду за баллы на паузу. Удаление трека из очереди возвращает зрителю баллы.</p>
+  </div>
+  <footer class="brand-footer">🎵 KR4V3R music</footer>
+</main>
+
+<dialog id="ban-dlg" aria-labelledby="ban-dlg-title">
+  <form method="dialog">
+    <h3 id="ban-dlg-title">Забанить</h3>
+    <p class="muted" id="ban-dlg-track"></p>
+    <div class="dlg-actions">
+      <button value="tracks" class="danger-fill">🚫 Этот трек</button>
+      <button value="artists" class="danger-fill" id="ban-dlg-artist"></button>
+      <button value="users" class="danger-fill" id="ban-dlg-user"></button>
+      <button value="" >Отмена</button>
+    </div>
+  </form>
+</dialog>
+
+</body></html>

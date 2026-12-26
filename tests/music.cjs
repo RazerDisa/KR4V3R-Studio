@@ -1,0 +1,54 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const {chromium} = require('playwright-core');
+(async () => {
+  const browser = await chromium.launch({channel:'msedge'});
+  try {
+    const page = await browser.newPage({viewport:{width:720,height:930}});
+    const html = fs.readFileSync('tests/music.html','utf8');
+    await page.route('**/*',route=>route.fulfill({contentType:'text/html',body:html}));
+    await page.goto('https://music.invalid/');
+    const inject = () => page.addScriptTag({path:'native/MusicBridge.js'});
+    await inject();
+    await inject();
+    const buttons = page.locator('#studio-tools button');
+    assert.equal(await buttons.count(),5);
+    const messages = [];
+    page.on('dialog',async dialog=>{messages.push(dialog.message());await dialog.dismiss()});
+    await buttons.last().click();
+    assert.equal(messages.length,0);
+    const base = 'https://music.invalid/overlay.html?key=fixture';
+    const player = base+'&sound=1&view=0';
+    const pac = 'https://music.invalid/proxy.pac';
+    await page.evaluate(([base,player,pac])=>{
+      const el = id=>document.getElementById(id);
+      el('player-url').value=player;
+      el('overlay-url').value=base;
+      el('pac-url').value=pac;
+      el('ch-name').textContent='KR4V3R Music';
+      el('np-title').textContent='Лунный свет';
+      el('np-artist').textContent='Live_El';
+      el('np-by').textContent='Заказ от KR4V3R';
+      el('cover').textContent='♫';
+      el('toggle-open').textContent='Закрыть заказы';
+      el('toggle-bg').textContent='Фон выключен';
+      el('status').textContent='Демо';
+      el('np-progress').hidden=false;
+      el('np-bar').style.width='42%';
+      el('np-time').textContent='1:34 / 3:44';
+      document.querySelector('[data-tab=player]').setAttribute('aria-selected','true');
+    },[base,player,pac]);
+    for(let i=0;i<5;i++) await buttons.nth(i).click();
+    assert.deepEqual(messages,['player|'+player,'overlay|'+base,'all|'+player,'mix|','pac|'+pac].map(s=>'KR4STUDIO/'+s));
+    for(const width of [720,360]){
+      await page.setViewportSize({width,height:width===720?930:1200});
+      await page.evaluate(()=>window.scrollTo(0,0));
+      const png = await page.screenshot({path:'music'+width+'.png'});
+      for(const chunk of png.toString('base64').match(/.{1,3000}/g)) console.log('MUSIC'+width+'_'+chunk);
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
+    }
+    await page.goto('http://music.invalid/');
+    await inject();
+    assert.equal(await buttons.count(),0);
+  } finally { await browser.close(); }
+})().catch(err=>{console.error(err);process.exitCode=1});
