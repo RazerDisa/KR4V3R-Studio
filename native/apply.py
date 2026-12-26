@@ -86,6 +86,11 @@ elif sys.platform == 'win32':
     raise RuntimeError("Missing browser submodule")
 exec(read("Bridge.py"))
 exec(read("Performance.py"))
+for unit in [ui,"frontend/OBSApp.cpp"]:
+    marker='#include "OBSApp.hpp"' if unit!=ui else '#include "OBSBasic.hpp"'
+    edit(unit,marker,marker+'\n'+read("Migration.hpp"))
+edit("frontend/OBSApp.cpp","if (!InitGlobalConfig())","if (IsPortableMode()) StudioTransfer::beforeConfig();\n\tif (!InitGlobalConfig())")
+edit(ui,'&& qEnvironmentVariable("KR4V3R_UI_CHECK") != "1")','&& qEnvironmentVariable("KR4V3R_UI_CHECK") != "1" && !QFileInfo::exists(StudioTransfer::standardPath()+"/basic"))')
 headers = "functional QScrollBar QPlainTextEdit QTabWidget QEvent memory util/platform.h util/source-profiler.h QAction QVariant vector QPainter QIcon QPen QPixmap QTimer QElapsedTimer QToolBar QToolButton QButtonGroup QRegularExpression QHBoxLayout QFont QProcess QScrollArea QCoreApplication QSettings QDialog QDialogButtonBox QCheckBox QComboBox QDockWidget QGridLayout QInputDialog QLabel QLineEdit QMessageBox QPushButton QSignalBlocker QSlider QUrl QUrlQuery QUuid QVBoxLayout"
 edit(ui, '#include "OBSBasic.hpp"', '#include "OBSBasic.hpp"\n' +
      '\n'.join(f'#include <{h}>' for h in headers.split()) + '\n' + read('Gpu.inc'))
@@ -100,6 +105,7 @@ dock += "\n" + Path(__file__).with_name("Deck.inc").read_text(encoding="utf-8")
 dock += "\n" + Path(__file__).with_name("Workspace.inc").read_text(encoding="utf-8")
 dock = dock.replace("// STUDIO_ICONS", Path(__file__).with_name("Icons.inc").read_text(encoding="utf-8"))
 dock = dock.replace("// PERFORMANCE_UI", read("Performance.inc"))
+dock += "\n" + read("Migration.inc")
 line = "OnEvent(OBS_FRONTEND_EVENT_FINISHED_LOADING);"
 edit(ui, line, "{\n" + dock + "\n}\n\t" + line)
 for path, content in files.items():

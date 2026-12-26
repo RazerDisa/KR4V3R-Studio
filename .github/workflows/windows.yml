@@ -15,6 +15,7 @@ jobs:
           persist-credentials: false
       - run: g++ -std=c++17 -Wall -Wextra -Werror test.cpp -o check && ./check
       - run: node donate.test.cjs
+      - run: node tests/migrate.mjs
       - uses: actions/checkout@v4
         with:
           repository: obsproject/obs-studio
@@ -78,7 +79,7 @@ jobs:
         shell: pwsh
       - uses: actions/upload-artifact@v4
         with:
-          name: KR4V3R-Studio-0.6.0-windows-x64
+          name: KR4V3R-Studio-0.7.0-windows-x64
           path: |
             package/
             !package/**/*.pdb

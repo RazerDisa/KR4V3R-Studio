@@ -1,7 +1,7 @@
 [Setup]
 AppId=KR4V3RStudio
 AppName=KR4V3R Studio
-AppVersion=0.6.0
+AppVersion=0.7.0
 DefaultDirName={localappdata}\Programs\KR4V3R-Studio
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
