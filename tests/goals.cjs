@@ -24,7 +24,7 @@ const path=require('node:path');
    for(const name of ['home','donations','designs','custom','settings']){
     await page.locator('nav [data-tab="'+name+'"]').click();
     await page.locator('.tab.active[data-tab="'+name+'"]').waitFor();
-    await page.waitForTimeout(380);
+    await page.waitForTimeout(name==='designs'?3500:500);
     if(w===1366||w===360&&name==='home'){
      const key='goal-'+name+'-'+w;
      const png=await page.screenshot({path:key+'.png'});

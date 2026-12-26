@@ -70,6 +70,15 @@
       #tab-player>*{grid-column:1}
       #tab-player>#studio-levels{grid-area:1/2}
       #tab-player>#bg-card{grid-column:2;grid-row:2/span 4}
+      #tab-player>.card:has(#queue){grid-area:2/1}
+      #tab-player>.card:has(#add-form){grid-area:3/1}
+      #studio-tools{grid-area:4/1}
+      #tab-player>#studio-levels{align-self:stretch;align-content:center;gap:18px;background:transparent;border:0;padding:0}
+      #studio-levels label{background:#12181e;border:1px solid #303b46;padding:20px;border-radius:10px;font-size:18px;gap:20px}
+      #studio-levels small{padding-left:12px}
+      .card h2{font-size:20px}
+      .now .cover-ph{display:grid;place-items:center;font-size:56px;color:var(--accent);background:radial-gradient(ellipse at 60% 10%,#21413f,#11191c);border:1px solid #345350}
+      .controls button{padding:9px 13px}
       .now{grid-template-columns:154px minmax(0,1fr);gap:22px}
       .now img,.now .cover-ph{width:154px;height:154px}
       #np-title{font-size:clamp(23px,2.4vw,36px);line-height:1.15;margin:8px 0}

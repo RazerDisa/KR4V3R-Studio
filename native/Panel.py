@@ -53,3 +53,54 @@ input[type=range]{accent-color:#4ceeca}
 @media(min-width:1000px){#tab-main .dash{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px}
 #tab-main .dash>.card:nth-child(n+3){grid-column:1/-1}}
 """)
+
+change('tts/index.html','<div class="dash">','''<div class="dash">
+      <div id="studioAlert" class="card">
+        <h2>Предпросмотр алерта</h2>
+        <div class="studioChoose">
+          <select id="studioEvent" aria-label="Событие">
+            <option value="sub">Подписка</option><option value="follow">Фоллов</option>
+            <option value="resub">Продление подписки</option><option value="subgift">Подарочная подписка</option>
+            <option value="submysterygift">Несколько подписок</option><option value="raid">Рейд</option>
+            <option value="cheer">Битсы</option>
+          </select><span id="studioFlag"></span>
+        </div>
+        <div class="studioStage"><div id="studioMedia"></div><strong id="studioText"></strong></div>
+        <div class="studioChoose"><small>Пример с тестовыми данными, только для вас</small><button id="studioEdit">Настроить алерт</button></div>
+      </div>''')
+change('tts/index.html','<script src="/tts/alerts.js"></script>','<script src="/tts/alerts.js"></script>\n<script src="/tts/studio-preview.js"></script>')
+change('tts/index.html','<b class="l">Управление</b>','<b class="l">Озвучка</b>')
+change('tts/index.html','<b class="l">Уведомления</b>','<b class="l">Алерты</b>')
+change('tts/alerts.js',"' Проверить'","' В эфир'")
+(root/'tts/studio-preview.js').write_text(Path(__file__).with_name('AlertPreview.js').read_text(encoding='utf8'),encoding='utf8')
+with (root/'tts/panel.css').open('a',encoding='utf8') as out:
+    out.write("""
+:root{--accent2:#52eac7}
+header h1{color:#f2f6fa;font-size:23px}
+header nav{width:100%;margin-left:0;gap:6px}
+nav button{background:#192227;color:#e1edef;padding:9px 14px;font-size:14px}
+button.primary{color:#08251c}
+button:not(.primary):not(.warn):not(.danger):not(.active){background-color:#1a252c}
+.card h2{padding-bottom:10px;border-bottom:1px solid #2e3942;margin-bottom:12px}
+.studioChoose{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.studioChoose small,#studioFlag{color:#9eafbc}
+.studioStage{margin:12px 0;min-height:180px;padding:22px 10px;display:grid;place-items:center;gap:16px;background:radial-gradient(ellipse,#163b36,#0c1316 72%);border-radius:8px}
+#studioMedia:empty:before{content:'★';font-size:68px;line-height:1;color:#58f6d2;text-shadow:0 0 22px #38d7ac}
+#studioMedia img,#studioMedia video{max-width:100%;max-height:200px}
+#studioText{color:white;font-size:clamp(18px,1.65vw,28px);font-style:italic;overflow-wrap:anywhere;max-width:100%;text-align:center;border-block:2px solid #54ebcc;padding:8px 18px}
+#studioEdit{border:1px solid var(--accent);padding:8px 12px}
+#studioAlert{order:2}
+#tab-main .dash>.card:nth-child(n+4){order:3}
+@media(min-width:1000px){
+ header{padding:16px 22px 0;gap:16px}nav button{padding:12px 24px;font-size:16px}
+ main{padding:18px 22px}body{font-size:15px}.card{padding:18px}
+ #tab-main .dash{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}
+ #tab-main .dash>#studioAlert{grid-column:2;grid-row:1/span 2;align-self:stretch}
+ #tab-main .dash>.card:nth-child(2){grid-column:1;grid-row:1}
+ #tab-main .dash>.card:nth-child(3){grid-column:1;grid-row:2}
+ #tab-main .dash>.card:nth-child(n+4){grid-column:1/-1}
+ .studioStage{min-height:260px}
+}
+@media(max-width:999px){#tab-main .dash{grid-template-columns:1fr}#tab-main .dash>.card{grid-column:1/-1}}
+@media(max-width:680px){header nav{flex-wrap:wrap}nav button{flex:1;padding:7px 5px}}
+""")

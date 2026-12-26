@@ -43,7 +43,18 @@ for(int n=0;n<4;++n) {
     box->setMinimumContentsLength(12);
     box->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     steps.append(box);
-    form->addWidget(box);
+    auto *stepLine=new QHBoxLayout;
+    auto *number=new QLabel(QString::number(n+1));
+    number->setAlignment(Qt::AlignCenter);
+    number->setFixedSize(32,32);
+    number->setStyleSheet("background:#222b32;color:#e3f3ee;font-weight:bold;border-radius:6px;");
+    stepLine->addWidget(number);stepLine->addWidget(box,1);
+    form->addLayout(stepLine);
+    if(n<3){
+        auto *arrow=new QLabel(QStringLiteral("↓"));
+        arrow->setAlignment(Qt::AlignCenter);arrow->setStyleSheet("color:#a1b5b7;font-size:15px;");
+        arrow->setFixedHeight(16);form->addWidget(arrow);
+    }
 }
 auto *binding=new QKeySequenceEdit;
 form->addWidget(new QLabel(QStringLiteral("Горячая клавиша в Studio")));

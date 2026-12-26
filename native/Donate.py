@@ -24,7 +24,7 @@ for old,title,path in [
 html=replace(html,'📺 Для OBS','Предпросмотр оверлея')
 html=replace(html,'нажмите на сбор, чтобы настроить его','выберите цель для редактирования')
 html=re.sub(r'(<h2[^>]*>)[^а-яА-Яa-zA-Z<]+ ',r'\1',html)
-html=replace(html,'<div class="obs-side">','''<div class="obs-side">
+html=replace(html,'<div class="obs">','''<div class="obs">
           <div class="send-row"><select id="studioView" aria-label="Вид оверлея"><option value="">Весь оверлей</option><option value="bar">Только шкала</option><option value="top">Топ донатеров</option></select>
           <button id="studioAdd" hidden>＋ На сцену</button></div>''')
 html=replace(html,'OBS → Источники → «+» → <b>Браузер</b>, размер <b>640×300</b>, фон прозрачный. Тестовый донат в сумму не идёт.', 'Тест увидят зрители, если оверлей в эфире. Сумма сбора не изменится.')

@@ -73,3 +73,16 @@ main *,header>*{min-width:0}
  .two-even,.cu-editor,main,.tab{gap:10px}
  section{overflow-x:auto}
 }
+/* Keep scene actions within reach even when the preview is tall. */
+.obs .send-row{grid-row:1}
+.obs .preview{grid-row:2;max-height:232px;object-fit:contain}
+.obs .obs-side{grid-row:3}
+.design.active{box-shadow:0 0 0 2px #256b5b}
+.design iframe{background:#10141a}
+@media(min-width:1050px){
+  .tab[data-tab=home] .obs{grid-template-columns:1fr;gap:12px}
+  .obs .preview{width:min(100%,472px);justify-self:center}
+  .obs-side{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}
+  .obs-side .copy{gap:6px;min-width:0}
+  .obs-side .copy button{padding:7px;white-space:nowrap;flex-shrink:0}
+}
