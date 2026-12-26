@@ -1,0 +1,72 @@
+"""Apply the Studio overlay only to a disposable OBS 32.1.2 checkout."""
+import sys
+from pathlib import Path
+
+root = Path(sys.argv[1])
+files = {}
+
+def edit(name, old, new, n=1):
+    path = root / name
+    if path not in files:
+        files[path] = path.read_text(encoding="utf-8")
+    if files[path].count(old) != n:
+        raise RuntimeError(f"Unexpected OBS revision at {name}: {old[:60]}")
+    files[path] = files[path].replace(old, new)
+
+s = "libobs/obs-source.c"
+edit("libobs/obs-internal.h", "float user_volume;", "float user_volume;\n\tvolatile long studio_gain[3];")
+edit("libobs/obs.h", "EXPORT float obs_source_get_volume(const obs_source_t *source);", """
+EXPORT float obs_source_get_volume(const obs_source_t *source);
+EXPORT void studio_set_gain(obs_source_t *source, int bus, int percent);
+EXPORT int studio_get_gain(obs_source_t *source, int bus);
+""")
+edit(s, "source->user_volume = 1.0f;", """source->user_volume = 1.0f;
+    for (int bus = 0; bus < 3; bus++)
+        studio_set_gain(source, bus, 100);""")
+edit(s, "new_source->user_volume = source->user_volume;", """new_source->user_volume = source->user_volume;
+    for (int bus = 0; bus < 3; bus++)
+        studio_set_gain(new_source, bus, studio_get_gain(source, bus));""")
+edit(s, "static inline void multiply_output_audio(", """
+void studio_set_gain(obs_source_t *source, int bus, int percent)
+{
+    if (source && bus >= 0 && bus < 3)
+        os_atomic_set_long(&source->studio_gain[bus], percent < 0 ? 0 : (percent > 100 ? 100 : percent));
+}
+
+int studio_get_gain(obs_source_t *source, int bus)
+{
+    return source && bus >= 0 && bus < 3 ? (int)os_atomic_load_long(&source->studio_gain[bus]) : 100;
+}
+
+static inline void multiply_output_audio(""")
+call = "apply_audio_volume(source, mixers, channels, sample_rate);"
+edit(s, call, call + """
+    for (size_t track = 0; track < 2; ++track) {
+        int percent = studio_get_gain(source, (int)track + 1);
+        if (percent != 100 && (mixers & source->audio_mixers & (1u << track)))
+            multiply_output_audio(source, track, channels, (float)percent / 100.0f);
+    }""", 2)
+edit("libobs/audio-monitoring/win32/wasapi-output.c", "float vol = source->user_volume;",
+     "float vol = source->user_volume * ((float)studio_get_gain(source, 0) / 100.0f);")
+for bus, name in enumerate(["monitor", "track1", "track2"]):
+    key = f'"kr4v3r_{name}"'
+    line = "obs_source_set_volume(source, (float)volume);"
+    edit("libobs/obs.c", line, line + f"""
+    obs_data_set_default_int(source_data, {key}, 100);
+    studio_set_gain(source, {bus}, (int)obs_data_get_int(source_data, {key}));""")
+    line = 'obs_data_set_double(source_data, "volume", volume);'
+    edit("libobs/obs.c", line, line + f"""
+    obs_data_set_int(source_data, {key}, studio_get_gain(source, {bus}));""")
+
+ui = "frontend/widgets/OBSBasic.cpp"
+headers = "QCheckBox QComboBox QDockWidget QGridLayout QInputDialog QLabel QLineEdit QMessageBox QPushButton QSignalBlocker QSlider QUrl QUrlQuery QUuid QVBoxLayout"
+edit(ui, '#include "OBSBasic.hpp"', '#include "OBSBasic.hpp"\n' +
+     '\n'.join(f'#include <{h}>' for h in headers.split()))
+edit(ui, 'setWindowTitle(QT_UTF8(name.str().c_str()));',
+     'setWindowTitle(QStringLiteral("KR4V3R Studio  •  ") + QT_UTF8(name.str().c_str()));')
+dock = Path(__file__).with_name("Studio.inc").read_text(encoding="utf-8")
+line = "OnEvent(OBS_FRONTEND_EVENT_FINISHED_LOADING);"
+edit(ui, line, "{\n" + dock + "\n}\n\t" + line)
+for path, content in files.items():
+    path.write_text(content, encoding="utf-8")
+print("Studio overlay installed", len(files), "files")

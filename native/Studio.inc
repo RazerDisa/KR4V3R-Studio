@@ -1,0 +1,160 @@
+// Injected into OBSBasic::OnFirstLoad, after the scene collection has loaded.
+auto *panel = new QDockWidget(QStringLiteral("KR4V3R Studio"), this);
+panel->setObjectName("KR4V3RStudioMixer");
+auto *body = new QWidget(panel);
+panel->setWidget(body);
+body->setStyleSheet("QWidget { color:#e7eef1; background:#10161b; } "
+    "QPushButton, QComboBox { background:#202e36; padding:6px; border-radius:5px; } "
+    "QPushButton:hover { background:#22514c; } "
+    "QSlider::groove:horizontal { height:5px; background:#374751; } "
+    "QSlider::sub-page:horizontal { background:#58e5c4; } "
+    "QSlider::handle:horizontal { background:#e9fff8; width:12px; margin:-5px 0; border-radius:6px; }");
+auto *layoutStudio = new QVBoxLayout(body);
+auto *gridStudio = new QGridLayout;
+layoutStudio->addLayout(gridStudio);
+auto *inputsStudio = new QComboBox(body);
+inputsStudio->setMinimumContentsLength(12);
+inputsStudio->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+auto *refreshStudio = new QPushButton(QStringLiteral("Обновить"), body);
+gridStudio->addWidget(inputsStudio, 0, 0, 1, 2);
+gridStudio->addWidget(refreshStudio, 0, 2);
+auto *monitorStudio = new QCheckBox(QStringLiteral("Слушать и выводить в эфир"), body);
+gridStudio->addWidget(monitorStudio, 1, 0, 1, 3);
+const QStringList labelsStudio{QStringLiteral("Наушники"), QStringLiteral("Дорожка 1"), QStringLiteral("Дорожка 2")};
+for (int bus = 0; bus < 3; ++bus) {
+    auto *slider = new QSlider(Qt::Horizontal, body);
+    slider->setRange(0, 100);
+    auto *valueLabel = new QLabel(body);
+    gridStudio->addWidget(new QLabel(labelsStudio.at(bus), body), bus+2, 0);
+    gridStudio->addWidget(slider, bus+2, 1);
+    gridStudio->addWidget(valueLabel, bus+2, 2);
+    connect(inputsStudio, &QComboBox::currentIndexChanged, slider, [=](int) {
+        const QSignalBlocker block(slider);
+        OBSSourceAutoRelease src = obs_get_source_by_uuid(inputsStudio->currentData().toString().toUtf8().constData());
+        slider->setEnabled(src != nullptr);
+        slider->setValue(studio_get_gain(src, bus));
+        valueLabel->setText(QString::number(slider->value()) + "%");
+    });
+    connect(slider, &QSlider::valueChanged, body, [this, inputsStudio, valueLabel, bus](int percent) {
+        OBSSourceAutoRelease src = obs_get_source_by_uuid(inputsStudio->currentData().toString().toUtf8().constData());
+        if (!src) return;
+        studio_set_gain(src, bus, percent);
+        valueLabel->setText(QString::number(percent) + "%");
+        SaveProject();
+    });
+}
+connect(inputsStudio, &QComboBox::currentIndexChanged, body, [=](int) {
+    OBSSourceAutoRelease src = obs_get_source_by_uuid(inputsStudio->currentData().toString().toUtf8().constData());
+    monitorStudio->setEnabled(src != nullptr);
+    monitorStudio->setChecked(src && obs_source_get_monitoring_type(src) == OBS_MONITORING_TYPE_MONITOR_AND_OUTPUT);
+});
+connect(monitorStudio, &QCheckBox::clicked, body, [this, inputsStudio](bool checked) {
+    OBSSourceAutoRelease src = obs_get_source_by_uuid(inputsStudio->currentData().toString().toUtf8().constData());
+    if (!src) return;
+    obs_source_set_monitoring_type(src, checked ? OBS_MONITORING_TYPE_MONITOR_AND_OUTPUT : OBS_MONITORING_TYPE_NONE);
+    SaveProject();
+});
+auto reloadStudio = [inputsStudio]() {
+    const auto previous = inputsStudio->currentData();
+    inputsStudio->clear();
+    inputsStudio->addItem(QStringLiteral("Выберите источник"));
+    obs_enum_sources([](void *data, obs_source_t *src) {
+        if (obs_source_get_output_flags(src) & OBS_SOURCE_AUDIO)
+            static_cast<QComboBox *>(data)->addItem(QString::fromUtf8(obs_source_get_name(src)),
+                                                   QString::fromUtf8(obs_source_get_uuid(src)));
+        return true;
+    }, inputsStudio);
+    const int idx = inputsStudio->findData(previous);
+    if (idx > 0) inputsStudio->setCurrentIndex(idx);
+};
+connect(refreshStudio, &QPushButton::clicked, body, reloadStudio);
+reloadStudio();
+auto *hintStudio = new QLabel(QStringLiteral("Уровни относительно основного микшера. Выберите дорожку 1 для эфира и 2 для записи в настройках вывода. Не захватывайте устройство мониторинга повторно."), body);
+hintStudio->setWordWrap(true);
+layoutStudio->addWidget(hintStudio);
+#ifdef BROWSER_AVAILABLE
+auto addStudioButton = [body, layoutStudio](const QString &title, auto callback) {
+    auto *btn = new QPushButton(title, body);
+    layoutStudio->addWidget(btn);
+    QObject::connect(btn, &QPushButton::clicked, body, callback);
+};
+auto openStudioDock = [this](const QString &title, const QString &url) {
+    if (!cef) {
+        QMessageBox::warning(this, title, QStringLiteral("Модуль браузера недоступен."));
+        return;
+    }
+    const int index = extraBrowserDockNames.indexOf(title);
+    if (index >= 0 && index < extraBrowserDocks.size()) {
+        extraBrowserDocks[index]->show();
+        extraBrowserDocks[index]->raise();
+        return;
+    }
+    AddExtraBrowserDock(title, url, QUuid::createUuid().toString(QUuid::Id128), true);
+};
+addStudioButton(QStringLiteral("Сборы • Donate Goal"), [openStudioDock]() {
+    openStudioDock(QStringLiteral("Donate Goal"), QStringLiteral("http://localhost:3777/"));
+});
+addStudioButton(QStringLiteral("Панель музыки"), [this, openStudioDock]() {
+    const QUrl url(QInputDialog::getText(this, QStringLiteral("Музыка"), QStringLiteral("HTTPS-адрес панели без ключа плеера")).trimmed());
+    if (!url.isValid() || url.host().isEmpty() || url.scheme() != "https" || url.hasQuery() ||
+        url.hasFragment() || !url.userInfo().isEmpty()) return;
+    openStudioDock(QStringLiteral("KR4V3R Music"), url.toString());
+});
+auto addStudioSource = [this, reloadStudio, inputsStudio](bool music) {
+    const QString title = music ? QStringLiteral("KR4V3R Music Player") : QStringLiteral("Donate Goal");
+    bool accepted = false;
+    const auto raw = QInputDialog::getText(this, title,
+        music ? QStringLiteral("Ссылка «Плеер» (ключ сохранится в файле сцены)") : QStringLiteral("Ссылка для OBS"),
+        music ? QLineEdit::Password : QLineEdit::Normal,
+        music ? QString() : QStringLiteral("http://localhost:3777/overlay"), &accepted);
+    if (!accepted) return;
+    const QUrl url(raw.trimmed(), QUrl::StrictMode);
+    const QUrlQuery query(url);
+    const bool valid = music ?
+        url.scheme() == "https" && url.path().endsWith("/overlay.html") &&
+        !query.queryItemValue("key").isEmpty() && query.queryItemValue("sound") == "1" &&
+        query.queryItemValue("view") == "0" :
+        url.scheme() == "http" && (url.host() == "localhost" || url.host() == "127.0.0.1") &&
+        url.port() == 3777 && url.path() == "/overlay";
+    if (!valid || !url.isValid() || url.host().isEmpty() || !url.userInfo().isEmpty() || url.hasFragment()) {
+        QMessageBox::warning(this, title, QStringLiteral("Проверьте ссылку для OBS."));
+        return;
+    }
+    auto target = GetCurrentScene();
+    if (!target) return;
+    const QString nameStudio = music ? title : title + " " + QUuid::createUuid().toString(QUuid::Id128).left(6);
+    OBSSourceAutoRelease existing = obs_get_source_by_name(nameStudio.toUtf8().constData());
+    if (existing) {
+        QMessageBox::information(this, title, QStringLiteral("Источник уже существует. Добавьте его как существующий источник."));
+        return;
+    }
+    OBSDataAutoRelease settingsStudio = obs_data_create();
+    obs_data_set_string(settingsStudio, "url", url.toEncoded().constData());
+    obs_data_set_int(settingsStudio, "width", music ? 640 : 1000);
+    obs_data_set_int(settingsStudio, "height", music ? 360 : 220);
+    obs_data_set_bool(settingsStudio, "reroute_audio", true);
+    obs_data_set_bool(settingsStudio, "shutdown", false);
+    OBSSourceAutoRelease created = obs_source_create("browser_source", nameStudio.toUtf8().constData(), settingsStudio, nullptr);
+    if (!created || !obs_source_get_output_flags(created)) {
+        QMessageBox::warning(this, title, QStringLiteral("Нет браузерного источника."));
+        return;
+    }
+    if (music) {
+        obs_source_set_audio_mixers(created, 3);
+        studio_set_gain(created, 0, 15);
+        studio_set_gain(created, 1, 60);
+        studio_set_gain(created, 2, 0);
+    }
+    if (!obs_scene_add(target, created)) {
+        QMessageBox::warning(this, title, QStringLiteral("Не удалось добавить источник."));
+        return;
+    }
+    reloadStudio();
+    inputsStudio->setCurrentIndex(inputsStudio->findData(QString::fromUtf8(obs_source_get_uuid(created))));
+    SaveProject();
+};
+addStudioButton(QStringLiteral("+ Сбор на сцену"), [addStudioSource]() { addStudioSource(false); });
+addStudioButton(QStringLiteral("+ Плеер заказов на сцену"), [addStudioSource]() { addStudioSource(true); });
+#endif
+layoutStudio->addStretch();
+AddDockWidget(panel, Qt::RightDockWidgetArea);
