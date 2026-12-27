@@ -1,0 +1,52 @@
+name: Test Russian speech through local PCM
+on:
+  push:
+    paths: ['.github/workflows/speech.yml','native/voice.py']
+permissions:
+  contents: read
+jobs:
+  sample:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y espeak-ng sox
+          for i in 120 150 175; do
+            espeak-ng -v ru -s $i -w phrase.wav 'сделай клип пожалуйста'
+            sox phrase.wav -r 48000 -b 16 -c 1 -t raw "$i.pcm" pad 0.3 2
+          done
+          espeak-ng -v ru -w phrase.wav 'сейчас мы играем в другую игру'
+          sox phrase.wav -r 48000 -b 16 -c 1 -t raw negative.pcm pad 0.3 2
+      - uses: actions/upload-artifact@v4
+        with:
+          name: synthetic-ru
+          path: '*.pcm'
+  recognize:
+    needs: sample
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: synthetic-ru
+      - run: ./native/voice.ps1
+      - shell: python
+        run: |
+          import subprocess,pathlib
+          path=pathlib.Path("package/services/voice").resolve()
+          def detect(buf):
+              run=subprocess.run([str(path/"python.exe"),"-I","voice.py","48000","клип"],cwd=path,input=buf,capture_output=True,timeout=60,check=True)
+              print(run.stdout)
+              assert run.stdout.startswith(b'READY')
+              return run.stdout.count(b'CLIP')
+          assert detect(pathlib.Path("negative.pcm").read_bytes())==0
+          found=0
+          for rate in [120,150,175]:
+              data=pathlib.Path(str(rate)+".pcm").read_bytes()
+              if detect(data)==1:
+                  assert detect(data+data)==1
+                  found+=1
+          print("Detected",found,"of 3")
+          assert found>0
