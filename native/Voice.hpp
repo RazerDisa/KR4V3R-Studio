@@ -15,7 +15,7 @@ namespace StudioEngine {
 class VoiceCapture final : public QObject {
     QProcess decoder;
     QMutex guard;
-    QByteArray pending;
+    QByteArray pending, outgoing;
     obs_source_t *source=nullptr;
     QPointer<QProcess> service;
     QLabel *status;
@@ -87,13 +87,12 @@ class VoiceCapture final : public QObject {
             return;
         }
         if(!ready)return;
-        QByteArray block;
+        outgoing.clear();
         {
             QMutexLocker<QMutex> lock(&guard);
-            block=pending;
-            pending.clear();
+            outgoing.swap(pending);
         }
-        if(!block.isEmpty() && decoder.bytesToWrite()<48000)decoder.write(block);
+        if(!outgoing.isEmpty() && decoder.bytesToWrite()<48000)decoder.write(outgoing);
         if(cooldown.isValid() && cooldown.elapsed()>15000){
             cooldown.invalidate();
             status->setText(QStringLiteral("Слушаю • «%1»").arg(keyword));
@@ -102,6 +101,8 @@ class VoiceCapture final : public QObject {
 public:
     VoiceCapture(QProcess *worker,QLabel *label,const QString &dir):QObject(worker),service(worker),status(label)
     {
+        pending.reserve(81920);
+        outgoing.reserve(81920);
         decoder.setWorkingDirectory(dir+"voice/");
         decoder.setStandardErrorFile(QProcess::nullDevice());
         connect(&decoder,&QProcess::errorOccurred,this,[this](QProcess::ProcessError){if(source)failed=true;});
