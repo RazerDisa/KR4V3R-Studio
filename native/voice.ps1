@@ -1,0 +1,21 @@
+$ErrorActionPreference = 'Stop'
+$voice = New-Item -ItemType Directory -Force package/services/voice
+function Get-Zip($url,$file,$dest) {
+    curl.exe -fsSL --retry 3 --max-time 150 $url -o $file
+    if ($LASTEXITCODE) {throw "Download failed: $url"}
+    Get-FileHash $file | Format-List
+    Expand-Archive $file -DestinationPath $dest -Force
+}
+Get-Zip 'https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip' python.zip $voice.FullName
+$wheel = (Invoke-RestMethod https://pypi.org/pypi/vosk/0.3.45/json).urls | Where-Object filename -like '*win_amd64.whl'
+if (!$wheel) {throw 'No Vosk wheel'}
+curl.exe -fsSL --retry 3 $wheel.url -o vosk.zip
+if ((Get-FileHash vosk.zip).Hash -ne $wheel.digests.sha256) {throw 'Invalid wheel'}
+Expand-Archive vosk.zip -DestinationPath $voice.FullName
+Get-Zip 'https://alphacephei.com/vosk/models/vosk-model-small-ru-0.22.zip' model.zip $voice.FullName
+Copy-Item native/voice.py $voice.FullName
+Push-Location $voice.FullName
+try {
+    ./python.exe -I voice.py 48000 клип --test
+    if ($LASTEXITCODE) {throw 'Voice smoke test failed'}
+} finally { Pop-Location }

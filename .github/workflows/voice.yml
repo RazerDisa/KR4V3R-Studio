@@ -1,0 +1,15 @@
+name: Check offline speech runtime
+on:
+  push:
+    branches: ['redesign/0.8.0']
+    paths: ['native/voice.py','native/voice.ps1']
+permissions:
+  contents: read
+jobs:
+  voice:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: ./native/voice.ps1
