@@ -22,7 +22,14 @@ def main():
     model = bind('model_new', ptr, string)(b'vosk-model-small-ru-0.22')
     if not model:
         raise RuntimeError('Model unavailable')
-    rec = bind('recognizer_new', ptr, ptr, c.c_float)(model, rate)
+    lookup = bind('model_find_word', integer, ptr, string)
+    if lookup(model,key.encode()) < 0:
+        print('UNKNOWN',flush=True)
+        if '--test' in sys.argv:
+            raise RuntimeError('Missing default keyword')
+        return
+    grammar = json.dumps([key, '[unk]'],ensure_ascii=False).encode()
+    rec = bind('recognizer_new_grm', ptr, ptr, c.c_float, string)(model, rate, grammar)
     if not rec:
         raise RuntimeError('Recognizer unavailable')
     bind('recognizer_set_words', None, ptr, integer)(rec, 1)

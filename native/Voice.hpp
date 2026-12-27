@@ -20,7 +20,7 @@ class VoiceCapture final : public QObject {
     QPointer<QProcess> service;
     QLabel *status;
     QString keyword, uuid;
-    bool enabled=false, ready=false, failed=false;
+    bool enabled=false, ready=false, failed=false, unknown=false;
     QElapsedTimer cooldown;
 
     static void audio(void *ctx, obs_source_t *, const audio_data *data, bool muted)
@@ -65,6 +65,7 @@ class VoiceCapture final : public QObject {
         if(!live() || failed || (source && !usable())){
             stop();
             status->setText(!enabled?QStringLiteral("Голосовые клипы выключены"):
+                unknown?QStringLiteral("Слова нет в словаре. Снимите галочку и выберите другое слово"):
                 failed?QStringLiteral("Ошибка распознавания. Выключите и включите функцию"):
                 !panel?QStringLiteral("Запустите Stream Panel"):
                 !live()?QStringLiteral("Ожидание эфира"):QStringLiteral("Микрофон недоступен или выключен"));
@@ -111,7 +112,8 @@ public:
             while(decoder.canReadLine()){
                 const auto line=decoder.readLine().trimmed();
                 if(!live() || !usable())continue;
-                if(line=="READY"){
+                if(line=="UNKNOWN"){unknown=true;failed=true;}
+                else if(line=="READY"){
                     ready=true;
                     status->setText(QStringLiteral("Слушаю • «%1»").arg(keyword));
                 }else if(line=="CLIP" && ready && (!cooldown.isValid() || cooldown.elapsed()>=15000)){
@@ -135,6 +137,7 @@ public:
         uuid=id;
         keyword=word;
         failed=false;
+        unknown=false;
     }
 };
 }
