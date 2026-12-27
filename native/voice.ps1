@@ -3,7 +3,8 @@ $voice = New-Item -ItemType Directory -Force package/services/voice
 function Get-Zip($url,$file,$dest) {
     curl.exe -fsSL --retry 3 --max-time 150 $url -o $file
     if ($LASTEXITCODE) {throw "Download failed: $url"}
-    Get-FileHash $file | Format-List
+    $expected = if ($file -eq 'python.zip') {'4ACBED6DD1C744B0376E3B1CF57CE906F9DC9E95E68824584C8099A63025A3C3'} else {'961D5FF98A17F4AA6DE69864D0AA71FA5BAC682301D2B5D17A3F24C5C99A46D4'}
+    if ((Get-FileHash $file).Hash -ne $expected) { throw "Checksum mismatch: $file" }
     Expand-Archive $file -DestinationPath $dest -Force
 }
 Get-Zip 'https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip' python.zip $voice.FullName

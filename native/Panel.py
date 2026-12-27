@@ -191,3 +191,16 @@ for i,line in enumerate(lines):
     else:
         lines[i]=line.replace('OBS не подключён','Studio не подключена').replace('OBS подключён','Studio подключена').replace('к OBS…','к Studio…').replace('в OBS','в Studio').replace('сцене OBS','сцене Studio')
 app.write_text('\n'.join(lines)+'\n',encoding='utf8')
+
+# A dedicated native event requests a real Twitch clip without changing chat preferences.
+change('../lib/clip-requests.js', "async add({ phrase =", "async add({ studioClip = false, phrase =")
+change('../lib/clip-requests.js', "if (st.clip) {", "if (studioClip || st.clip) {")
+change('../lib/panel-server.js', "  twitch.on('event', (ev) => highlights.onEvent(ev));", """
+  obs.on('event', (type, payload) => {
+    if (type !== 'StudioVoiceClip' || !obs.connected || !/^[а-яё]{2,32}$/u.test(payload?.word || '')) return;
+    if (!twitch.user) return notice('Голосовые клипы требуют входа в Twitch');
+    addClipRequest({ source: 'voice', phrase: payload.word, studioClip: true })
+      .then(r => { if (r && !r.clip) notice('Клип не создан. Проверьте права Twitch и настройки записи эфира.'); })
+      .catch(() => notice('Ошибка голосового клипа Twitch'));
+  });
+  twitch.on('event', (ev) => highlights.onEvent(ev));""")

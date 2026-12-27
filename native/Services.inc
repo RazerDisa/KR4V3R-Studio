@@ -22,6 +22,56 @@ for (int i = 0; i < 2; ++i) {
     const auto baseDir = QCoreApplication::applicationDirPath() + "/../../services/";
     worker->setWorkingDirectory(baseDir);
     if(!i){
+        auto *listen=new QCheckBox(QStringLiteral("Голосовые клипы Twitch"),body);
+        auto *mic=new QComboBox(body);
+        auto *refreshMic=new QPushButton(QStringLiteral("Обновить список"),body);
+        auto *word=new QLineEdit(updatePrefs->value("voice/word",QStringLiteral("клип")).toString(),body);
+        word->setMaxLength(32);
+        auto *hint=new QLabel(body);
+        hint->setWordWrap(true);
+        auto *voice=new StudioEngine::VoiceCapture(worker,hint,baseDir);
+        servicesStudio->addWidget(listen,7,0,1,2);
+        servicesStudio->addWidget(mic,8,0);
+        servicesStudio->addWidget(refreshMic,8,1);
+        servicesStudio->addWidget(new QLabel(QStringLiteral("Слово активации"),body),9,0);
+        servicesStudio->addWidget(word,9,1);
+        servicesStudio->addWidget(hint,10,0,1,2);
+        listen->setToolTip(QStringLiteral("Локальное распознавание в эфире. Нужен вход в Twitch. Любой голос с этого входа может создать клип. Для изменения настроек снимите галочку."));
+        auto reloadMic=[mic,updatePrefs](){
+            const QString selected=mic->currentData().toString().isEmpty()?updatePrefs->value("voice/mic").toString():mic->currentData().toString();
+            mic->clear();
+            mic->addItem(QStringLiteral("Выберите микрофон"));
+            obs_enum_sources([](void *data,obs_source_t *src){
+                if(QByteArray(obs_source_get_unversioned_id(src))=="wasapi_input_capture")
+                    static_cast<QComboBox *>(data)->addItem(QString::fromUtf8(obs_source_get_name(src)),QString::fromUtf8(obs_source_get_uuid(src)));
+                return true;
+            },mic);
+            mic->setCurrentIndex(qMax(0,mic->findData(selected)));
+        };
+        reloadMic();
+        connect(refreshMic,&QPushButton::clicked,body,reloadMic);
+        connect(listen,&QCheckBox::toggled,body,[listen,mic,word,refreshMic,voice,updatePrefs,worker,toggle](bool on){
+            const auto key=word->text().trimmed().toLower();
+            if(on && (!mic->currentIndex() || !QRegularExpression(QStringLiteral("^[а-яё]{2,32}$")).match(key).hasMatch())){
+                listen->setChecked(false);
+                listen->setText(QStringLiteral("Укажите микрофон и одно русское слово"));
+                return;
+            }
+            listen->setText(QStringLiteral("Голосовые клипы Twitch"));
+            mic->setEnabled(!on);
+            refreshMic->setEnabled(!on);
+            word->setEnabled(!on);
+            updatePrefs->setValue("voice/on",on);
+            if(on){
+                updatePrefs->setValue("voice/mic",mic->currentData());
+                updatePrefs->setValue("voice/word",key);
+                if(worker->state()==QProcess::NotRunning)toggle->click();
+            }
+            updatePrefs->sync();
+            voice->configure(on,mic->currentData().toString(),key);
+        });
+        if(updatePrefs->value("voice/on",false).toBool())
+            QTimer::singleShot(2200,listen,[listen,reloadMic](){reloadMic();listen->setChecked(true);});
         auto *category = new QPushButton(QStringLiteral("Автокатегория Twitch"),body);
         category->setObjectName("StudioCategory");
         servicesStudio->addWidget(category,6,0,1,2);

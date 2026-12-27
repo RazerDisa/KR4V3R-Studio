@@ -78,10 +78,12 @@ jobs:
           persist-credentials: false
       - run: ./native/package.ps1
         shell: pwsh
+      - run: node --check package/services/panel/lib/panel-server.js
+      - run: node tests/voice.mjs package/services/panel
       - run: node tests/category.mjs package/services/panel
       - uses: actions/upload-artifact@v4
         with:
-          name: KR4V3R-Studio-0.8.3-windows-x64
+          name: KR4V3R-Studio-0.8.4-windows-x64
           path: |
             package/
             !package/**/*.pdb

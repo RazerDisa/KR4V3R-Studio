@@ -10,7 +10,7 @@ const api='https://api.github.com/repos/RazerDisa/KR4V3R-Studio/releases';
 const limit=48*1024*1024;
 const hash=b=>createHash('sha256').update(b).digest('hex');
 const lock=root=>hash(fs.readFileSync(path.join(root,'package-lock.json')));
-export const filename=(mode,v)=>'studio-'+mode+'-api2-r'+v+'.json.gz';
+export const filename=(mode,v)=>'studio-'+mode+'-api3-r'+v+'.json.gz';
 const entry=mode=>mode==='panel'?'lib/panel-server.js':'lib/app.js';
 
 export function pack(root,mode,v=revision){
@@ -31,7 +31,7 @@ export function pack(root,mode,v=revision){
   return bytes;
 }
 
-const cache=root=>path.join(root,'.studio-api2-'+lock(root).slice(0,16));
+const cache=root=>path.join(root,'.studio-api3-'+lock(root).slice(0,16));
 export function choose(root,mode,enabled=true){
   if(enabled){
     try{
@@ -108,8 +108,8 @@ export async function check(root,mode,request=fetch){
   const current=choose(root,mode);
   const versions=[];
   for(const r of releases){
-    if(r.draft||!(r.tag_name==='v0.8.3'||/^modules-api2-r[1-9]\d{0,8}$/.test(r.tag_name)))continue;
-    const v=r.tag_name==='v0.8.3'?1:Number(r.tag_name.split('-r').pop());
+    if(r.draft||!(r.tag_name==='v0.8.4'||/^modules-api3-r[1-9]\d{0,8}$/.test(r.tag_name)))continue;
+    const v=r.tag_name==='v0.8.4'?1:Number(r.tag_name.split('-r').pop());
     const asset=r.assets.find(a=>a.name===filename(mode,v)&&a.state==='uploaded');
     if(asset&&v>current.v&&Number.isSafeInteger(asset.id)&&asset.size<=limit&&asset.digest)
       versions.push({v,asset});

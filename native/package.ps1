@@ -37,3 +37,5 @@ foreach ($name in @('panel','donate')) {
         if ($LASTEXITCODE) { throw "Install failed for $name" }
     } finally { Pop-Location }
 }
+
+& ./native/voice.ps1
