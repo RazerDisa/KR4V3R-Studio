@@ -30,12 +30,12 @@ jobs:
           fi
           portable=KR4V3R-Studio-0.8.6-windows-x64.zip
           setup=KR4V3R-Studio-Setup-x64.exe
-          gh api repos/$GH_REPO/actions/artifacts/18036965439/zip > installer.zip
-          gh api repos/$GH_REPO/actions/artifacts/18035823977/zip > "$portable"
-          gh api repos/$GH_REPO/actions/artifacts/18036038023/zip > modules.zip
-          echo "9880c4191490a60cb03288ded2c20895ef39785df0a0bd8b60dc89c8c927556c  installer.zip" | sha256sum -c -
-          echo "934f03d3834da7e698a4fa6a9703f39584737a848571e072985b094982cfe1a4  $portable" | sha256sum -c -
-          echo "a8c10df2de7ca2e46408c775e44ab549285f4fc5dc27e1797dae965aa94e97bf  modules.zip" | sha256sum -c -
+          gh api repos/$GH_REPO/actions/artifacts/18035823977/zip > installer.zip
+          gh api repos/$GH_REPO/actions/artifacts/18036038023/zip > "$portable"
+          gh api repos/$GH_REPO/actions/artifacts/18036965439/zip > modules.zip
+          echo "934f03d3834da7e698a4fa6a9703f39584737a848571e072985b094982cfe1a4  installer.zip" | sha256sum -c -
+          echo "a8c10df2de7ca2e46408c775e44ab549285f4fc5dc27e1797dae965aa94e97bf  $portable" | sha256sum -c -
+          echo "9880c4191490a60cb03288ded2c20895ef39785df0a0bd8b60dc89c8c927556c  modules.zip" | sha256sum -c -
           unzip -q modules.zip studio-panel-api3-r1.json.gz studio-donate-api3-r1.json.gz
           gzip -t studio-*.json.gz
           unzip -q installer.zip "$setup" SHA256.txt
