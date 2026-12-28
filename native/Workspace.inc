@@ -272,10 +272,17 @@ auto *homeKey = nav(0,QStringLiteral("Эфир"),QStringLiteral("Эфир и ч�
 homeKey->setChecked(true);
 // STUDIO_EDITOR
 // STUDIO_PAGES
+auto *sceneKey=nav(1,QStringLiteral("Сцены"),QStringLiteral("Редактор сцены"),[this,showPage,inspector]() {
+    showPage(QStringLiteral("Сцены"),{ui->scenesDock,ui->sourcesDock,inspector});
+});
+sceneKey->setObjectName("StudioScenesKey");
+nav(9,QStringLiteral("Источники"),QStringLiteral("Управление источниками"),[this,showPage,inspector](){
+    showPage(QStringLiteral("Источники"),{ui->sourcesDock,inspector});
+});
 // STUDIO_PREVIEW
 nav(10,QStringLiteral("Записи"),QStringLiteral("Открыть папку записей"),[this](){ui->actionShow_Recordings->trigger();});
 #ifdef BROWSER_AVAILABLE
-auto localPanel=[this,body,openStudioDock,showDockStudio,panel](bool donate,bool category=false){
+auto localPanel=[body,openStudioDock,openPage,panel,epoch](bool donate,bool category=false){
     const QString service=donate?"donate":"panel";
     auto *worker=body->findChild<QProcess *>("StudioLocal"+service);
     auto *start=body->findChild<QPushButton *>("StudioStart"+service);
@@ -287,14 +294,15 @@ auto localPanel=[this,body,openStudioDock,showDockStudio,panel](bool donate,bool
     };
     if(worker->state()==QProcess::Running&&worker->property("ready").toBool()){open();return;}
     if(worker->state()==QProcess::NotRunning)start->click();
-    if(worker->property("waiting").toBool())return;
-    worker->setProperty("waiting",true);
+    const unsigned ticket=++*epoch;
+
     auto *waiter=new QTimer(worker);
-    connect(waiter,&QTimer::timeout,worker,[open,worker,waiter,showDockStudio,panel,retries=50]()mutable{
+    connect(waiter,&QTimer::timeout,worker,[open,worker,waiter,openPage,panel,ticket,epoch,retries=50]()mutable{
+        if(ticket!=*epoch){waiter->stop();waiter->deleteLater();return;}
         if(worker->state()!=QProcess::NotRunning&&!worker->property("ready").toBool()&&--retries>0)return;
-        worker->setProperty("waiting",false);waiter->stop();waiter->deleteLater();
+        waiter->stop();waiter->deleteLater();
         if(worker->state()==QProcess::Running&&worker->property("ready").toBool())open();
-        else showDockStudio(panel);
+        else openPage(panel);
     });
     waiter->start(200);
 };
@@ -302,17 +310,16 @@ if(auto *categoryButton=body->findChild<QPushButton *>("StudioCategory"))
     connect(categoryButton,&QPushButton::clicked,body,[localPanel](){localPanel(false,true);});
 nav(11,QStringLiteral("Озвучка и алерты"),QStringLiteral("Озвучка, алерты и награды"),[localPanel](){localPanel(false);});
 nav(4,QStringLiteral("Сборы"),QStringLiteral("Сборы Donate Goal"),[localPanel](){localPanel(true);});
-nav(5,QStringLiteral("Музыка"),QStringLiteral("Музыкальный менеджер"),[this,providerBox,openMusicPanelStudio,panel,showDockStudio,scrollStudio]() {
-    if (extraBrowserDockNames.contains(providerBox->currentText())) {
-        openMusicPanelStudio();
-        return;
-    }
-    showDockStudio(panel);
-    scrollStudio->verticalScrollBar()->setValue(qMax(0,providerBox->y()-62));
-    providerBox->setFocus();
+auto *musicKey=nav(5,QStringLiteral("Музыка"),QStringLiteral("Музыка и заказы"),[providerBox,panel,openPage,scrollStudio]() {
+    openPage(panel);
+    QTimer::singleShot(0,providerBox,[scrollStudio,providerBox](){
+        scrollStudio->verticalScrollBar()->setValue(qMax(0,providerBox->y()-62));
+        providerBox->setFocus();
+    });
 });
 #endif
-nav(6,QStringLiteral("Статистика"),QStringLiteral("Статистика"),[this,showDockStudio]() {showDockStudio(statsDock);});
+auto *statsKey=nav(6,QStringLiteral("Статистика"),QStringLiteral("Статистика"),[this,openPage]() {openPage(statsDock);});
+Q_UNUSED(statsKey);
 // PERFORMANCE_UI
 nav(7,QStringLiteral("Настройки"),QStringLiteral("Настройки"),[this]() {ui->action_Settings->trigger();});
 
@@ -371,9 +378,8 @@ if (!prefs->value("workspace/layout21",false).toBool()) {
 // CI launches a clean portable profile and collects a single window-only layout check.
 if (qEnvironmentVariable("KR4V3R_UI_CHECK") == "1") {
 #ifdef BROWSER_AVAILABLE
-    QTimer::singleShot(10000,this,[this,panel,providerBox,scrollStudio]() {
-        panel->show();
-        panel->raise();
+    QTimer::singleShot(10000,this,[this,musicKey,providerBox,scrollStudio]() {
+        musicKey->click();
         scrollStudio->verticalScrollBar()->setValue(qMax(0,providerBox->y()-62));
         QTimer::singleShot(500,this,[this,providerBox]() {
             if (providerBox->isVisible() && providerBox->count()==4)

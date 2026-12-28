@@ -28,4 +28,42 @@ if(qEnvironmentVariable("KR4V3R_UI_CHECK")=="1"){
     QTimer::singleShot(28500,this,[this,layoutKey](){
         grab().save("studio-editor.png");layoutKey->click();
     });
+
+    if(qEnvironmentVariableIsSet("GITHUB_ACTIONS")){
+        QTimer::singleShot(30300,this,[this,mixKey,floatPage,pageHost,matrixDock](){
+            mixKey->click();
+            if(!pageHost->isAncestorOf(matrixDock)||matrixDock->isFloating())return;
+            floatPage->click();
+            qApp->setProperty("studioKeepDocks",true);
+            QTimer::singleShot(600,this,[this](){showMinimized();});
+            QTimer::singleShot(1400,this,[this,matrixDock](){
+#ifdef _WIN32
+                const HWND h=reinterpret_cast<HWND>(matrixDock->winId());
+                if(isMinimized()&&matrixDock->isFloating()&&IsWindowVisible(h)&&!IsIconic(h))
+                    blog(LOG_INFO,"Studio independent dock verified");
+#endif
+                showNormal();
+                qApp->setProperty("studioKeepDocks",false);
+                matrixDock->hide();
+            });
+        });
+        QTimer::singleShot(32400,this,[deckKey,pageHost,deck,floatPage,statsKey,homeKey](){
+            deckKey->click();
+            if(!pageHost->isAncestorOf(deck))return;
+            floatPage->click();
+            if(!deck->isFloating())return;
+            deck->hide();
+            statsKey->click();
+            if(pageHost->isVisible())blog(LOG_INFO,"Studio page navigation verified");
+            homeKey->click();
+        });
+#ifdef BROWSER_AVAILABLE
+        QTimer::singleShot(33600,this,[this,openStudioDock,pageHost](){
+            openStudioDock(QStringLiteral("Stream Panel TTS"),QStringLiteral("http://127.0.0.1:3000/tts/"));
+            const auto idx=extraBrowserDockNames.indexOf(QStringLiteral("Stream Panel TTS"));
+            if(idx>=0 && pageHost->isAncestorOf(extraBrowserDocks[idx].get()))blog(LOG_INFO,"Studio embedded browser verified");
+        });
+        QTimer::singleShot(35400,this,[homeKey](){homeKey->click();});
+#endif
+    }
 }

@@ -1,0 +1,43 @@
+#pragma once
+#include <QSplitter>
+#include <QWindow>
+#include <QMainWindow>
+#ifdef _WIN32
+#include <windows.h>
+#endif
+class StudioDockPolicy final : public QObject {
+    QMainWindow *owner;
+    void sync(){
+#ifdef _WIN32
+        const bool keep=qApp->property("studioKeepDocks").toBool();
+        for(auto *dock:owner->findChildren<QDockWidget *>(QString(),Qt::FindDirectChildrenOnly)){
+            if(!dock->isFloating()||!dock->isVisible()||!dock->windowHandle())continue;
+            const auto handle=reinterpret_cast<HWND>(dock->winId());
+            const auto parent=reinterpret_cast<HWND>(owner->winId());
+            if(!IsWindow(handle) || (GetWindowLongPtrW(handle,GWL_STYLE)&WS_CHILD))continue;
+            const auto current=GetWindow(handle,GW_OWNER);
+            if(keep && current==parent){
+                SetWindowLongPtrW(handle,GWLP_HWNDPARENT,0);
+                dock->setProperty("studioUnowned",true);
+            }else if(!keep && dock->property("studioUnowned").toBool()){
+                if(!current)SetWindowLongPtrW(handle,GWLP_HWNDPARENT,reinterpret_cast<LONG_PTR>(parent));
+                dock->setProperty("studioUnowned",false);
+            }
+        }
+#endif
+    }
+public:
+    std::function<void()> beforeClose;
+    explicit StudioDockPolicy(QMainWindow *mainWindow):QObject(mainWindow),owner(mainWindow){
+        QSettings cfg(QCoreApplication::applicationDirPath()+"/../../config/studio-deck.ini",QSettings::IniFormat);
+        qApp->setProperty("studioKeepDocks",cfg.value("workspace/keepDocks",false));
+        auto *timer=new QTimer(this);
+        connect(timer,&QTimer::timeout,this,[this](){sync();});
+        timer->start(200);
+    }
+    bool eventFilter(QObject *,QEvent *event) override {
+        if(event->type()==QEvent::Close && beforeClose)beforeClose();
+        if(event->type()==QEvent::WindowStateChange)sync();
+        return false;
+    }
+};

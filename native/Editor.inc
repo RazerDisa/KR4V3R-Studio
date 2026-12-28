@@ -105,11 +105,3 @@ connect(updateProp,&QTimer::timeout,inspector,[this,editors,picked,inspector](){
 connect(inspector,&QDockWidget::visibilityChanged,inspector,[updateProp](bool visible){
     if(visible)updateProp->start(230);else updateProp->stop();
 });
-auto *sceneKey=nav(1,QStringLiteral("Сцены"),QStringLiteral("Редактор сцены"),[this,showDockStudio,inspector]() {
-    showDockStudio(ui->scenesDock);showDockStudio(ui->sourcesDock);showDockStudio(inspector);
-});
-sceneKey->setObjectName("StudioScenesKey");
-nav(9,QStringLiteral("Источники"),QStringLiteral("Добавить источник"),[this,showDockStudio](){
-    showDockStudio(ui->sourcesDock);
-    ui->actionAddSource->trigger();
-});

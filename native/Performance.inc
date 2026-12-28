@@ -1,5 +1,11 @@
 // Display work only. Never change OBS output FPS, encoder or audio.
-auto *perf = new QDialog(this);
+auto *perfDock=new QDockWidget(QStringLiteral("Нагрузка"),this);
+perfDock->setObjectName("StudioPerformance");
+auto *perf = new QDialog(perfDock,Qt::Widget);
+perf->setWindowFlags(Qt::Widget);
+perfDock->setWidget(perf);
+AddDockWidget(perfDock,Qt::RightDockWidgetArea);
+perfDock->hide();
 perf->setWindowTitle(QStringLiteral("KR4V3R Studio  •  Производительность"));
 perf->resize(780,570);
 auto *perfLayout = new QVBoxLayout(perf);
@@ -53,7 +59,7 @@ notice->setWordWrap(true);
 perfLayout->addWidget(notice);
 auto *perfClose = new QPushButton(QStringLiteral("Готово"),perf);
 perfLayout->addWidget(perfClose);
-connect(perfClose,&QPushButton::clicked,perf,&QDialog::accept);
+connect(perfClose,&QPushButton::clicked,perf,[perfDock,homeKey,pageHost](){if(pageHost->isAncestorOf(perfDock))homeKey->click();else perfDock->hide();});
 auto applyMode = [prefs,desc,beat](int index) {
     const int limit = index==0 ? 15 : index==1 ? 30 : 0;
     studio_set_browser_limit(limit);
@@ -148,10 +154,10 @@ connect(poll,&QTimer::timeout,perf,[perf,tabs,sources,summary,meters,metricValue
     metricValues[5]->setText(QString::number(obs_get_lagged_frames()));
     summary->setText(QStringLiteral("Всего кадров %1. CPU и память основного процесса. GPU показывает самый загруженный движок процесса.").arg(obs_get_total_frames()));
 });
-auto *perfKey=nav(8,QStringLiteral("Нагрузка"),QStringLiteral("Производительность"),[perf,meters,poll,profileTab,tabs]() {
+auto *perfKey=nav(8,QStringLiteral("Нагрузка"),QStringLiteral("Производительность"),[perf,meters,poll,profileTab,tabs,openPage,perfDock]() {
     if (!*meters) *meters=std::make_unique<StudioMetrics>();
     perf->show();
-    perf->raise();
+    openPage(perfDock);
     profileTab(tabs->currentIndex());
     poll->start();
 });
@@ -162,9 +168,9 @@ if (qEnvironmentVariable("KR4V3R_UI_CHECK")=="1") {
         mode->setCurrentIndex(0);
         tabs->setCurrentIndex(1);
     });
-    QTimer::singleShot(18500,perf,[perf,mode]() {
+    QTimer::singleShot(18500,perf,[perf,mode,homeKey]() {
         if (studio_browser_limit()==15) perf->grab().save(QStringLiteral("studio-sources.png"));
         mode->setCurrentIndex(1);
-        perf->accept();
+        homeKey->click();
     });
 }

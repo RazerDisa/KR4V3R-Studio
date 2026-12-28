@@ -18,7 +18,13 @@
     studioHeadingRow->addWidget(studioSectionName,1);
     auto *studioCaption=new QLabel(QStringLiteral("KR4V3R Studio"),studioHeading);
     studioCaption->setStyleSheet("color:#9eafb9;font-weight:600;");
+    auto *keepDocks=new QCheckBox(QStringLiteral("Не сворачивать плавающие док-панели вместе со Studio"),studioHeading);
+    keepDocks->setObjectName("StudioKeepDocks");
+    keepDocks->setToolTip(QStringLiteral("Отдельные окна остаются видимыми при обычном сворачивании. Закреплённые панели сворачиваются вместе с главным окном."));
+    keepDocks->setChecked(qApp->property("studioKeepDocks").toBool());
+    studioHeadingRow->addWidget(keepDocks);
     studioHeadingRow->addWidget(studioCaption);
+    connect(keepDocks,&QCheckBox::toggled,this,[this](){ui->buttonBox->button(QDialogButtonBox::Apply)->setEnabled(true);});
     ui->verticalLayout_32->setContentsMargins(16,12,16,16);
     ui->verticalLayout_32->insertWidget(0,studioHeading);
     connect(ui->listWidget,&QListWidget::currentTextChanged,studioSectionName,&QLabel::setText);

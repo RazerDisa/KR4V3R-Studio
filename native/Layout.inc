@@ -1,6 +1,16 @@
-auto *layoutKey=nav(12,QStringLiteral("Панели"),QStringLiteral("Редактор рабочего пространства"),[this,prefs,arrangeStudio,openStudioDock](){
-    if(auto *existing=findChild<QDialog *>("StudioLayoutWindow")){existing->raise();existing->activateWindow();return;}
-    auto &dialog=*new QDialog(this);
+auto *layoutDock=new QDockWidget(QStringLiteral("Панели"),this);
+layoutDock->setObjectName("StudioLayoutDock");
+AddDockWidget(layoutDock,Qt::RightDockWidgetArea);
+layoutDock->hide();
+auto *layoutKey=nav(12,QStringLiteral("Панели"),QStringLiteral("Редактор рабочего пространства"),[this,prefs,arrangeStudio,openStudioDock,layoutDock,openPage,closePage,pageHost](){
+    if(auto *existing=findChild<QDialog *>("StudioLayoutWindow")){openPage(layoutDock);existing->show();return;}
+    auto &dialog=*new QDialog(layoutDock);
+    dialog.setWindowFlags(Qt::Widget);
+    layoutDock->setWidget(&dialog);
+    connect(&dialog,&QDialog::finished,layoutDock,[layoutDock,pageHost,closePage](int){
+        if(pageHost->isAncestorOf(layoutDock))closePage();
+        layoutDock->hide();
+    });
     dialog.setObjectName("StudioLayoutWindow");dialog.setAttribute(Qt::WA_DeleteOnClose);
     dialog.setWindowTitle(QStringLiteral("Рабочее пространство"));
     dialog.resize(qMin(width()-40,1100),qMin(height()-50,670));
@@ -38,13 +48,14 @@ auto *layoutKey=nav(12,QStringLiteral("Панели"),QStringLiteral("Редак
     auto *screenPreview=new QLabel;
     screenPreview->setMinimumSize(320,210);screenPreview->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Ignored);
     screenPreview->setAlignment(Qt::AlignCenter);
-    auto update=[this,screenPreview](){screenPreview->setPixmap(grab().scaled(qMax(350,screenPreview->width()-10),qMax(250,screenPreview->height()-10),Qt::KeepAspectRatio,Qt::SmoothTransformation));};
+    const auto layoutSnapshot=grab();
+    auto update=[layoutSnapshot,screenPreview](){screenPreview->setPixmap(layoutSnapshot.scaled(qMax(350,screenPreview->width()-10),qMax(250,screenPreview->height()-10),Qt::KeepAspectRatio,Qt::SmoothTransformation));};
     update();columns->addWidget(screenPreview,2);
     auto *area=new QScrollArea;area->setWidgetResizable(true);
     auto *choices=new QWidget;auto *list=new QVBoxLayout(choices);
     list->addWidget(new QLabel(QStringLiteral("Видимые панели")));
     for(auto *w:findChildren<QDockWidget *>(QString(),Qt::FindDirectChildrenOnly)){
-        if(w->windowTitle().isEmpty())continue;
+        if(w==layoutDock||w->windowTitle().isEmpty())continue;
         auto *check=new QCheckBox(w->windowTitle());
         check->setChecked(!w->isHidden());list->addWidget(check);
         connect(check,&QCheckBox::clicked,w,[w](bool on){w->setVisible(on);if(on)w->raise();});
@@ -74,5 +85,5 @@ auto *layoutKey=nav(12,QStringLiteral("Панели"),QStringLiteral("Редак
         openStudioDock(caption,url.toString());dialog.accept();
     });
     if(qEnvironmentVariable("KR4V3R_UI_CHECK")=="1")QTimer::singleShot(750,&dialog,[&dialog](){dialog.grab().save("studio-layout.png");dialog.accept();});
-    dialog.show();QTimer::singleShot(100,&dialog,update);
+    openPage(layoutDock);dialog.show();QTimer::singleShot(100,&dialog,update);
 });

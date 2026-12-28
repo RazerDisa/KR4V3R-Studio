@@ -53,7 +53,7 @@ connect(reloadMusic,&QPushButton::clicked,body,[this,openMusicPanelStudio](){
     const auto index=extraBrowserDockNames.indexOf(QStringLiteral("KR4V3R Music"));
     if(index<0||index>=extraBrowserDocks.size()){openMusicPanelStudio();return;}
     auto *dock=extraBrowserDocks[index].get();
-    dock->show();dock->raise();
+    openMusicPanelStudio();
     auto *action=dock->findChild<QAction *>("kr4ReloadMusic");
     if(!action){QMessageBox::information(this,QStringLiteral("Музыка"),QStringLiteral("Панель ещё не загрузилась."));return;}
     if(QMessageBox::question(this,QStringLiteral("Музыка"),QStringLiteral("Загрузить панель заново? Несохранённые изменения пропадут. Если музыка играет в самой панели, она прервётся."),QMessageBox::Yes|QMessageBox::No,QMessageBox::No)==QMessageBox::Yes)action->trigger();

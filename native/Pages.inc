@@ -30,7 +30,13 @@ auto *backPage=new QPushButton(QStringLiteral("‹   Эфир"));
 auto *floatPage=new QPushButton(QStringLiteral("В отдельное окно   ↗"));
 pageTop->addWidget(backPage);pageTop->addStretch();pageTop->addWidget(floatPage);
 pageLayout->addLayout(pageTop);
-auto *pages=new QStackedWidget(pageHost);
+auto *pageName=new QLabel(pageHost);
+pageName->setStyleSheet("font-weight:700;font-size:18px;color:#61efcf;");
+pageName->setTextFormat(Qt::PlainText);
+pageTop->insertWidget(1,pageName);
+floatPage->setText(QStringLiteral("Открыть док-панель  ↗"));
+floatPage->setObjectName("StudioOpenDock");
+auto *pages=new QSplitter(Qt::Horizontal,pageHost);
 pageLayout->addWidget(pages,1);
 auto *pageTimer=new QTimer(pageHost);
 auto positionPage=[this,pageHost,rail,headBar]() {
@@ -39,40 +45,73 @@ auto positionPage=[this,pageHost,rail,headBar]() {
     if(pageHost->geometry()!=r)pageHost->setGeometry(r);
 };
 connect(pageTimer,&QTimer::timeout,pageHost,positionPage);
-auto closePage=[pageHost,pageTimer,pages,matrix,matrixSlot,deckScroll]() {
-    auto *w=pages->currentWidget();
-    if(!w)return;
+// Keep each browser inside its original dock. The CEF bridge validates its ancestry.
+struct BorrowedStudioDock {
+    QPointer<QDockWidget> dock;
+    QDockWidget::DockWidgetFeatures features;
+    Qt::DockWidgetArea area;
+    bool floating,shown;
+    QRect geometry;
+};
+auto borrowed=std::make_shared<std::vector<BorrowedStudioDock>>();
+auto closePage=[this,pageHost,pageTimer,borrowed]() {
     pageTimer->stop();
     pageHost->hide();
-    pages->removeWidget(w);
-    auto *owner=w==matrix?matrixSlot:deckScroll;
-    owner->setWidget(w);
-    w->show();
+    for(const auto &item:*borrowed){
+        auto *d=item.dock.data();
+        if(!d)continue;
+        d->hide();
+        d->setParent(this,Qt::Widget);
+        d->setFeatures(item.features);
+        if(!restoreDockWidget(d))addDockWidget(item.area==Qt::NoDockWidgetArea?Qt::RightDockWidgetArea:item.area,d);
+        d->setFloating(item.floating);
+        if(item.floating)d->setGeometry(item.geometry);
+        d->setVisible(item.shown);
+    }
+    borrowed->clear();
 };
-auto openPage=[pages,pageHost,positionPage,closePage,pageTimer,matrixDock,deck,matrixSlot,deckScroll](bool mixer) {
+auto showPage=[this,borrowed,pages,pageHost,positionPage,closePage,pageTimer,pageName](QString title,QList<QDockWidget *> docks){
     closePage();
-    auto *dockWidget=mixer?matrixDock:deck;
-    auto *owner=mixer?matrixSlot:deckScroll;
-    dockWidget->hide();
-    auto *page=owner->takeWidget();
-    if(!page)return;
-    pages->addWidget(page);
+    pageName->setText(title);
+    for(auto *d:docks){
+        if(!d)continue;
+        borrowed->push_back({d,d->features(),dockWidgetArea(d),d->isFloating(),!d->isHidden(),d->geometry()});
+        d->hide();
+        if(d->isFloating())d->setFloating(false);
+        removeDockWidget(d);
+        d->setParent(pages,Qt::Widget);
+        d->setFeatures(QDockWidget::NoDockWidgetFeatures);
+        pages->addWidget(d);
+        d->show();
+    }
+    if(borrowed->empty())return;
     positionPage();
-    pageHost->show();pageHost->raise();page->show();
+    pageHost->show();pageHost->raise();
     pageTimer->start(125);
 };
-connect(railGroup,&QButtonGroup::buttonPressed,pageHost,[closePage](QAbstractButton *){closePage();});
-connect(backPage,&QPushButton::clicked,pageHost,[homeKey,closePage](){closePage();homeKey->click();});
-connect(floatPage,&QPushButton::clicked,pageHost,[this,closePage,pages,matrix,matrixDock,deck](){
-    auto *target=pages->currentWidget()==matrix?matrixDock:deck;
-    closePage();target->setFloating(true);
+auto openPage=[showPage](QDockWidget *d){
+    if(d)showPage(d->windowTitle(),{d});
+};
+auto epoch=std::make_shared<unsigned>();
+connect(railGroup,&QButtonGroup::buttonPressed,pageHost,[closePage,epoch](QAbstractButton *){++*epoch;closePage();});
+connect(backPage,&QPushButton::clicked,pageHost,[homeKey](){homeKey->click();});
+connect(floatPage,&QPushButton::clicked,pageHost,[this,closePage,borrowed,homeKey,epoch](){
+    if(borrowed->empty())return;
+    auto target=borrowed->front().dock;
+    ++*epoch;
+    closePage();homeKey->setChecked(true);
+    if(!target)return;
+    target->setFloating(true);
     target->resize(qMin(width()-45,1180),qMin(height()-65,720));
     target->move(mapToGlobal(QPoint(24,22)));target->show();target->raise();
 });
-for(auto *dockWidget:{matrixDock,deck})connect(dockWidget,&QDockWidget::visibilityChanged,pageHost,[closePage,pageHost](bool shown){
-    if(shown&&pageHost->isVisible())closePage();
-});
-auto *mixKey=nav(2,QStringLiteral("Микшер"),QStringLiteral("Микшер • Я слышу, зрители, запись"),[openPage](){openPage(true);});
+auto *mixKey=nav(2,QStringLiteral("Микшер"),QStringLiteral("Микшер • Я слышу, зрители, запись"),[openPage,matrixDock](){openPage(matrixDock);});
 mixKey->setObjectName("StudioMixerKey");
-auto *deckKey=nav(3,QStringLiteral("Пульт"),QStringLiteral("Пульт и макросы"),[openPage](){openPage(false);});
+auto *deckKey=nav(3,QStringLiteral("Пульт"),QStringLiteral("Пульт и макросы"),[openPage,deck](){openPage(deck);});
 deckKey->setObjectName("StudioDeckKey");
+#ifdef BROWSER_AVAILABLE
+*studioWebPage=openPage;
+#endif
+auto *studioWindows=new StudioDockPolicy(this);
+studioWindows->beforeClose=closePage;
+installEventFilter(studioWindows);

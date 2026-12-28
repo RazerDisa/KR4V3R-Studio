@@ -115,26 +115,19 @@ auto addStudioButton = [body, layoutStudio](const QString &title, auto callback)
     layoutStudio->addWidget(btn);
     QObject::connect(btn, &QPushButton::clicked, body, callback);
 };
-auto openStudioDock = [this](const QString &title, const QString &url) {
+auto studioWebPage=std::make_shared<std::function<void(QDockWidget *)>>();
+auto openStudioDock = [this,studioWebPage](const QString &title, const QString &url) {
     if (!cef) {
         QMessageBox::warning(this, title, QStringLiteral("Модуль браузера недоступен."));
         return;
     }
-    const int index = extraBrowserDockNames.indexOf(title);
-    if (index >= 0 && index < extraBrowserDocks.size()) {
-        extraBrowserDocks[index]->show();
-        extraBrowserDocks[index]->raise();
-        return;
+    int index=extraBrowserDockNames.indexOf(title);
+    if(index<0 && !url.isEmpty()){
+        AddExtraBrowserDock(title,url,QUuid::createUuid().toString(QUuid::Id128),false);
+        index=extraBrowserDockNames.indexOf(title);
     }
-    AddExtraBrowserDock(title, url, QUuid::createUuid().toString(QUuid::Id128), true);
-    const auto createdIndex=extraBrowserDockNames.indexOf(title);
-    if(createdIndex>=0 && createdIndex<extraBrowserDocks.size() && extraBrowserDocks[createdIndex]->isFloating() && (title=="KR4V3R Music"||title=="Stream Panel TTS"||title=="Donate Goal"||title==QStringLiteral("Автокатегория Twitch")))
-        {
-        auto *dock=extraBrowserDocks[createdIndex].get();
-        const int space=width()>1250?190:95;
-        dock->resize(qMax(350,width()-space),qMax(340,height()-145));
-        dock->move(mapToGlobal(QPoint(space-18,95)));
-    }
+    if(index>=0 && index<extraBrowserDocks.size() && *studioWebPage)
+        (*studioWebPage)(extraBrowserDocks[index].get());
 };
 // MUSIC_PROVIDERS
 // MUSIC_PAC_UI
