@@ -28,7 +28,9 @@ pageLayout->setContentsMargins(10,8,10,8);
 auto *pageTop=new QHBoxLayout;
 auto *backPage=new QPushButton(QStringLiteral("‹   Эфир"));
 auto *floatPage=new QPushButton(QStringLiteral("В отдельное окно   ↗"));
-pageTop->addWidget(backPage);pageTop->addStretch();pageTop->addWidget(floatPage);
+pageTop->addWidget(backPage);pageTop->addStretch();auto *voicePage=new QPushButton(QStringLiteral("Голосовая команда"));
+pageTop->addWidget(voicePage);
+pageTop->addWidget(floatPage);
 pageLayout->addLayout(pageTop);
 auto *pageName=new QLabel(pageHost);
 pageName->setStyleSheet("font-weight:700;font-size:18px;color:#61efcf;");
@@ -77,8 +79,9 @@ auto closePage=[this,pageHost,pageTimer,borrowed]() {
     }
     borrowed->clear();
 };
-auto showPage=[this,borrowed,pages,pageHost,positionPage,closePage,pageTimer,pageName](QString title,QList<QDockWidget *> docks){
+auto showPage=[this,borrowed,pages,pageHost,positionPage,closePage,pageTimer,pageName,voicePage](QString title,QList<QDockWidget *> docks){
     closePage();
+    voicePage->setVisible(title==QStringLiteral("Автоклипы"));
     pageName->setText(title);
     for(auto *d:docks){
         if(!d)continue;
@@ -105,6 +108,15 @@ auto showPage=[this,borrowed,pages,pageHost,positionPage,closePage,pageTimer,pag
 auto openPage=[showPage](QDockWidget *d){
     if(d)showPage(d->windowTitle(),{d});
 };
+connect(voicePage,&QPushButton::clicked,pageHost,[openPage,panel,body,scrollStudio](){
+    openPage(panel);
+    QTimer::singleShot(0,body,[body,scrollStudio](){
+        if(auto *listen=body->findChild<QCheckBox *>("StudioVoiceClips")){
+            scrollStudio->ensureWidgetVisible(listen,20,110);
+            listen->setFocus();
+        }
+    });
+});
 auto epoch=std::make_shared<unsigned>();
 connect(railGroup,&QButtonGroup::buttonPressed,pageHost,[closePage,epoch](QAbstractButton *){++*epoch;closePage();});
 connect(backPage,&QPushButton::clicked,pageHost,[homeKey](){homeKey->click();});

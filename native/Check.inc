@@ -36,6 +36,19 @@ if(qEnvironmentVariable("KR4V3R_UI_CHECK")=="1"){
     });
 
     if(qEnvironmentVariableIsSet("GITHUB_ACTIONS")){
+        QTimer::singleShot(27400,this,[this,studioFilterButton](){
+            ui->sources->selectionModel()->setCurrentIndex(ui->sources->selectionModel()->model()->index(0,0),QItemSelectionModel::ClearAndSelect|QItemSelectionModel::Rows);
+            QTimer::singleShot(320,this,[this,studioFilterButton](){
+                if(!GetCurrentSceneItem())return;
+                studioFilterButton->click();
+                QTimer::singleShot(300,this,[this](){
+                    if(filters&&filters->isVisible()){
+                        filters->close();
+                        blog(LOG_INFO,"Studio inspector filters opened and closed");
+                    }
+                });
+            });
+        });
         QTimer::singleShot(30300,this,[this,mixKey,floatPage,pageHost,matrixDock](){
             auto &testKeys=StudioEngine::keys();
             if(testKeys.bind(0x43f0,"Ctrl+Alt+F23",[](){ blog(LOG_INFO,"Studio global key delivered"); })){

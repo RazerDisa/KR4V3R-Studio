@@ -71,10 +71,20 @@ auto propAction=[propsLayout](QString title,auto handler){
     auto *button=new QPushButton(title);
     propsLayout->addWidget(button);
     QObject::connect(button,&QPushButton::clicked,button,handler);
+    return button;
 };
 propAction(QStringLiteral("Точное преобразование"),[this](){ui->actionEditTransform->trigger();});
 propAction(QStringLiteral("Свойства"),[this](){ui->actionSourceProperties->trigger();});
-propAction(QStringLiteral("Фильтры"),[this](){actionOpenSourceFilters();});
+auto *studioFilterButton=propAction(QStringLiteral("Фильтры"),[this](){
+    const auto item=GetCurrentSceneItem();
+    OBSSource source=item?obs_sceneitem_get_source(item):nullptr;
+    if(!source||obs_source_removed(source)){
+        statusBar()->showMessage(QStringLiteral("Выберите источник для настройки фильтров"),4000);
+        return;
+    }
+    OpenFilters(source);
+});
+studioFilterButton->setObjectName("StudioSourceFilters");
 propsLayout->addStretch();
 auto *propsScroll=new QScrollArea;
 propsScroll->setWidgetResizable(true);propsScroll->setWidget(propsPage);inspector->setWidget(propsScroll);
@@ -82,9 +92,10 @@ AddDockWidget(inspector,Qt::RightDockWidgetArea);
 tabifyDockWidget(homeDock,inspector);
 inspector->hide();
 auto *updateProp=new QTimer(inspector);
-connect(updateProp,&QTimer::timeout,inspector,[this,editors,picked,inspector](){
+connect(updateProp,&QTimer::timeout,inspector,[this,editors,picked,inspector,studioFilterButton](){
     if(!inspector->isVisible())return;
     auto item=GetCurrentSceneItem();
+    studioFilterButton->setEnabled(item && obs_sceneitem_get_source(item));
     for(auto *field:editors)field->setEnabled(item&&!obs_sceneitem_locked(item));
     if(!item){picked->setText(QStringLiteral("Выберите источник"));return;}
     auto *src=obs_sceneitem_get_source(item);

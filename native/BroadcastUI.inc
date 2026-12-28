@@ -16,7 +16,8 @@ auto *twitchAccount=quickButton(QStringLiteral("Войти в Twitch для эф
         auto client=prefs->value("workspace/twitchClient").toString();
         if(client.isEmpty()&&panelConfig.open(QIODevice::ReadOnly))
             client=QJsonDocument::fromJson(panelConfig.readAll()).object().value("twitch").toObject().value("clientId").toString();
-        if(client.isEmpty()||QApplication::keyboardModifiers().testFlag(Qt::ShiftModifier)){
+        if(client.isEmpty())client=QStringLiteral("hqdrqrfpns9xf36wmmtau0r95eyg89");
+        if(QApplication::keyboardModifiers().testFlag(Qt::ShiftModifier)){
             client=QInputDialog::getText(this,"Twitch",QStringLiteral("Укажите публичный Client ID приложения Twitch (Public).\nНе вводите ключ эфира или Client Secret."),QLineEdit::Normal,client).trimmed();
             if(client.isEmpty())return;
         }

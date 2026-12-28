@@ -1,5 +1,6 @@
 // Dedicated Studio pages use the same live state, actions and dialogs as Stream Panel.
 const studioCard = {
+  '#studio-clips':'#hl',
   '#studio-deck':'#studio-deck-card',
   '#studio-timers':'#timers-card',
   '#studio-goals':'#goals-card',
@@ -7,7 +8,13 @@ const studioCard = {
   '#studio-category':'#autocat-card'
 }[location.hash];
 if (studioCard) {
-  const section = document.querySelector(studioCard);
+  const target = document.querySelector(studioCard);
+  const section = target?.closest('section.card');
+  if(section && studioCard==='#hl'){
+    section.querySelector('h2').textContent='Автоклипы и моменты';
+    section.querySelector('#hl-more').open=true;
+    section.querySelector('h2').after(target);
+  }
   if(section){
     const idx=CARDS.findIndex(c=>c.el===section);
     if(idx>=0)CARDS.splice(idx,1);

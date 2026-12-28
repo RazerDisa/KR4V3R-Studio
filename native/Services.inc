@@ -23,6 +23,7 @@ for (int i = 0; i < 2; ++i) {
     worker->setWorkingDirectory(baseDir);
     if(!i){
         auto *listen=new QCheckBox(QStringLiteral("Голосовые клипы Twitch"),body);
+        listen->setObjectName("StudioVoiceClips");
         auto *mic=new QComboBox(body);
         auto *refreshMic=new QPushButton(QStringLiteral("Обновить список"),body);
         auto *word=new QLineEdit(updatePrefs->value("voice/word",QStringLiteral("клип")).toString(),body);

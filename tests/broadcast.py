@@ -35,6 +35,10 @@ with tempfile.TemporaryDirectory() as tmp, patch.object(m,'emit') as emit, patch
     emit.assert_called_with(valid=True)
     m.run('stream',slot)
     emit.assert_called_with(key='test-key')
+    with patch.object(m,'request',side_effect=[m.HTTPError('validate',401,'expired',{},None),token,account,{'data':[{'stream_key':'renewed'}]}]) as req:
+        m.run('stream',slot)
+        assert req.call_args_list[1].args[1]['grant_type']=='refresh_token'
+        emit.assert_called_with(key='renewed')
     account['user_id']='456'
     try:m.run('stream',slot)
     except ValueError as e:assert str(e)=='identity'

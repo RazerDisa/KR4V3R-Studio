@@ -319,6 +319,7 @@ auto *moreActions=new QPushButton(QStringLiteral("Пульт Stream Panel • к
 keys->addWidget(moreActions,5,0,1,4);
 connect(moreActions,&QPushButton::clicked,deckBody,[localPanel](){localPanel(false,false,"deck",QStringLiteral("Пульт Stream Panel"));});
 nav(19,QStringLiteral("Чат OBS"),QStringLiteral("Glass Chat • оформление чата Twitch"),[localPanel](){localPanel(false,false,"glass",QStringLiteral("Glass Chat"));});
+nav(20,QStringLiteral("Автоклипы"),QStringLiteral("Автоклипы, моменты и голосовая команда"),[localPanel](){localPanel(false,false,"clips",QStringLiteral("Автоклипы"));});
 nav(15,QStringLiteral("Таймеры"),QStringLiteral("Таймеры и оверлеи"),[localPanel](){localPanel(false,false,"timers",QStringLiteral("Таймеры"));});
 nav(16,QStringLiteral("Шаут-ауты"),QStringLiteral("Шаут-ауты и модерация"),[localPanel](){localPanel(false,false,"shout",QStringLiteral("Шаут-ауты"));});
 nav(17,QStringLiteral("Цели и счётчики"),QStringLiteral("Цели и счётчики"),[localPanel](){localPanel(false,false,"goals",QStringLiteral("Цели и счётчики"));});
