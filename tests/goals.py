@@ -5,12 +5,13 @@ with sync_playwright() as pw:
     page=browser.new_page(viewport={'width':800,'height':350})
     page.add_init_script('window.WebSocket=class {constructor(){window.socket=this}}')
     page.goto(pathlib.Path('native/goal.html').resolve().as_uri())
-    page.evaluate("""window.progress=value=>window.socket.onmessage({data:JSON.stringify({type:'goals',goals:[
+    page.evaluate("""() => {window.progress=value=>window.socket.onmessage({data:JSON.stringify({type:'goals',goals:[
       {kind:'goal',id:'a',name:'Сабы',value,target:10},
       {kind:'goal',id:'b',name:'Фолловеры',value:1,target:20},
       {kind:'counter',id:'c',name:'Счётчик',value:90}
-    ]})})""")
+    ]})}); }""")
     first=page.locator('.goal').first
+    assert page.locator(".goal").count()==0
     page.evaluate("progress(10)")
     assert first.is_hidden()
     page.evaluate("progress(8);progress(10);progress(11)")

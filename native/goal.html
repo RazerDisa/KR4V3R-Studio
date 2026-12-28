@@ -30,6 +30,7 @@
   .counter { font-size: var(--size); font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
   .counter .n { display: inline-block; }
   .bump { animation: bump .45s ease-out; }
+  .goal[hidden] { display:none!important }
   .goal { position:relative; }
   .goal .t { overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
   .goal.done { animation: depart 2.8s ease-in both; }
@@ -71,7 +72,7 @@
 
   function render(goals) {
     const list = document.getElementById('list');
-    const shown = goals.filter((g) => !want || g.name.toLowerCase() === want);
+    const shown = goals.filter((g) => Number.isFinite(g.value) && (!want || g.name.toLowerCase() === want));
     for (const [id, el] of els) if (!shown.some((g) => g.id === id)) { clearTimeout(el.hideTimer); el.remove(); els.delete(id); }
     shown.forEach((g, i) => {
       let el = els.get(g.id);
