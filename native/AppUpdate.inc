@@ -4,7 +4,7 @@
     box->setWindowTitle(QStringLiteral("Обновления KR4V3R Studio"));
     box->resize(580,420);
     auto *column=new QVBoxLayout(box);
-    auto *info=new QLabel(QStringLiteral("Установлена версия 0.8.10"),box);
+    auto *info=new QLabel(QStringLiteral("Установлена версия 0.8.11"),box);
     info->setWordWrap(true);
     info->setTextFormat(Qt::PlainText);
     auto *automatic=new QCheckBox(QStringLiteral("Проверять обновления Studio при запуске"),box);
@@ -51,6 +51,7 @@
         if(job->state()!=QProcess::NotRunning || (download&&blocked()))return;
         QStringList args{services+"app-update.mjs",stage};
         if(download){
+            job->setProperty("retryTag",job->property("tag"));
             args<<job->property("tag").toString()<<job->property("digest").toString();
         }else{
             notes->clear();job->setProperty("tag",QVariant());
@@ -84,22 +85,28 @@
         const auto file=data.value("name").toString();
         const bool download=job->property("download").toBool();
         refresh();
-        if(code||exitState!=QProcess::NormalExit||!error.isEmpty()||data.value("current").toString()!="0.8.10"){
+        if(code||exitState!=QProcess::NormalExit||!error.isEmpty()||data.value("current").toString()!="0.8.11"){
             job->setProperty("tag",QVariant());refresh();
             info->setText(error=="rate"?QStringLiteral("Превышен лимит запросов GitHub.") : error=="access"?QStringLiteral("GitHub не предоставил доступ к релизам Studio."):
                 error=="integrity"||error=="format"?QStringLiteral("Не удалось проверить установщик. Установка отменена."):
                 error=="changed"?QStringLiteral("Релиз изменился. Проверьте обновления ещё раз."):
                 error=="disk"?QStringLiteral("Проверьте свободное место и доступ к папке Studio."):
+                download?QStringLiteral("Не удалось скачать обновление. Проверьте соединение и повторите загрузку."):
                 QStringLiteral("Не удалось проверить обновление. Повторите позже."));
+            if(download&&error=="download"){
+                job->setProperty("tag",tag.isEmpty()?job->property("retryTag"):QVariant(tag));
+                notes->setPlainText(QStringLiteral("Можно скачать установщик вручную со страницы релиза.\nhttps://github.com/RazerDisa/KR4V3R-Studio/releases/latest"));
+                refresh();
+            }
             if(error=="access"||error=="rate")notes->setPlainText(QStringLiteral("Для публичных релизов вход в GitHub не требуется. Повторите проверку позже."));
             return;
         }
         if(tag.isEmpty()){
-            info->setText(QStringLiteral("У вас актуальная версия Studio 0.8.10"));return;
+            info->setText(QStringLiteral("У вас актуальная версия Studio 0.8.11"));return;
         }
         if(!download){
             job->setProperty("tag",tag);job->setProperty("digest",digest);
-            info->setText(QStringLiteral("Доступна KR4V3R Studio %1   •   Установлена 0.8.10   •   %2 МБ").arg(tag).arg(data.value("size").toInt()/1048576));
+            info->setText(QStringLiteral("Доступна KR4V3R Studio %1   •   Установлена 0.8.11   •   %2 МБ").arg(tag).arg(data.value("size").toInt()/1048576));
             notes->setPlainText(data.value("notes").toString());
             if(!installed)notes->appendPlainText(QStringLiteral("\nПортативная версия. Скачайте ZIP со страницы релиза и распакуйте в отдельную папку, сохранив config.\nhttps://github.com/RazerDisa/KR4V3R-Studio/releases/tag/")+tag);
             if(job->property("background").toBool()&&!blocked()&&!isMinimized()&&!QApplication::activeModalWidget())box->show();

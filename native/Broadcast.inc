@@ -25,7 +25,7 @@ QJsonObject OBSBasic::StudioTwitchCall(QString action,QString slot,QString clien
     if(studioTwitchBusy)return {};
     QScopedValueRollback<bool> lock(studioTwitchBusy,true);
     const auto base=QCoreApplication::applicationDirPath()+"/../../services/";
-    QDialog box(this);
+    QDialog box(QApplication::activeModalWidget()?QApplication::activeModalWidget():this);
     box.setWindowTitle(QStringLiteral("Twitch • KR4V3R Studio"));
     auto *layout=new QVBoxLayout(&box);
     auto *label=new QLabel(QStringLiteral("Подключаемся к Twitch…"),&box);

@@ -411,8 +411,16 @@ if (qEnvironmentVariable("KR4V3R_UI_CHECK") == "1") {
         grab().save(QStringLiteral("studio-ui-check.png"));
         auto *settingsCheck = new OBSBasicSettings(this);
         settingsCheck->show();
+        if(auto *tabs=settingsCheck->findChild<QListWidget *>("listWidget"))tabs->setCurrentRow(1);
+        if(auto *choice=settingsCheck->findChild<QComboBox *>("service"))choice->setCurrentText("Twitch");
         QTimer::singleShot(1700,settingsCheck,[this,settingsCheck]() {
-            settingsCheck->grab().save(QStringLiteral("studio-settings.png"));
+            if(auto *choice=settingsCheck->findChild<QComboBox *>("service")){
+                    choice->setCurrentText("Twitch");
+                    QTimer::singleShot(450,settingsCheck,[settingsCheck](){
+                        if(auto *login=settingsCheck->findChild<QPushButton *>("StudioSettingsTwitch");login&&login->isVisible())blog(LOG_INFO,"Studio Twitch settings visible");
+                    });
+                }
+                settingsCheck->grab().save(QStringLiteral("studio-settings.png"));
             settingsCheck->hide();
             settingsCheck->deleteLater();
             OBSSourceAutoRelease swatch = obs_source_create_private("color_source_v3","Studio",nullptr);

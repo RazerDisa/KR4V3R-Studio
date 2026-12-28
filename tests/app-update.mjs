@@ -40,6 +40,18 @@ try{
  host='release-assets.githubusercontent.com';
  const result=await run({...params,expected});
  assert.deepEqual(fs.readFileSync(path.join(dir,result.name)),bytes);
+ for(const resume of [true,false]){
+   const retry=await run({...params,expected,get:async(url,opt)=>{
+     if(String(url).includes('/assets/123'))return {status:200,body:(async function*(){yield bytes.subarray(0,4);throw Error('reset')})()};
+     if(String(url).startsWith('https://github.com/')){
+       assert.equal(opt.headers.Range,'bytes=4-');
+       assert.equal(opt.headers.Authorization,undefined);
+       return resume?new Response(bytes.subarray(4),{status:206,headers:{'Content-Range':'bytes 4-'+(bytes.length-1)+'/'+bytes.length}}):new Response(bytes);
+     }
+     return get(url,opt);
+   }});
+   assert.deepEqual(fs.readFileSync(path.join(dir,retry.name)),bytes);
+ }
  await assert.rejects(run({...params,get:async()=>new Response(null,{status:404})}),/access/);
  console.log('Stable release ordering, access, stale release, integrity and public download verified');
 }finally{fs.rmSync(dir,{recursive:true,force:true})}

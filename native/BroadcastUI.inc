@@ -38,9 +38,11 @@ twitchAccount->setToolTip(QStringLiteral("Авторизация только д
 twitchAccount->setObjectName("StudioTwitchAccount");
 auto refreshTwitchAccount=[this,twitchAccount](){
     auto *login=config_get_string(Config(),"StudioTwitch","Login");
+    twitchAccount->setProperty("linked",!StudioTwitchSlot().isEmpty());
     twitchAccount->setText(StudioTwitchSlot().isEmpty()?QStringLiteral("Войти в Twitch для эфира"):QStringLiteral("Twitch • %1 · Выйти").arg(QString::fromUtf8(login?login:"")));
     twitchAccount->setEnabled(!StreamingActive()&&!studioTwitchBusy);
 };
+connect(twitchAccount,&QPushButton::clicked,twitchAccount,refreshTwitchAccount);
 refreshTwitchAccount();
 auto *accountTimer=new QTimer(twitchAccount);
 connect(accountTimer,&QTimer::timeout,twitchAccount,refreshTwitchAccount);

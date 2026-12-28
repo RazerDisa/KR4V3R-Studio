@@ -125,7 +125,7 @@ edit(ui, '#include "OBSBasic.hpp"', '#include "OBSBasic.hpp"\n' +
 edit(ui, 'setWindowTitle(QT_UTF8(name.str().c_str()));',
      'setWindowTitle(QStringLiteral("KR4V3R Studio  •  ") + QT_UTF8(name.str().c_str()));')
 settings = 'frontend/settings/OBSBasicSettings.cpp'
-edit(settings,'#include "OBSBasicSettings.hpp"', '#include "OBSBasicSettings.hpp"\n#include <QScreen>\n#include <QSettings>\n#include <QCheckBox>\n#include <QPushButton>\n#include <QHBoxLayout>')
+edit(settings,'#include "OBSBasicSettings.hpp"', '#include "OBSBasicSettings.hpp"\n#include <QScreen>\n#include <QTimer>\n#include <QFormLayout>\n#include <QSettings>\n#include <QCheckBox>\n#include <QPushButton>\n#include <QHBoxLayout>')
 edit(settings,'ui->setupUi(this);','ui->setupUi(this);\n'+read('Settings.inc'))
 edit(settings,'void OBSBasicSettings::SaveSettings()\n{','''void OBSBasicSettings::SaveSettings()
 {

@@ -34,3 +34,40 @@
         commit->setStyleSheet("background:#4cebc6;color:#0b211d;font-weight:600;padding:10px 20px;");
     }
 }
+
+if(main){
+    auto *account=new QPushButton(QStringLiteral("Войти через Twitch"),this);
+    account->setObjectName("StudioSettingsTwitch");
+    account->setAutoDefault(false);
+    account->setToolTip(QStringLiteral("Вход и выход применяются сразу для текущего профиля. Для ручного ввода ключа выйдите из аккаунта."));
+    ui->destinationLayout->addRow(account);
+    auto syncAccount=[this,account](){
+        auto *action=main->findChild<QPushButton *>("StudioTwitchAccount");
+        const bool linked=action&&action->property("linked").toBool();
+        const bool twitch=ui->service->currentText()=="Twitch";
+        account->setVisible(twitch||linked);
+        account->setEnabled(action&&action->isEnabled());
+        account->setText(linked?action->text():QStringLiteral("Войти через Twitch"));
+        if(linked&&!account->property("locked").toBool()){
+            account->setProperty("serviceEnabled",ui->service->isEnabled());
+            account->setProperty("locked",true);
+            ui->service->setEnabled(false);
+        }else if(!linked&&account->property("locked").toBool()){
+            ui->service->setEnabled(account->property("serviceEnabled").toBool());
+            account->setProperty("locked",false);
+            ui->streamKeyWidget->show();ui->streamKeyLabel->show();
+        }
+        if(linked){
+            ui->streamKeyWidget->hide();ui->streamKeyLabel->hide();
+            if(!twitch)account->setText(QStringLiteral("Эфир через %1").arg(action->text()));
+        }
+    };
+    connect(account,&QPushButton::clicked,this,[this,syncAccount](){
+        if(auto *action=main->findChild<QPushButton *>("StudioTwitchAccount"))action->click();
+        syncAccount();
+    });
+    auto *syncTimer=new QTimer(account);
+    connect(syncTimer,&QTimer::timeout,account,syncAccount);
+    syncTimer->start(300);
+    QTimer::singleShot(0,account,syncAccount);
+}

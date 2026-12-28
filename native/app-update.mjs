@@ -4,7 +4,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createHash,randomUUID} from 'node:crypto';
 import {githubRequest} from './updates.mjs';
-export const current='0.8.10';
+export const current='0.8.11';
 const api='https://api.github.com/repos/RazerDisa/KR4V3R-Studio/releases';
 const filename='KR4V3R-Studio-Setup-x64.exe';
 const parse=s=>/^v(0|[1-9]\d{0,6})\.(0|[1-9]\d{0,6})\.(0|[1-9]\d{0,6})$/.test(s)?s.slice(1).split('.').map(Number):null;
@@ -24,7 +24,7 @@ export function select(list){
 }
 async function request(suffix,auth,binary,get){
   const headers={Accept:binary?'application/octet-stream':'application/vnd.github+json'};
-  const signal=AbortSignal.timeout(binary?900000:20000);
+  const signal=AbortSignal.timeout(binary?1800000:20000);
   let r=await githubRequest(get,api+suffix,{redirect:'manual',headers,signal},auth);
   if(binary&&[301,302,303,307,308].includes(r.status)){
     const dest=new URL(r.headers.get('location'));
@@ -48,20 +48,51 @@ export async function run({auth,dir,expected,get=fetch,progress=()=>{}}){
   const rel=select(JSON.parse(Buffer.concat(chunks).toString()));
   if(!expected)return rel;
   if(!rel.tag||rel.tag!==expected.tag||rel.digest!==expected.digest)fail('changed');
-  const r=await request('/assets/'+rel.id,auth,true,get);
+
   fs.mkdirSync(dir,{recursive:true});
   const name=randomUUID()+'.exe', dest=path.join(dir,name),tmp=dest+'.part';
-  const hash=createHash('sha256');
+  let hash=createHash('sha256');
   let size=0,last=-1,fd;
   try{
     fd=fs.openSync(tmp,'wx',0o600);
-    for await(const part of r.body){
+    for(let attempt=0;attempt<3;attempt++){
+      try{
+        let r;
+        if(!attempt)r=await request('/assets/'+rel.id,auth,true,get);
+        else{
+          const url='https://github.com/RazerDisa/KR4V3R-Studio/releases/download/'+rel.tag+'/'+filename;
+          const options={redirect:'manual',signal:AbortSignal.timeout(1800000),headers:size?{Range:'bytes='+size+'-'}:{}};
+          r=await get(url,options);
+          if([301,302,303,307,308].includes(r.status)){
+            const dest=new URL(r.headers.get('location'));
+            if(dest.protocol!=='https:'||!dest.hostname.endsWith('.githubusercontent.com')||dest.username||dest.password||dest.port)fail('format');
+            r=await get(dest,{...options,redirect:'error'});
+          }
+          if(r.status===206){
+            const range='bytes '+size+'-'+(rel.size-1)+'/'+rel.size;
+            if(r.headers.get('content-range')!==range)fail('integrity');
+          }else if(r.status===200){
+            if(size){
+              fs.closeSync(fd);fd=undefined;
+              fd=fs.openSync(tmp,'w',0o600);
+              hash=createHash('sha256');size=0;last=-1;
+            }
+          }else fail('network');
+        }
+        for await(const part of r.body){
       size+=part.length;
       if(size>rel.size)fail('integrity');
       hash.update(part);
       if(fs.writeSync(fd,part)!==part.length)fail('disk');
       const pct=Math.floor(100*size/rel.size);
       if(pct!==last){last=pct;progress(pct)}
+        }
+        if(size!==rel.size)fail('integrity');
+        break;
+      }catch(e){
+        if(['integrity','disk','format'].includes(e.message)||e.code==='ENOSPC'||attempt===2)throw e;
+        await new Promise(resolve=>setTimeout(resolve,500*(attempt+1)));
+      }
     }
     fs.closeSync(fd);fd=undefined;
     if(size!==rel.size||'sha256:'+hash.digest('hex')!==rel.digest)fail('integrity');
@@ -83,6 +114,6 @@ if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.ur
     print(await run({dir,expected:tag?{tag,digest}:null,progress:p=>print({progress:p})}));
   }catch(e){
     print({error:['access','rate','changed','format','integrity','empty'].includes(e.message)?e.message:
-      ['disk','ENOSPC','EACCES','EPERM'].includes(e.code||e.message)?'disk':'network'});
+      ['disk','ENOSPC','EACCES','EPERM'].includes(e.code||e.message)?'disk':tag?'download':'network'});
   }
 }
