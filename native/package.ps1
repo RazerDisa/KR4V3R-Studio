@@ -8,6 +8,9 @@ Copy-Item native/updates.mjs $root
 Copy-Item native/migrate.mjs $root
 Copy-Item native/app-update.mjs $root
 Copy-Item native/install-update.py $root
+Copy-Item native/twitch-broadcast.py $root
+python tests/broadcast.py
+if ($LASTEXITCODE) {throw "Twitch authorization test failed"}
 $license = Join-Path (Split-Path $node) LICENSE
 if (Test-Path $license) { Copy-Item $license "$root/NODE-LICENSE.txt" }
 foreach ($name in @('panel','donate')) {

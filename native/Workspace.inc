@@ -133,10 +133,10 @@ auto updateHead = [this, headRow, sceneBadge, fpsBadge, liveBadge, btnRec, btnLi
     fpsBadge->setText(QString::number(obs_get_active_fps(),'f',1) + " FPS");
     liveBadge->setText(busy ? (streamingStarting ? QStringLiteral("Запуск…") : QStringLiteral("Остановка…")) :
         (liveNow ? QStringLiteral("●  В ЭФИРЕ   ") + time : QStringLiteral("○  Вне эфира")));
-    const int flags = int(liveNow) + 2*int(recNow) + 4*int(busy);
+    const int flags = 8*int(!StudioTwitchSlot().isEmpty()) + int(liveNow) + 2*int(recNow) + 4*int(busy);
     if (stateStudio != flags) {
         btnLive->setEnabled(!busy);
-        btnLive->setText(liveNow ? QStringLiteral("Завершить эфир") : QStringLiteral("Начать эфир"));
+        btnLive->setText(liveNow ? QStringLiteral("Завершить эфир") : (StudioTwitchSlot().isEmpty()?QStringLiteral("Начать эфир"):QStringLiteral("Эфир Twitch")));
         btnRec->setText(recNow ? QStringLiteral("■  Стоп записи") : QStringLiteral("●  Запись"));
         btnLive->setStyleSheet(liveNow ? "QPushButton {color:#ffffff;border:2px solid #4ae6c5;background:#0d1318;}" :
             "QPushButton {background:#54eaca;color:#0a211f;font-weight:bold;} QPushButton:hover {background:#8fffe1;}");

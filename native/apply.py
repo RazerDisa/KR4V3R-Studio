@@ -143,6 +143,7 @@ dock = dock.replace("// MUSIC_ACTIONS", read("MusicActions.inc"))
 dock = dock.replace("layoutStudio->addStretch();", Path(__file__).with_name("Services.inc").read_text(encoding="utf-8") + "\nlayoutStudio->addStretch();")
 dock += "\n" + Path(__file__).with_name("Deck.inc").read_text(encoding="utf-8")
 dock += "\n" + Path(__file__).with_name("Workspace.inc").read_text(encoding="utf-8")
+dock = dock.replace("auto showDockStudio =",read("BroadcastUI.inc")+"\nauto showDockStudio =")
 dock = dock.replace("// STUDIO_ICONS", Path(__file__).with_name("Icons.inc").read_text(encoding="utf-8"))
 dock = dock.replace("// PERFORMANCE_UI", read("Performance.inc"))
 dock += "\n" + read("Migration.inc") + "\n" + read("AppUpdate.inc")
@@ -151,6 +152,36 @@ for name in ["Pages","Editor","Layout","Thumbs","Preview"]:
 dock += "\n" + read("Check.inc")
 line = "OnEvent(OBS_FRONTEND_EVENT_FINISHED_LOADING);"
 edit(ui, line, "{\n" + dock + "\n}\n\t" + line)
+stream = 'frontend/widgets/OBSBasic_Streaming.cpp'
+edit('frontend/widgets/OBSBasic.hpp','OBSService service;', '''OBSService service;
+    bool studioTwitchBusy = false;
+    QString StudioTwitchSlot() const;
+    QJsonObject StudioTwitchCall(QString action,QString slot,QString client);''')
+edit(stream,'#include <qt-wrappers.hpp>', '#include <qt-wrappers.hpp>\n'+read('Broadcast.inc'))
+edit(stream,'if (auth && auth->broadcastFlow()) {','''if (studioTwitchBusy) return;
+    OBSService destination=service;
+    const auto slot=StudioTwitchSlot();
+    if(!slot.isEmpty()){
+        if(auth){
+            QMessageBox::warning(this,"Twitch",QStringLiteral("Сначала отключите другой аккаунт в настройках трансляции профиля."));
+            return;
+        }
+        const auto key=StudioTwitchCall("stream",slot,{}).value("key").toString();
+        if(key.isEmpty()||slot!=StudioTwitchSlot()||disableOutputsRef||outputHandler->StreamingActive())return;
+        OBSDataAutoRelease cfg=obs_data_create();
+        obs_data_set_string(cfg,"service","Twitch");
+        obs_data_set_string(cfg,"server","auto");
+        obs_data_set_string(cfg,"key",key.toUtf8().constData());
+        OBSServiceAutoRelease session=obs_service_create("rtmp_common","Twitch Studio",cfg,nullptr);
+        if(!session){DisplayStreamStartError();return;}
+        destination=static_cast<obs_service_t *>(session);
+    }
+    if (auth && auth->broadcastFlow()) {''')
+edit(stream,'auto finish_stream_setup = [&](bool setupStreamingResult)', 'auto finish_stream_setup = [this,destination](bool setupStreamingResult)')
+edit(stream,'outputHandler->StartStreaming(service)', 'outputHandler->StartStreaming(destination)')
+edit(stream,'outputHandler->SetupStreaming(service,', 'outputHandler->SetupStreaming(destination,')
+edit(stream,'auto action = (auth && auth->external())', 'auto action = (!StudioTwitchSlot().isEmpty() || (auth && auth->external()))')
+
 for path, content in files.items():
     path.write_text(content, encoding="utf-8")
 print("Studio overlay installed", len(files), "files")
