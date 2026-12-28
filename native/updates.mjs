@@ -70,6 +70,16 @@ export function stage(root,mode,v,bytes,digest){
   }finally{fs.rmSync(tmp,{recursive:true,force:true})}
 }
 
+export async function githubRequest(get,url,options,auth){
+  const first=await get(url,options);
+  if(![401,403,404,429].includes(first.status))return first;
+  const key=auth??await token();
+  if(!key)return first;
+  await first.body?.cancel();
+  const retry=await get(url,{...options,headers:{...options.headers,Authorization:'Bearer '+key}});
+  if([403,429].includes(first.status)&&retry.status===401)return first;
+  return retry;
+}
 export async function token(){
   if(process.env.KR4V3R_MODULE_TOKEN)return process.env.KR4V3R_MODULE_TOKEN;
   if(process.platform==='win32'){
@@ -82,18 +92,16 @@ export async function token(){
 }
 
 export async function check(root,mode,request=fetch){
-  const auth=await token();
   async function get(suffix,binary=false){
     const headers={Accept:binary?'application/octet-stream':'application/vnd.github+json'};
-    if(auth)headers.Authorization='Bearer '+auth;
     const signal=AbortSignal.timeout(binary?60000:12000);
-    let response=await request(api+suffix,{headers,signal,redirect:'manual'});
+    let response=await githubRequest(request,api+suffix,{headers,signal,redirect:'manual'});
     if(binary && [301,302,307,308].includes(response.status)){
       const url=new URL(response.headers.get('location'));
       if(url.protocol!=='https:'||!url.hostname.endsWith('.githubusercontent.com'))throw Error('Unexpected CDN');
       response=await request(url,{signal,redirect:'error'});
     }
-    if([401,403,404].includes(response.status))throw Error('Access');
+    if([401,403,404,429].includes(response.status))throw Error('Access');
     if(!response.ok)throw Error('Offline');
     const chunks=[];
     let size=0;
@@ -108,8 +116,8 @@ export async function check(root,mode,request=fetch){
   const current=choose(root,mode);
   const versions=[];
   for(const r of releases){
-    if(r.draft||!(r.tag_name==='v0.8.8'||/^modules-api3-r[1-9]\d{0,8}$/.test(r.tag_name)))continue;
-    const v=r.tag_name==='v0.8.8'?1:Number(r.tag_name.split('-r').pop());
+    if(r.draft||!(r.tag_name==='v0.8.9'||/^modules-api3-r[1-9]\d{0,8}$/.test(r.tag_name)))continue;
+    const v=r.tag_name==='v0.8.9'?1:Number(r.tag_name.split('-r').pop());
     const asset=r.assets.find(a=>a.name===filename(mode,v)&&a.state==='uploaded');
     if(asset&&v>current.v&&Number.isSafeInteger(asset.id)&&asset.size<=limit&&asset.digest)
       versions.push({v,asset});

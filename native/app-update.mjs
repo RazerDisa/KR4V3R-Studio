@@ -3,8 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createHash,randomUUID} from 'node:crypto';
-import {token} from './updates.mjs';
-export const current='0.8.8';
+import {githubRequest} from './updates.mjs';
+export const current='0.8.9';
 const api='https://api.github.com/repos/RazerDisa/KR4V3R-Studio/releases';
 const filename='KR4V3R-Studio-Setup-x64.exe';
 const parse=s=>/^v(0|[1-9]\d{0,6})\.(0|[1-9]\d{0,6})\.(0|[1-9]\d{0,6})$/.test(s)?s.slice(1).split('.').map(Number):null;
@@ -24,14 +24,14 @@ export function select(list){
 }
 async function request(suffix,auth,binary,get){
   const headers={Accept:binary?'application/octet-stream':'application/vnd.github+json'};
-  if(auth)headers.Authorization='Bearer '+auth;
   const signal=AbortSignal.timeout(binary?900000:20000);
-  let r=await get(api+suffix,{redirect:'manual',headers,signal});
+  let r=await githubRequest(get,api+suffix,{redirect:'manual',headers,signal},auth);
   if(binary&&[301,302,303,307,308].includes(r.status)){
     const dest=new URL(r.headers.get('location'));
     if(dest.protocol!=='https:'||!dest.hostname.endsWith('.githubusercontent.com')||dest.username||dest.password||dest.port)fail('format');
     r=await get(dest,{redirect:'error',signal});
   }
+  if(r.status===429||r.status===403&&r.headers.get('x-ratelimit-remaining')==='0')fail('rate');
   if([401,403,404].includes(r.status))fail('access');
   if(r.status!==200)fail('network');
   return r;
@@ -76,15 +76,13 @@ if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.ur
   const [dir,tag,digest]=process.argv.slice(2);
   const print=data=>console.log(JSON.stringify(data));
   try{
-    const auth=await token();
-    if(!auth)fail('access');
     if(fs.existsSync(dir))for(const file of fs.readdirSync(dir)){
       if(!/^[a-f0-9-]{36}\.exe(\.part)?$/.test(file))continue;
       try{const p=path.join(dir,file);if(Date.now()-fs.statSync(p).mtimeMs>86400000)fs.unlinkSync(p)}catch{}
     }
-    print(await run({dir,auth,expected:tag?{tag,digest}:null,progress:p=>print({progress:p})}));
+    print(await run({dir,expected:tag?{tag,digest}:null,progress:p=>print({progress:p})}));
   }catch(e){
-    print({error:['access','changed','format','integrity','empty'].includes(e.message)?e.message:
+    print({error:['access','rate','changed','format','integrity','empty'].includes(e.message)?e.message:
       ['disk','ENOSPC','EACCES','EPERM'].includes(e.code||e.message)?'disk':'network'});
   }
 }

@@ -30,7 +30,7 @@ for(const mode of ['panel','donate']){
         assert.equal(args.headers,undefined);
         return new Response(blob);
       }
-      assert.equal(args.headers.Authorization,'Bearer fixture');
+      assert.equal(args.headers.Authorization,undefined);
       if(String(url).endsWith('/assets/123'))return Response.redirect('https://release-assets.githubusercontent.com/test');
       return Response.json([{tag_name:'modules-api3-r'+v,assets:[{name:filename(mode,v),digest:hash(blob),id:123,size:blob.length,state:'uploaded'}]}]);
     };
