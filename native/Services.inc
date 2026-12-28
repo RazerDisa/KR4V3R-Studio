@@ -85,7 +85,16 @@ for (int i = 0; i < 2; ++i) {
                 if(item.toObject().value("global").toBool()&&!item.toObject().value("key").toString().isEmpty())needsKeys=true;
             }
         }
-        if(active || smoke || needsKeys) QTimer::singleShot(1800,toggle,[toggle,worker](){
+        QTimer::singleShot(1800,toggle,[toggle,worker,active,smoke,needsKeys](){
+            bool glass=false;
+            obs_enum_sources([](void *data,obs_source_t *src){
+                if(QByteArray(obs_source_get_unversioned_id(src))!="browser_source")return true;
+                OBSDataAutoRelease cfg=obs_source_get_settings(src);
+                if(QByteArray(obs_data_get_string(cfg,"url"))!="http://127.0.0.1:3000/glass/index.html")return true;
+                *static_cast<bool *>(data)=true;
+                return false;
+            },&glass);
+            if(!glass&&!active&&!smoke&&!needsKeys)return;
             if(worker->state()==QProcess::NotRunning && !worker->property("stopping").toBool())toggle->click();
         });
         connect(worker,&QProcess::finished,worker,[worker](int,QProcess::ExitStatus){StudioEngine::detach(worker);});
@@ -112,7 +121,22 @@ for (int i = 0; i < 2; ++i) {
             }
             if(response.startsWith("ACCOUNT "))qApp->setProperty("studioUser",QJsonDocument::fromJson(response.mid(8)).object().toVariantMap());
             if (response == "STUDIO_READY") status->setText(QStringLiteral("Работает"));
-            if (response == "STUDIO_READY") worker->setProperty("ready",true);
+            if (response == "STUDIO_READY") {
+                worker->setProperty("ready",true);
+                if(worker->objectName()=="StudioLocalpanel")obs_enum_sources([](void *,obs_source_t *src){
+                    if(QByteArray(obs_source_get_unversioned_id(src))!="browser_source")return true;
+                    OBSDataAutoRelease cfg=obs_source_get_settings(src);
+                    if(QByteArray(obs_data_get_string(cfg,"url"))=="http://127.0.0.1:3000/glass/index.html")
+                        {
+                            auto *props=obs_source_properties(src);
+                            if(props){
+                                if(auto *refresh=obs_properties_get(props,"refreshnocache"))obs_property_button_clicked(refresh,src);
+                                obs_properties_destroy(props);
+                            }
+                        }
+                    return true;
+                },nullptr);
+            }
             if (response == "STUDIO_BUSY") status->setText(QStringLiteral("Порт занят"));
         }
     });

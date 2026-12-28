@@ -142,7 +142,7 @@ addStudioButton(QStringLiteral("Озвучка и алерты"), [openStudioDoc
     openStudioDock(QStringLiteral("Stream Panel TTS"), QStringLiteral("http://127.0.0.1:3000/tts"));
 });
 // STUDIO_OVERLAY
-auto addStudioSource = [this, reloadStudio, inputsStudio, providerBox](bool music, bool speech, QString goalLink=QString()) {
+auto addStudioSource = [this, pickStudioScenes, reloadStudio, inputsStudio, providerBox](bool music, bool speech, QString goalLink=QString()) {
     const QString title = speech ? QStringLiteral("Stream Panel TTS") : music ? QStringLiteral("KR4V3R Music Player") : QStringLiteral("Donate Goal");
     const bool external = music && providerBox->currentIndex()!=0;
     bool accepted = !goalLink.isEmpty();
@@ -165,8 +165,17 @@ auto addStudioSource = [this, reloadStudio, inputsStudio, providerBox](bool musi
         QMessageBox::warning(this, title, QStringLiteral("Проверьте ссылку для OBS."));
         return;
     }
-    auto target = GetCurrentScene();
-    if (!target) return;
+    auto targets=pickStudioScenes(title);
+    if(targets.empty())return;
+    auto attach=[this,&targets,title](obs_source_t *src){
+        int failed=0;
+        for(auto &target:targets){
+            if(auto *item=obs_scene_find_source_recursive(target,obs_source_get_name(src)))obs_sceneitem_set_visible(item,true);
+            else if(!obs_scene_add(target,src))++failed;
+        }
+        if(failed)QMessageBox::warning(this,title,QStringLiteral("Не удалось добавить в сцен: %1").arg(failed));
+        return failed<int(targets.size());
+    };
     const QString nameStudio = (music || speech) ? title : title + " " + QUuid::createUuid().toString(QUuid::Id128).left(6);
     OBSSourceAutoRelease existing = obs_get_source_by_name(nameStudio.toUtf8().constData());
     if (music && existing) {
@@ -179,10 +188,7 @@ auto addStudioSource = [this, reloadStudio, inputsStudio, providerBox](bool musi
         if (changed && QMessageBox::question(this,providerBox->currentText(),
             QStringLiteral("Заменить текущий музыкальный плеер во всех сценах, где он используется? Звук может прерваться. Очереди и награды не переносятся."),
             QMessageBox::Yes|QMessageBox::No,QMessageBox::No)!=QMessageBox::Yes) return;
-        if (!obs_scene_find_source_recursive(target,nameStudio.toUtf8().constData()) && !obs_scene_add(target,existing)) {
-            QMessageBox::warning(this,title,QStringLiteral("Не удалось добавить источник в сцену."));
-            return;
-        }
+        if(!attach(existing))return;
         if (changed) {
             OBSDataAutoRelease patch = obs_data_create();
             obs_data_set_string(patch,"url",url.toEncoded().constData());
@@ -215,10 +221,7 @@ auto addStudioSource = [this, reloadStudio, inputsStudio, providerBox](bool musi
         studio_set_gain(created, 1, speech ? 80 : 60);
         studio_set_gain(created, 2, 0);
     }
-    if (!obs_scene_add(target, created)) {
-        QMessageBox::warning(this, title, QStringLiteral("Не удалось добавить источник."));
-        return;
-    }
+    if(!attach(created))return;
     reloadStudio();
     inputsStudio->setCurrentIndex(inputsStudio->findData(QString::fromUtf8(obs_source_get_uuid(created))));
     SaveProject();

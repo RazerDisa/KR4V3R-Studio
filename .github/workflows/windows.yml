@@ -18,6 +18,7 @@ jobs:
       - run: node tests/migrate.mjs
       - run: node tests/updates.mjs
       - run: node tests/app-update.mjs
+      - run: python3 -m pip install playwright==1.51.0 && python3 tests/glass.py
       - uses: actions/checkout@v4
         with:
           repository: obsproject/obs-studio
@@ -84,7 +85,7 @@ jobs:
       - run: node tests/category.mjs package/services/panel
       - uses: actions/upload-artifact@v4
         with:
-          name: KR4V3R-Studio-0.8.9-windows-x64
+          name: KR4V3R-Studio-0.8.10-windows-x64
           path: |
             package/
             !package/**/*.pdb

@@ -74,6 +74,12 @@ if(qEnvironmentVariable("KR4V3R_UI_CHECK")=="1"){
             auto scene=GetCurrentScene();
             if(!scene)return;
             const QUrl url(QStringLiteral("http://localhost:3000/timer.html?name=Test%20%26%20Demo"));
+            auto approve=[this](){
+                QTimer::singleShot(0,this,[this](){
+                    if(auto *picker=findChild<QDialog *>("StudioScenePicker"))picker->accept();
+                });
+            };
+            approve();
             const auto first=studioOverlay(url);
             if(first.isEmpty())return;
             auto *item=obs_scene_find_source_recursive(scene,first.toUtf8().constData());
@@ -83,6 +89,7 @@ if(qEnvironmentVariable("KR4V3R_UI_CHECK")=="1"){
             if(obs_data_get_int(cfg,"width")!=600||obs_data_get_int(cfg,"height")!=150)return;
             if(QUrl(QString::fromUtf8(obs_data_get_string(cfg,"url"))).host()!="127.0.0.1")return;
             obs_sceneitem_set_visible(item,false);
+            approve();
             if(studioOverlay(url)!=first||!obs_sceneitem_visible(item))return;
             if(!studioOverlay(QUrl("https://example.org/player")).isEmpty())return;
             if(!studioOverlay(QUrl("http://localhost:3000/unknown")).isEmpty())return;

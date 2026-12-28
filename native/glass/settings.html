@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Glass Chat — настройки</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&display=swap">
+  <link rel="stylesheet" href="css/settings.css">
+</head>
+<body>
+  <div class="bg" aria-hidden="true"><i></i><i></i></div>
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo" aria-hidden="true"></span>
+      <h1>Glass Chat</h1>
+      <span id="saved" class="saved">✓</span>
+    </div>
+    <div class="top-actions">
+      <button type="button" class="btn primary" id="testBtn" title="Отправить тестовое сообщение в оверлей">Тест</button>
+      <button type="button" class="btn" id="clearBtn" title="Убрать все сообщения с оверлея">Очистить</button>
+    </div>
+  </header>
+
+  <div class="studio-layout">
+  <aside class="monitor">
+    <strong>Предпросмотр · тестовые сообщения</strong>
+    <iframe src="index.html?demo&preview" title="Пример чата"></iframe>
+    <button class="btn primary" type="button" id="addChat">＋ На сцены…</button>
+    <span id="hint" role="status"></span>
+  </aside>
+  <section>
+  <main class="controls" id="controls"></main>
+
+  <button type="button" class="btn danger" id="resetBtn">Сбросить настройки</button>
+  </section></div>
+
+  <script src="js/config.js"></script>
+  <script src="js/settings.js"></script>
+</body>
+</html>

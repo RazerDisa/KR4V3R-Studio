@@ -293,6 +293,7 @@ auto localPanel=[body,openStudioDock,openPage,panel,epoch](bool donate,bool cate
     auto *start=body->findChild<QPushButton *>("StudioStart"+service);
     if(!worker||!start)return;
     auto open=[donate,openStudioDock,category,card,caption](){
+        if(card=="glass"){openStudioDock(caption,"http://127.0.0.1:3000/glass/settings.html");return;}
         if(!card.isEmpty()){openStudioDock(caption,"http://127.0.0.1:3000/#studio-"+card);return;}
         if(category){openStudioDock(QStringLiteral("Автокатегория Twitch"),QStringLiteral("http://127.0.0.1:3000/#studio-category"));return;}
         if(donate)openStudioDock(QStringLiteral("Donate Goal"),QStringLiteral("http://localhost:3777/"));
@@ -317,6 +318,7 @@ if(auto *categoryButton=body->findChild<QPushButton *>("StudioCategory"))
 auto *moreActions=new QPushButton(QStringLiteral("Пульт Stream Panel • кнопки и оверлеи"),deckBody);
 keys->addWidget(moreActions,5,0,1,4);
 connect(moreActions,&QPushButton::clicked,deckBody,[localPanel](){localPanel(false,false,"deck",QStringLiteral("Пульт Stream Panel"));});
+nav(19,QStringLiteral("Чат OBS"),QStringLiteral("Glass Chat • оформление чата Twitch"),[localPanel](){localPanel(false,false,"glass",QStringLiteral("Glass Chat"));});
 nav(15,QStringLiteral("Таймеры"),QStringLiteral("Таймеры и оверлеи"),[localPanel](){localPanel(false,false,"timers",QStringLiteral("Таймеры"));});
 nav(16,QStringLiteral("Шаут-ауты"),QStringLiteral("Шаут-ауты и модерация"),[localPanel](){localPanel(false,false,"shout",QStringLiteral("Шаут-ауты"));});
 nav(17,QStringLiteral("Цели и счётчики"),QStringLiteral("Цели и счётчики"),[localPanel](){localPanel(false,false,"goals",QStringLiteral("Цели и счётчики"));});

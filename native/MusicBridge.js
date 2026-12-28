@@ -10,7 +10,7 @@
     update();
   }
   if(window===window.top && location.protocol==='http:' && ['localhost','127.0.0.1'].includes(location.hostname) &&
-      (localPanel || (location.port==='3000' && /^\/tts\/?$/.test(location.pathname)))){
+      (localPanel || (location.port==='3000' && (location.pathname==='/glass/settings.html'||/^\/tts\/?$/.test(location.pathname))))){
     window.kr4StudioOverlay=(url,wide=false)=>{
       if(!navigator.userActivation.isActive)return;
       const action=location.port==='3777'?'goal':wide?'wide':'local';

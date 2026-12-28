@@ -18,6 +18,9 @@ foreach ($name in @('panel','donate')) {
     }
     if ($name -eq 'panel') {
         python native/Panel.py $target
+        Copy-Item native/glass "$target/public/glass" -Recurse -Force
+        node --check "$target/public/glass/js/settings.js"
+        node --check "$target/public/glass/js/overlay.js"
         if ($LASTEXITCODE) { throw "Panel overlay failed" }
         node --check "$target/public/app.js"
         if ($LASTEXITCODE) { throw "Panel syntax error" }

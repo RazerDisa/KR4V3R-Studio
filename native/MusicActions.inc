@@ -21,7 +21,7 @@ levelSync->start(850);
 auto *musicBridge = new QAction(qApp);
 musicBridge->setObjectName("kr4MusicBridge");
 connect(body,&QObject::destroyed,musicBridge,&QObject::deleteLater);
-connect(musicBridge,&QAction::triggered,body,[this,studioOverlay,musicPlayerValid,musicBridge,panel,showPacSetting,inputsStudio,scrollStudio,reloadStudio]() {
+connect(musicBridge,&QAction::triggered,body,[this,studioOverlay,pickStudioScenes,musicPlayerValid,musicBridge,panel,showPacSetting,inputsStudio,scrollStudio,reloadStudio]() {
     const auto args = musicBridge->data().toList();
     if(args.size()!=3)return;
     const auto request=args.at(2).toString();
@@ -40,7 +40,7 @@ connect(musicBridge,&QAction::triggered,body,[this,studioOverlay,musicPlayerVali
             if(!extraBrowserDocks[i]->isAncestorOf(senderView))continue;
             const QUrl expectedUrl(extraBrowserDockTargets.at(i));
             if(!local(expectedUrl)||origin.host()!=expectedUrl.host())return;
-            if(expectedUrl.path()!="/"&&expectedUrl.path()!="/tts/"&&expectedUrl.path()!="/tts")return;
+            if(expectedUrl.path()!="/glass/settings.html"&&expectedUrl.path()!="/"&&expectedUrl.path()!="/tts/"&&expectedUrl.path()!="/tts")return;
             studioOverlay(link,request.startsWith("wide|"));
             return;
         }
@@ -124,20 +124,8 @@ connect(musicBridge,&QAction::triggered,body,[this,studioOverlay,musicPlayerVali
             return;
         }
     }
-    if (!confirm(all ? QStringLiteral("Добавить общий плеер во все сцены текущей коллекции?") :
-        QStringLiteral("Добавить «%1» в текущую сцену?").arg(QString::fromUtf8(name)))) return;
-    std::vector<OBSScene> scenes;
-    if (all) {
-        obs_enum_scenes([](void *data,obs_source_t *src) {
-            if (auto *scene = obs_scene_from_source(src))
-                static_cast<std::vector<OBSScene> *>(data)->emplace_back(scene);
-            return true;
-        },&scenes);
-    } else {
-        auto scene = GetCurrentScene();
-        if (scene) scenes.emplace_back(scene);
-    }
-    if (scenes.empty()) { warn(QStringLiteral("Сначала создайте сцену.")); return; }
+    auto scenes=pickStudioScenes(QString::fromUtf8(name),all);
+    if(scenes.empty())return;
     OBSDataAutoRelease settings = obs_data_create();
     obs_data_set_string(settings,"url",url.toEncoded().constData());
     obs_data_set_int(settings,"width",overlay?600:640);
