@@ -22,7 +22,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: ${{ inputs.build || '52061662493' }}
+          run-id: ${{ inputs.build || '52249661407' }}
           name: KR4V3R-Studio-Setup
           path: setup
       - name: Verify checksum and install in temporary directory
@@ -36,6 +36,16 @@ jobs:
           foreach ($item in 'bin/64bit/obs64.exe','obs-plugins/64bit/obs-browser.dll','services/node.exe','services/services.mjs') {
             if (!(Test-Path "$app/$item")) { throw "Missing $item" }
           }
+      - name: Verify installed shortcut and icon
+        shell: pwsh
+        run: |
+          $app = "$env:RUNNER_TEMP\Studio"
+          $ico = "$app\KR4V3R-Studio.ico"
+          if ((Get-FileHash $ico).Hash -ne (Get-FileHash native/branding/KR4V3R-Studio.ico).Hash) {throw 'Installed icon mismatch'}
+          $link = Join-Path ([Environment]::GetFolderPath('Programs')) 'KR4V3R Studio.lnk'
+          if (!(Test-Path $link)) {throw 'Missing shortcut'}
+          $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($link)
+          if ($shortcut.IconLocation.Split(',')[0] -ne $ico) {throw "Unexpected icon $($shortcut.IconLocation)"}
       - name: Verify installed offline speech runtime
         shell: pwsh
         run: |
@@ -115,7 +125,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: ${{ inputs.build || '52061662493' }}
+          run-id: ${{ inputs.build || '52249661407' }}
           name: Studio-Modules
           path: modules
       - name: Test installed updates and startup recovery
@@ -165,7 +175,7 @@ jobs:
           }
       - uses: actions/upload-artifact@v4
         with:
-          name: Studio-0.8.4-Workspace
+          name: Studio-0.8.5-Workspace
           path: studio-*.png
 
       - name: Verify native startup after import and rollback
