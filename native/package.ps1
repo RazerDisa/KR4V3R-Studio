@@ -6,6 +6,8 @@ Copy-Item $node $root
 Copy-Item native/services.mjs $root
 Copy-Item native/updates.mjs $root
 Copy-Item native/migrate.mjs $root
+Copy-Item native/app-update.mjs $root
+Copy-Item native/install-update.py $root
 $license = Join-Path (Split-Path $node) LICENSE
 if (Test-Path $license) { Copy-Item $license "$root/NODE-LICENSE.txt" }
 foreach ($name in @('panel','donate')) {
@@ -39,3 +41,4 @@ foreach ($name in @('panel','donate')) {
 }
 
 & ./native/voice.ps1
+if (!(Test-Path "$root/voice/pythonw.exe")) { throw "Missing windowless updater" }

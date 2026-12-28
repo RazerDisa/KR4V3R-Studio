@@ -1,7 +1,7 @@
 [Setup]
 AppId=KR4V3RStudio
 AppName=KR4V3R Studio
-AppVersion=0.8.6
+AppVersion=0.8.7
 SetupIconFile=branding\KR4V3R-Studio.ico
 DefaultDirName={localappdata}\Programs\KR4V3R-Studio
 PrivilegesRequired=lowest
@@ -21,3 +21,12 @@ Source: "branding\KR4V3R-Studio.ico"; DestDir: "{app}"; Flags: ignoreversion
 [Icons]
 Name: "{autoprograms}\KR4V3R Studio"; Filename: "{app}\bin\64bit\obs64.exe"; IconFilename: "{app}\KR4V3R-Studio.ico"; Parameters: "--portable"; WorkingDir: "{app}\bin\64bit"
 Name: "{autodesktop}\KR4V3R Studio"; Filename: "{app}\bin\64bit\obs64.exe"; IconFilename: "{app}\KR4V3R-Studio.ico"; Parameters: "--portable"; WorkingDir: "{app}\bin\64bit"
+
+[Run]
+Filename: "{app}\bin\64bit\obs64.exe"; Parameters: "--portable"; WorkingDir: "{app}\bin\64bit"; Flags: nowait; Check: RestartStudio
+
+[Code]
+function RestartStudio(): Boolean;
+begin
+  Result := ExpandConstant('{param:STUDIOAUTO|0}') = '1';
+end;

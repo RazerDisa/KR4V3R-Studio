@@ -1,0 +1,145 @@
+{
+    auto *updatesMenu=ui->menu_File->addAction(QStringLiteral("Обновления KR4V3R Studio…"));
+    auto *box=new QDialog(this);
+    box->setWindowTitle(QStringLiteral("Обновления KR4V3R Studio"));
+    box->resize(580,420);
+    auto *column=new QVBoxLayout(box);
+    auto *info=new QLabel(QStringLiteral("Установлена версия 0.8.7"),box);
+    info->setWordWrap(true);
+    info->setTextFormat(Qt::PlainText);
+    auto *automatic=new QCheckBox(QStringLiteral("Проверять обновления Studio при запуске"),box);
+    automatic->setChecked(prefs->value("updates/startup",true).toBool());
+    connect(automatic,&QCheckBox::toggled,box,[prefs](bool on){prefs->setValue("updates/startup",on);prefs->sync();});
+    auto *notes=new QPlainTextEdit(box);
+    notes->setReadOnly(true);
+    auto *buttonsUpdate=new QHBoxLayout;
+    auto *check=new QPushButton(QStringLiteral("Проверить"),box);
+    auto *install=new QPushButton(QStringLiteral("Обновить"),box);
+    auto *later=new QPushButton(QStringLiteral("Позже"),box);
+    auto *busyLabel=new QLabel(QStringLiteral("Установка недоступна во время эфира или записи."),box);
+    busyLabel->hide();
+    auto *progress=new QProgressBar(box);
+    progress->hide();
+    column->addWidget(info);column->addWidget(automatic);
+    column->addWidget(notes,1);column->addWidget(progress);column->addWidget(busyLabel);
+    buttonsUpdate->addWidget(check);buttonsUpdate->addStretch();
+    buttonsUpdate->addWidget(later);buttonsUpdate->addWidget(install);
+    column->addLayout(buttonsUpdate);
+    install->setEnabled(false);
+    install->setAutoDefault(false);
+    later->setDefault(true);
+    connect(later,&QPushButton::clicked,box,&QDialog::hide);
+    const auto rootStudio=QDir::cleanPath(StudioTransfer::root()+"/..");
+    const auto services=rootStudio+"/services/";
+    const auto stage=StudioTransfer::root()+"/studio-updates";
+    const bool installed=!QDir(rootStudio).entryList(QStringList{"unins*.exe"},QDir::Files).isEmpty();
+    const auto quitStudio=[this](){close();return isClosing();};
+    const auto blocked=[this](){return StreamingActive()||RecordingActive()||obs_frontend_streaming_active()||obs_frontend_recording_active()||isClosing();};
+    auto *job=new QProcess(box);
+    job->setWorkingDirectory(services);
+    job->setStandardErrorFile(QProcess::nullDevice());
+    auto refresh=[=](){
+        const bool busy=job->state()!=QProcess::NotRunning;
+        busyLabel->setVisible(blocked());
+        check->setEnabled(!busy);
+        install->setEnabled(!busy&&!blocked()&&installed&&job->property("tag").isValid());
+    };
+    auto *watch=new QTimer(box);
+    connect(watch,&QTimer::timeout,box,[box,refresh](){if(box->isVisible())refresh();});
+    watch->start(500);
+    auto runUpdate=[=](bool download,bool background){
+        if(job->state()!=QProcess::NotRunning || (download&&blocked()))return;
+        QStringList args{services+"app-update.mjs",stage};
+        if(download){
+            args<<job->property("tag").toString()<<job->property("digest").toString();
+        }else{
+            notes->clear();job->setProperty("tag",QVariant());
+        }
+        job->setProperty("background",background);
+        job->setProperty("download",download);
+        job->setProperty("answer",QByteArray());
+        info->setText(download?QStringLiteral("Загрузка обновления…"):QStringLiteral("Проверяем GitHub…"));
+        progress->setVisible(download);progress->setValue(0);
+        job->start(services+"node.exe",args);
+        refresh();
+    };
+    const auto readUpdate=[job,progress](){
+        while(job->canReadLine()){
+            const auto line=job->readLine();
+            const auto data=QJsonDocument::fromJson(line).object();
+            if(data.contains("progress"))progress->setValue(data.value("progress").toInt());
+            else job->setProperty("answer",line);
+        }
+    };
+    connect(job,&QProcess::readyReadStandardOutput,box,readUpdate);
+    connect(job,&QProcess::errorOccurred,box,[=](QProcess::ProcessError reason){
+        if(reason==QProcess::FailedToStart){info->setText(QStringLiteral("Не найден модуль обновления. Переустановите Studio."));progress->hide();refresh();}
+    });
+    connect(job,&QProcess::finished,box,[=](int code,QProcess::ExitStatus exitState){
+        readUpdate();progress->hide();
+        const auto data=QJsonDocument::fromJson(job->property("answer").toByteArray()).object();
+        const auto error=data.value("error").toString();
+        const auto tag=data.value("tag").toString();
+        const auto digest=data.value("digest").toString();
+        const auto file=data.value("name").toString();
+        const bool download=job->property("download").toBool();
+        refresh();
+        if(code||exitState!=QProcess::NormalExit||!error.isEmpty()||data.value("current").toString()!="0.8.7"){
+            job->setProperty("tag",QVariant());refresh();
+            info->setText(error=="access"?QStringLiteral("Нет доступа к GitHub. Нужен доступ к закрытому репозиторию KR4V3R-Studio."):
+                error=="integrity"||error=="format"?QStringLiteral("Не удалось проверить установщик. Установка отменена."):
+                error=="changed"?QStringLiteral("Релиз изменился. Проверьте обновления ещё раз."):
+                error=="disk"?QStringLiteral("Проверьте свободное место и доступ к папке Studio."):
+                QStringLiteral("Не удалось проверить обновление. Повторите позже."));
+            if(error=="access")notes->setPlainText(QStringLiteral("Войдите в GitHub CLI командой gh auth login с аккаунтом, у которого есть доступ к RazerDisa/KR4V3R-Studio. Также поддерживается переменная KR4V3R_MODULE_TOKEN с правом чтения содержимого репозитория."));
+            return;
+        }
+        if(tag.isEmpty()){
+            info->setText(QStringLiteral("У вас актуальная версия Studio 0.8.7"));return;
+        }
+        if(!download){
+            job->setProperty("tag",tag);job->setProperty("digest",digest);
+            info->setText(QStringLiteral("Доступна KR4V3R Studio %1   •   Установлена 0.8.7   •   %2 МБ").arg(tag).arg(data.value("size").toInt()/1048576));
+            notes->setPlainText(data.value("notes").toString());
+            if(!installed)notes->appendPlainText(QStringLiteral("\nПортативная версия. Скачайте ZIP со страницы релиза и распакуйте в отдельную папку, сохранив config.\nhttps://github.com/RazerDisa/KR4V3R-Studio/releases/tag/")+tag);
+            if(job->property("background").toBool()&&!blocked()&&!isMinimized()&&!QApplication::activeModalWidget())box->show();
+            refresh();return;
+        }
+        if(tag!=job->property("tag").toString()||digest!=job->property("digest").toString()||file.isEmpty())return;
+        if(blocked()||!box->isVisible()){
+            QFile::remove(stage+"/"+file);
+            info->setText(QStringLiteral("Установка отложена. Нажмите «Обновить», когда будете готовы."));return;
+        }
+        if(QMessageBox::question(box,QStringLiteral("Обновить Studio"),
+            QStringLiteral("Установщик проверен. Закрыть Studio, установить %1 и запустить приложение снова?").arg(tag),
+            QMessageBox::Yes|QMessageBox::No,QMessageBox::No)!=QMessageBox::Yes||blocked()){
+            QFile::remove(stage+"/"+file);return;
+        }
+        box->hide();
+        auto *handoff=new QObject(qApp);
+        connect(qApp,&QCoreApplication::aboutToQuit,handoff,[services,file,digest](){
+            const QStringList args{"-I",services+"install-update.py",QString::number(QCoreApplication::applicationPid()),file,digest};
+            if(!QProcess::startDetached(services+"voice/pythonw.exe",args,services))
+                QMessageBox::warning(nullptr,QStringLiteral("KR4V3R Studio"),QStringLiteral("Не удалось передать обновление установщику."));
+        });
+        if(!quitStudio())delete handoff;
+    });
+    connect(check,&QPushButton::clicked,box,[runUpdate](){runUpdate(false,false);});
+    connect(install,&QPushButton::clicked,box,[runUpdate](){runUpdate(true,false);});
+    connect(updatesMenu,&QAction::triggered,box,[=](){
+        box->show();box->raise();box->activateWindow();refresh();
+        if(!job->property("tag").isValid())runUpdate(false,false);
+    });
+    if(qEnvironmentVariable("KR4V3R_UI_CHECK")=="1" && qEnvironmentVariableIsSet("GITHUB_ACTIONS")){
+        QTimer::singleShot(36000,box,[updatesMenu](){updatesMenu->trigger();});
+        QTimer::singleShot(39000,box,[box,automatic,install](){
+            if(box->isVisible() && automatic->isVisible() && !install->isEnabled()){
+                blog(LOG_INFO,"Studio updater UI verified");box->grab().save(QStringLiteral("studio-updates.png"));
+            }
+            box->hide();
+        });
+    }
+    if(qEnvironmentVariable("KR4V3R_UI_CHECK")!="1")QTimer::singleShot(7500,box,[=](){
+        if(automatic->isChecked()&&!box->isVisible()&&!blocked())runUpdate(false,true);
+    });
+}

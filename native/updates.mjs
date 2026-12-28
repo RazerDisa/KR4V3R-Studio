@@ -70,7 +70,7 @@ export function stage(root,mode,v,bytes,digest){
   }finally{fs.rmSync(tmp,{recursive:true,force:true})}
 }
 
-async function token(){
+export async function token(){
   if(process.env.KR4V3R_MODULE_TOKEN)return process.env.KR4V3R_MODULE_TOKEN;
   if(process.platform==='win32'){
     const gh=path.join(process.env.ProgramFiles,'GitHub CLI','gh.exe');
@@ -108,8 +108,8 @@ export async function check(root,mode,request=fetch){
   const current=choose(root,mode);
   const versions=[];
   for(const r of releases){
-    if(r.draft||!(r.tag_name==='v0.8.6'||/^modules-api3-r[1-9]\d{0,8}$/.test(r.tag_name)))continue;
-    const v=r.tag_name==='v0.8.6'?1:Number(r.tag_name.split('-r').pop());
+    if(r.draft||!(r.tag_name==='v0.8.7'||/^modules-api3-r[1-9]\d{0,8}$/.test(r.tag_name)))continue;
+    const v=r.tag_name==='v0.8.7'?1:Number(r.tag_name.split('-r').pop());
     const asset=r.assets.find(a=>a.name===filename(mode,v)&&a.state==='uploaded');
     if(asset&&v>current.v&&Number.isSafeInteger(asset.id)&&asset.size<=limit&&asset.digest)
       versions.push({v,asset});
