@@ -1,0 +1,85 @@
+name: Publish Studio 0.8.6
+on:
+  push:
+    branches: ['redesign/0.8.0']
+    paths: ['.github/workflows/release-086.yml']
+permissions:
+  contents: write
+  actions: read
+concurrency: studio-release-086
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TARGET: d1be17fe2f6316268d61de0d18acc850812ce55d
+      TAG: v0.8.6
+    steps:
+      - name: Validate tested artifacts and publish
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(gh api repos/$GH_REPO/actions/runs/52258297875 --jq '.head_sha+" "+.conclusion')" = "$TARGET success"
+          test "$(gh api repos/$GH_REPO/actions/runs/52262202190 --jq '.head_sha+" "+.conclusion')" = "7bb1df95d800533f29233905ce7764ea168dfe20 success"
+          test "$(gh api repos/$GH_REPO/actions/runs/52258443123 --jq '.head_sha+" "+.conclusion')" = "30d91ff6204840384f93aab3fc9a1f163b00fc4b success"
+          if gh release view "$TAG" >/dev/null 2>&1 || gh api repos/$GH_REPO/git/ref/tags/$TAG >/dev/null 2>&1; then
+            echo "Existing version, leaving it untouched"
+            exit 1
+          fi
+          portable=KR4V3R-Studio-0.8.6-windows-x64.zip
+          setup=KR4V3R-Studio-Setup-x64.exe
+          gh api repos/$GH_REPO/actions/artifacts/18036965439/zip > installer.zip
+          gh api repos/$GH_REPO/actions/artifacts/18035823977/zip > "$portable"
+          gh api repos/$GH_REPO/actions/artifacts/18036038023/zip > modules.zip
+          echo "9880c4191490a60cb03288ded2c20895ef39785df0a0bd8b60dc89c8c927556c  installer.zip" | sha256sum -c -
+          echo "934f03d3834da7e698a4fa6a9703f39584737a848571e072985b094982cfe1a4  $portable" | sha256sum -c -
+          echo "a8c10df2de7ca2e46408c775e44ab549285f4fc5dc27e1797dae965aa94e97bf  modules.zip" | sha256sum -c -
+          unzip -q modules.zip studio-panel-api3-r1.json.gz studio-donate-api3-r1.json.gz
+          gzip -t studio-*.json.gz
+          unzip -q installer.zip "$setup" SHA256.txt
+          sha256sum -c SHA256.txt
+          unzip -tq "$portable"
+          unzip -Z1 "$portable" > paths.txt
+          grep -Fx KR4V3R-Studio.cmd paths.txt
+          grep -Fx bin/64bit/obs64.exe paths.txt
+          grep -Fx services/voice/python.exe paths.txt
+          grep -Fx services/voice/voice.py paths.txt
+          grep -Fx services/voice/vosk-model-small-ru-0.22/am/final.mdl paths.txt
+          grep -Fx services/migrate.mjs paths.txt
+          grep -Fx services/updates.mjs paths.txt
+          grep -Fx services/panel/public/timer.html paths.txt
+          sha256sum "$setup" "$portable" studio-*.json.gz > SHA256SUMS.txt
+          cat > notes.md <<'NOTES'
+          ## KR4V3R Studio для Windows x64
+
+          Самостоятельная сборка на базе OBS Studio 32.1.2. Устанавливать OBS отдельно не нужно.
+          [Коммит сборки](https://github.com/RazerDisa/KR4V3R-Studio/commit/d1be17fe2f6316268d61de0d18acc850812ce55d) · [Проверка установки](https://github.com/RazerDisa/KR4V3R-Studio/actions/runs/52262202190)
+
+          ### Что изменилось
+
+          - Разделы открываются внутри Studio. Кнопка «Открыть док-панель» выносит раздел в отдельное окно. В настройках можно оставить плавающие панели видимыми при сворачивании Studio.
+          - Добавлены таймеры, шаут-ауты, цели и счётчики, автокатегория и TTS в боковом меню. В разделе музыки сначала выбирается сервис.
+          - На пульте доступны управление видимостью источников, редактор Stream Panel и глобальные сочетания клавиш Windows. Для макросов Stream Panel нужен работающий локальный сервис. Держать страницу открытой не требуется.
+          - Исправлено отображение микшера эфира поверх других страниц. Обновлены иконки приложения и установщика.
+
+          Обновите Studio целиком. Автообновление модулей не устанавливает новую версию приложения. Если вы уже установили тестовую сборку 0.8.6 из запуска 52258297875, повторная установка не нужна.
+
+          ### Как запустить
+
+          - **Установщик** — скачайте `KR4V3R-Studio-Setup-x64.exe`.
+          - **Портативная версия** — распакуйте `KR4V3R-Studio-0.8.6-windows-x64.zip` в папку с правом записи и запустите `KR4V3R-Studio.cmd`.
+          - Перед обновлением закройте Studio и сохраните резервную копию папки `config`. Архивы Source code содержат исходники.
+          - Для проверки скачанных файлов используйте SHA256SUMS.txt.
+
+          Проверены чистая установка, запуск, импорт тестового профиля и откат. Эфир с реальным оборудованием и Twitch не проверялся.
+          NOTES
+          gh release create "$TAG" "$setup" "$portable" studio-*.json.gz SHA256SUMS.txt --target "$GITHUB_SHA" --title 'KR4V3R Studio 0.8.6 · Windows x64' --notes-file notes.md --latest
+          gh release view "$TAG" --json url,isDraft,isPrerelease,assets --jq '{url,isDraft,isPrerelease,files:[.assets[]|{name,size,state}]}'
+          mkdir downloaded
+          gh release download "$TAG" --dir downloaded
+          cd downloaded
+          sha256sum -c ../SHA256SUMS.txt
+          cmp SHA256SUMS.txt ../SHA256SUMS.txt
+
