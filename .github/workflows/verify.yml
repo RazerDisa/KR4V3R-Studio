@@ -22,7 +22,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: ${{ inputs.build || '52276560395' }}
+          run-id: ${{ inputs.build || '52281024917' }}
           name: KR4V3R-Studio-Setup
           path: setup
       - name: Verify checksum and install in temporary directory
@@ -53,7 +53,7 @@ jobs:
         run: |
           cd "$env:RUNNER_TEMP/Studio/services"
           $check = ./node.exe app-update.mjs ../config/studio-updates | ConvertFrom-Json
-          if ($check.current -ne '0.8.9' -or $check.error -or $check.tag) { throw "GitHub release check: $($check.error)" }
+          if ($check.current -ne '0.8.10' -or $check.error -or $check.tag) { throw "GitHub release check: $($check.error)" }
       - name: Verify installed offline speech runtime
         shell: pwsh
         run: |
@@ -72,7 +72,7 @@ jobs:
           const {setTimeout: wait}=require('node:timers/promises');
           (async()=>{
             let failures=0;
-            for(const [name,port,paths] of [['panel',3000,['/','/tts','/player']],['donate',3777,['/','/overlay']]]){
+            for(const [name,port,paths] of [['panel',3000,['/','/tts','/player','/glass/settings.html','/glass/index.html']],['donate',3777,['/','/overlay']]]){
               const p=spawn(process.execPath,['services.mjs',name]);
               const exit=once(p,'exit');
               p.stderr.pipe(process.stderr);
@@ -91,6 +91,24 @@ jobs:
                 const browser=await require('playwright-core').chromium.launch({channel:'msedge'});
                 try{
                   const page=await browser.newPage({viewport:{width:1536,height:900}});
+                  if(name==='panel'){
+                    const base='http://127.0.0.1:3000/glass/';
+                    await page.route('**/*',r=>r.request().url().startsWith(base)?r.continue():r.abort());
+                    await page.goto(base+'settings.html');
+                    await page.addScriptTag({path:process.env.GITHUB_WORKSPACE+'/native/MusicBridge.js'});
+                    await page.fill('#f-channel','Live_el');
+                    const live=await page.context().newPage();
+                    await live.route('**/*',r=>r.request().url().startsWith(base)?r.continue():r.abort());
+                    await live.goto(base+'index.html?demo');
+                    await page.selectOption('#f-theme','lunar');
+                    await live.waitForFunction(()=>window.GlassOverlay?.settings.channel==='live_el'&&document.body.dataset.skin==='lunar',null,{timeout:4000});
+                    await page.evaluate(()=>window.confirm=msg=>{window.sent=msg;return false});
+                    await page.click('#addChat');
+                    if(await page.evaluate(()=>window.sent)!=='KR4STUDIO/local|'+base+'index.html')throw Error('Missing chat bridge request');
+                    await live.close();
+                    await page.unroute('**/*');
+                    console.log('Glass Chat live sync and scene request verified');
+                  }
                   await page.goto('http://127.0.0.1:'+port+(name==='panel'?'/tts/':'/'),{waitUntil:'domcontentloaded'});
                   if(name==='donate'){
                     await page.addScriptTag({path:process.env.GITHUB_WORKSPACE+'/native/MusicBridge.js'});
@@ -133,7 +151,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: ${{ inputs.build || '52276560395' }}
+          run-id: ${{ inputs.build || '52281024917' }}
           name: Studio-Modules
           path: modules
       - name: Test installed updates and startup recovery
@@ -186,27 +204,27 @@ jobs:
           }
       - uses: actions/upload-artifact@v4
         with:
-          name: Studio-0.8.9-Workspace
+          name: Studio-0.8.10-Workspace
           path: studio-*.png
 
       - name: Verify native startup after import and rollback
         run: python tests/windows-import.py
 
-      - name: Install original 0.8.8 as upgrade baseline in a separate folder
+      - name: Install original 0.8.9 as upgrade baseline in a separate folder
         shell: pwsh
         run: |
           $app = "$env:RUNNER_TEMP\PreviousStudio"
           $svc = "$env:RUNNER_TEMP/Studio/services"
-          (Get-Content "$svc/app-update.mjs" -Raw).Replace("current='0.8.9'","current='0.8.7'") | Set-Content "$svc/probe.mjs" -Encoding utf8
+          (Get-Content "$svc/app-update.mjs" -Raw).Replace("current='0.8.10'","current='0.8.8'") | Set-Content "$svc/probe.mjs" -Encoding utf8
           $asset = & "$svc/node.exe" "$svc/probe.mjs" "$pwd/previous" | ConvertFrom-Json
-          if ($asset.tag -ne 'v0.8.8' -or !$asset.digest) {throw "Anonymous discovery failed $($asset.error)"}
+          if ($asset.tag -ne 'v0.8.9' -or !$asset.digest) {throw "Anonymous discovery failed $($asset.error)"}
           $download = & "$svc/node.exe" "$svc/probe.mjs" "$pwd/previous" $asset.tag $asset.digest | Select-Object -Last 1 | ConvertFrom-Json
           if (!$download.name) {throw "Anonymous download failed $($download.error)"}
           $exe = Get-Item (Join-Path "$pwd/previous" $download.name)
           if ('sha256:'+(Get-FileHash $exe.FullName).Hash.ToLowerInvariant() -ne $asset.digest) {throw 'Previous installer digest mismatch'}
           $p = Start-Process $exe.FullName -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=$app" -Wait -PassThru
-          if ($p.ExitCode -ne 0 -or !(Select-String -Path "$app\services\app-update.mjs" -SimpleMatch "current='0.8.8'")) {throw 'Previous installation failed'}
-      - name: Exercise 0.8.8 to 0.8.9 update handoff, config preservation and restart
+          if ($p.ExitCode -ne 0 -or !(Select-String -Path "$app\services\app-update.mjs" -SimpleMatch "current='0.8.9'")) {throw 'Previous installation failed'}
+      - name: Exercise 0.8.9 to 0.8.10 update handoff, config preservation and restart
         shell: pwsh
         run: |
           $app = "$env:RUNNER_TEMP\PreviousStudio"
