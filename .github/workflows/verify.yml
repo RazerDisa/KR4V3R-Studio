@@ -22,7 +22,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: ${{ inputs.build || '52281024917' }}
+          run-id: ${{ inputs.build || '52296766069' }}
           name: KR4V3R-Studio-Setup
           path: setup
       - name: Verify checksum and install in temporary directory
@@ -60,6 +60,27 @@ jobs:
           cd "$env:RUNNER_TEMP/Studio/services/voice"
           ./python.exe -I voice.py 44100 клип --test
           if ($LASTEXITCODE) {throw 'Installed voice engine failed'}
+      - name: Check packaged Twitch helper and device grant without approving login
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          cd "$env:RUNNER_TEMP/Studio/services"
+          @'
+          import json,subprocess
+          from pathlib import Path
+          import re
+          source=(Path(__import__('os').environ['GITHUB_WORKSPACE'])/'native/BroadcastUI.inc').read_text(encoding='utf-8')
+          client=re.search(r'client=QStringLiteral\("([a-z0-9]+)"\)',source)[1]
+          p=subprocess.Popen(['voice/python.exe','-I','twitch-broadcast.py','login','a'*32,client],stdout=subprocess.PIPE)
+          try:
+              msg=json.loads(p.stdout.readline())
+              assert msg.get('code'), msg.get('error','no device code')
+              print('Twitch device flow started; no user credentials or authorization used')
+          finally:
+              p.kill()
+              p.wait()
+          '@ | ./voice/python.exe -I -
+          if ($LASTEXITCODE) {throw 'Device flow check failed'}
       - name: Start and stop bundled local services
         shell: pwsh
         run: |
@@ -108,6 +129,11 @@ jobs:
                     if(await page.evaluate(()=>window.sent)!=='KR4STUDIO/local|'+base+'index.html')throw Error('Missing chat bridge request');
                     await live.close();
                     await page.unroute('**/*');
+                    await page.goto('http://127.0.0.1:3000/#studio-clips',{waitUntil:'domcontentloaded'});
+                    await page.locator('#studio-page #hl-more[open]').waitFor({timeout:8000});
+                    await page.locator('#studio-page #hl-cliplen').waitFor({timeout:5000});
+                    await page.locator('#studio-page #btn-clip').waitFor({timeout:5000});
+                    console.log('Auto clips page verified');
                     console.log('Glass Chat live sync and scene request verified');
                   }
                   await page.goto('http://127.0.0.1:'+port+(name==='panel'?'/tts/':'/'),{waitUntil:'domcontentloaded'});
@@ -152,7 +178,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: ${{ inputs.build || '52281024917' }}
+          run-id: ${{ inputs.build || '52296766069' }}
           name: Studio-Modules
           path: modules
       - name: Test installed updates and startup recovery
@@ -180,7 +206,7 @@ jobs:
             $log = Get-ChildItem "$app/config/obs-studio/logs" -Filter '*.txt' | Sort-Object LastWriteTime | Select-Object -Last 1
             Get-Content $log.FullName -Tail 55
             if ($p.HasExited -or !(Select-String -Path $log.FullName -Pattern 'Startup complete')) { throw 'Startup unverified' }
-            foreach ($needle in 'Studio live mixer isolated','Studio live mixer restored','Studio independent dock verified','Studio page navigation verified','Studio embedded browser verified','Studio global collision verified','Studio global key delivered','Studio scene source list verified','Studio updater UI verified','Studio overlay creation and reuse verified') {
+            foreach ($needle in 'Studio live mixer isolated','Studio live mixer restored','Studio independent dock verified','Studio page navigation verified','Studio embedded browser verified','Studio global collision verified','Studio global key delivered','Studio scene source list verified','Studio updater UI verified','Studio overlay creation and reuse verified','Studio inspector filters opened and closed') {
               if (!(Select-String -Path $log.FullName -Pattern $needle)) {throw "Missing check: $needle"}
             }
           } finally {
