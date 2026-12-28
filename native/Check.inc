@@ -18,12 +18,16 @@ if(qEnvironmentVariable("KR4V3R_UI_CHECK")=="1"){
         }
         mixKey->click();
     });
-    QTimer::singleShot(24900,this,[this,matrix,deckKey,buttons](){
+    QTimer::singleShot(24900,this,[this,matrix,deckKey,buttons,pageHost](){
         if(matrix->isVisible())grab().save("studio-router.png");
+        const bool covered=ui->mixerDock->widget()->isHidden() && pageHost->geometry().bottom()+1==(statusBar()->isVisible()?statusBar()->geometry().top():height());
         deckKey->click();buttons->at(6)->click();
+        if(covered && ui->mixerDock->widget()->isHidden())blog(LOG_INFO,"Studio live mixer isolated");
     });
     QTimer::singleShot(26800,this,[this,closePage,sceneKey](){
-        grab().save("studio-deck.png");closePage();sceneKey->click();
+        grab().save("studio-deck.png");closePage();
+        if(!ui->mixerDock->widget()->isHidden())blog(LOG_INFO,"Studio live mixer restored");
+        sceneKey->click();
     });
     QTimer::singleShot(28500,this,[this,layoutKey](){
         grab().save("studio-editor.png");layoutKey->click();

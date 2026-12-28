@@ -1,5 +1,6 @@
 #pragma once
 #include <QSplitter>
+#include <QStatusBar>
 #include <QWindow>
 #include <QMainWindow>
 #ifdef _WIN32
@@ -27,7 +28,7 @@ class StudioDockPolicy final : public QObject {
 #endif
     }
 public:
-    std::function<void()> beforeClose;
+    std::function<void()> beforeClose,relayout;
     explicit StudioDockPolicy(QMainWindow *mainWindow):QObject(mainWindow),owner(mainWindow){
         QSettings cfg(QCoreApplication::applicationDirPath()+"/../../config/studio-deck.ini",QSettings::IniFormat);
         qApp->setProperty("studioKeepDocks",cfg.value("workspace/keepDocks",false));
@@ -38,6 +39,8 @@ public:
     bool eventFilter(QObject *,QEvent *event) override {
         if(event->type()==QEvent::Close && beforeClose)beforeClose();
         if(event->type()==QEvent::WindowStateChange)sync();
+        if((event->type()==QEvent::Resize||event->type()==QEvent::LayoutRequest)&&relayout)
+            relayout();
         return false;
     }
 };

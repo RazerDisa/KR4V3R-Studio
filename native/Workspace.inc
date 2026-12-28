@@ -272,13 +272,6 @@ auto *homeKey = nav(0,QStringLiteral("Эфир"),QStringLiteral("Эфир и ч�
 homeKey->setChecked(true);
 // STUDIO_EDITOR
 // STUDIO_PAGES
-auto *sceneKey=nav(1,QStringLiteral("Сцены"),QStringLiteral("Редактор сцены"),[this,showPage,inspector]() {
-    showPage(QStringLiteral("Сцены"),{ui->scenesDock,ui->sourcesDock,inspector});
-});
-sceneKey->setObjectName("StudioScenesKey");
-nav(9,QStringLiteral("Источники"),QStringLiteral("Управление источниками"),[this,showPage,inspector](){
-    showPage(QStringLiteral("Источники"),{ui->sourcesDock,inspector});
-});
 // STUDIO_PREVIEW
 nav(10,QStringLiteral("Записи"),QStringLiteral("Открыть папку записей"),[this](){ui->actionShow_Recordings->trigger();});
 #ifdef BROWSER_AVAILABLE

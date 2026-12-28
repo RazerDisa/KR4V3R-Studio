@@ -22,7 +22,7 @@ pageHost->setObjectName("StudioPage");
 pageHost->setAttribute(Qt::WA_StyledBackground);
 pageHost->setAttribute(Qt::WA_NativeWindow);
 pageHost->hide();
-pageHost->setStyleSheet("QFrame#StudioPage{background:#0d1116;border:1px solid #263139;border-radius:12px;} QFrame#StudioPage QLabel{color:#eaf1f6;} QFrame#StudioPage QPushButton,QFrame#StudioPage QComboBox{background:#1b242c;border-radius:7px;border:1px solid #35424a;padding:7px;color:#eff8fa;} QFrame#StudioPage QPushButton:hover{border-color:#48efc4;} QScrollArea{border:0;}");
+pageHost->setStyleSheet("QFrame#StudioPage{background:#0d1116;border:1px solid #263139;border-radius:0;} QFrame#StudioPage QLabel{color:#eaf1f6;} QFrame#StudioPage QPushButton,QFrame#StudioPage QComboBox{background:#1b242c;border-radius:7px;border:1px solid #35424a;padding:7px;color:#eff8fa;} QFrame#StudioPage QPushButton:hover{border-color:#48efc4;} QScrollArea{border:0;}");
 auto *pageLayout=new QVBoxLayout(pageHost);
 pageLayout->setContentsMargins(10,8,10,8);
 auto *pageTop=new QHBoxLayout;
@@ -40,9 +40,12 @@ auto *pages=new QSplitter(Qt::Horizontal,pageHost);
 pageLayout->addWidget(pages,1);
 auto *pageTimer=new QTimer(pageHost);
 auto positionPage=[this,pageHost,rail,headBar]() {
-    const int left=rail->geometry().right()+5, top=headBar->geometry().bottom()+5;
-    const QRect r(left,top,width()-left-5,height()-top-26);
+    const int left=rail->geometry().right()+1, top=headBar->geometry().bottom()+1;
+    const auto *bar=statusBar();
+    const int bottom=bar && bar->isVisible()?bar->geometry().top():height();
+    const QRect r(left,top,qMax(1,width()-left),qMax(1,bottom-top));
     if(pageHost->geometry()!=r)pageHost->setGeometry(r);
+
 };
 connect(pageTimer,&QTimer::timeout,pageHost,positionPage);
 // Keep each browser inside its original dock. The CEF bridge validates its ancestry.
@@ -57,6 +60,10 @@ auto borrowed=std::make_shared<std::vector<BorrowedStudioDock>>();
 auto closePage=[this,pageHost,pageTimer,borrowed]() {
     pageTimer->stop();
     pageHost->hide();
+    if(pageHost->property("restoreLiveMixer").toBool()){
+        pageHost->setProperty("restoreLiveMixer",false);
+        if(auto *content=ui->mixerDock->widget())content->show();
+    }
     for(const auto &item:*borrowed){
         auto *d=item.dock.data();
         if(!d)continue;
@@ -85,6 +92,12 @@ auto showPage=[this,borrowed,pages,pageHost,positionPage,closePage,pageTimer,pag
         d->show();
     }
     if(borrowed->empty())return;
+    // Only hide the live UI. The source audio and monitor routing keep running.
+    auto *liveContent=ui->mixerDock->widget();
+    if(liveContent && !ui->mixerDock->isFloating() && !liveContent->isHidden()){
+        pageHost->setProperty("restoreLiveMixer",true);
+        liveContent->hide();
+    }
     positionPage();
     pageHost->show();pageHost->raise();
     pageTimer->start(125);
@@ -105,6 +118,13 @@ connect(floatPage,&QPushButton::clicked,pageHost,[this,closePage,borrowed,homeKe
     target->resize(qMin(width()-45,1180),qMin(height()-65,720));
     target->move(mapToGlobal(QPoint(24,22)));target->show();target->raise();
 });
+auto *sceneKey=nav(1,QStringLiteral("Сцены"),QStringLiteral("Редактор сцены"),[this,showPage,inspector]() {
+    showPage(QStringLiteral("Сцены"),{ui->scenesDock,ui->sourcesDock,inspector});
+});
+sceneKey->setObjectName("StudioScenesKey");
+nav(9,QStringLiteral("Источники"),QStringLiteral("Управление источниками"),[this,showPage,inspector](){
+    showPage(QStringLiteral("Источники"),{ui->sourcesDock,inspector});
+});
 auto *mixKey=nav(2,QStringLiteral("Микшер"),QStringLiteral("Микшер • Я слышу, зрители, запись"),[openPage,matrixDock](){openPage(matrixDock);});
 mixKey->setObjectName("StudioMixerKey");
 auto *deckKey=nav(3,QStringLiteral("Пульт"),QStringLiteral("Пульт и макросы"),[openPage,deck](){openPage(deck);});
@@ -114,4 +134,5 @@ deckKey->setObjectName("StudioDeckKey");
 #endif
 auto *studioWindows=new StudioDockPolicy(this);
 studioWindows->beforeClose=closePage;
+studioWindows->relayout=[pageHost,positionPage](){if(pageHost->isVisible())positionPage();};
 installEventFilter(studioWindows);
