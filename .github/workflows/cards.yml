@@ -1,0 +1,22 @@
+name: Studio panel integration
+on:
+  push:
+    paths: ['native/Panel.py','native/Studio*.js','tests/cards.py','.github/workflows/cards.yml']
+permissions:
+  contents: read
+jobs:
+  cards:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: RazerDisa/obs-stream-panel
+          ref: 6caabe63ebd3d008c2e1060828c6ba488394ca5d
+          path: panel
+          persist-credentials: false
+      - run: python3 native/Panel.py panel
+      - run: pip install playwright==1.55.0
+      - run: cd panel && python3 ../tests/cards.py
