@@ -83,7 +83,7 @@ jobs:
       - run: node tests/category.mjs package/services/panel
       - uses: actions/upload-artifact@v4
         with:
-          name: KR4V3R-Studio-0.8.4-windows-x64
+          name: KR4V3R-Studio-0.8.5-windows-x64
           path: |
             package/
             !package/**/*.pdb
@@ -94,6 +94,8 @@ jobs:
           if (!(Test-Path $iscc)) { choco install innosetup -y --no-progress }
           & $iscc native/setup.iss
           if ($LASTEXITCODE -ne 0) { throw 'Installer build failed' }
+          python tests/icon.py
+          if ($LASTEXITCODE) {throw 'Branding test failed'}
           $exe = Get-Item installer/KR4V3R-Studio-Setup-x64.exe
           $digest = (Get-FileHash $exe.FullName -Algorithm SHA256).Hash
           Set-Content installer/SHA256.txt "$digest  $($exe.Name)" -Encoding ascii

@@ -13,6 +13,24 @@ def edit(name, old, new, n=1):
         raise RuntimeError(f"Unexpected OBS revision at {name}: {old[:60]}")
     files[path] = files[path].replace(old, new)
 
+# Windows resource compiler and Qt use different artwork.
+brand = Path(__file__).with_name("branding")
+for asset, target in [
+    ('KR4V3R-Studio.ico', 'cmake/windows/obs-studio.ico'),
+    ('KR4V3R-Studio.png', 'forms/images/obs.png'),
+    ('live.png', 'forms/images/tray_active.png'),
+    ('paused.png', 'forms/images/obs_paused.png'),
+]:
+    dest = root / 'frontend' / target
+    if not dest.is_file():
+        raise RuntimeError(f'Missing original icon: {dest}')
+    dest.write_bytes((brand / asset).read_bytes())
+edit('frontend/OBSApp.cpp', 'QIcon::fromTheme("obs", QIcon(":/res/images/obs.png"))', 'QIcon(":/res/images/obs.png")')
+tray = 'frontend/widgets/OBSBasic_SysTray.cpp'
+edit(tray, 'QIcon::fromTheme("obs-tray", trayIconFile)', 'trayIconFile')
+edit(tray, 'trayIcon->setToolTip("OBS Studio")', 'trayIcon->setToolTip("KR4V3R Studio")')
+edit(tray, 'trayIcon->showMessage("OBS Studio",', 'trayIcon->showMessage("KR4V3R Studio",')
+
 s = "libobs/obs-source.c"
 edit("libobs/obs-internal.h", "float user_volume;", "float user_volume;\n\tvolatile long studio_gain[3];")
 edit("libobs/obs.h", "EXPORT float obs_source_get_volume(const obs_source_t *source);", """
