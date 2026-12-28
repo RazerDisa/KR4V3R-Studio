@@ -22,7 +22,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: ${{ inputs.build || '52258297875' }}
+          run-id: ${{ inputs.build || '52264328455' }}
           name: KR4V3R-Studio-Setup
           path: setup
       - name: Verify checksum and install in temporary directory
@@ -46,6 +46,14 @@ jobs:
           if (!(Test-Path $link)) {throw 'Missing shortcut'}
           $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($link)
           if ($shortcut.IconLocation.Split(',')[0] -ne $ico) {throw "Unexpected icon $($shortcut.IconLocation)"}
+      - name: Check latest stable version with read-only repository access
+        shell: pwsh
+        env:
+          KR4V3R_MODULE_TOKEN: ${{ github.token }}
+        run: |
+          cd "$env:RUNNER_TEMP/Studio/services"
+          $check = ./node.exe app-update.mjs ../config/studio-updates | ConvertFrom-Json
+          if ($check.current -ne '0.8.7' -or $check.error -or $check.tag) { throw "GitHub release check: $($check.error)" }
       - name: Verify installed offline speech runtime
         shell: pwsh
         run: |
@@ -125,7 +133,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: ${{ inputs.build || '52258297875' }}
+          run-id: ${{ inputs.build || '52264328455' }}
           name: Studio-Modules
           path: modules
       - name: Test installed updates and startup recovery
@@ -147,13 +155,13 @@ jobs:
           $env:KR4V3R_UI_CHECK = "1"
           $p = Start-Process .\obs64.exe -ArgumentList '--portable --disable-updater --disable-shutdown-check' -PassThru
           try {
-            Start-Sleep 43
+            Start-Sleep 48
             $p.Refresh()
             Write-Host "Window: $($p.MainWindowTitle) Exit: $($p.HasExited)"
             $log = Get-ChildItem "$app/config/obs-studio/logs" -Filter '*.txt' | Sort-Object LastWriteTime | Select-Object -Last 1
             Get-Content $log.FullName -Tail 55
             if ($p.HasExited -or !(Select-String -Path $log.FullName -Pattern 'Startup complete')) { throw 'Startup unverified' }
-            foreach ($needle in 'Studio live mixer isolated','Studio live mixer restored','Studio independent dock verified','Studio page navigation verified','Studio embedded browser verified','Studio global collision verified','Studio global key delivered','Studio scene source list verified') {
+            foreach ($needle in 'Studio live mixer isolated','Studio live mixer restored','Studio independent dock verified','Studio page navigation verified','Studio embedded browser verified','Studio global collision verified','Studio global key delivered','Studio scene source list verified','Studio updater UI verified') {
               if (!(Select-String -Path $log.FullName -Pattern $needle)) {throw "Missing check: $needle"}
             }
           } finally {
@@ -164,7 +172,7 @@ jobs:
         shell: pwsh
         run: |
           Add-Type -AssemblyName System.Drawing
-          foreach ($kind in 'ui-check','settings','properties','music','performance','sources','import','router','deck','editor','layout') {
+          foreach ($kind in 'ui-check','settings','properties','music','performance','sources','import','router','deck','editor','layout','updates') {
             $pic = "$env:RUNNER_TEMP/Studio/bin/64bit/studio-$kind.png"
             if (!(Test-Path $pic)) { throw "Missing $kind" }
             $image = [Drawing.Image]::FromFile($pic)
@@ -178,8 +186,40 @@ jobs:
           }
       - uses: actions/upload-artifact@v4
         with:
-          name: Studio-0.8.6-Workspace
+          name: Studio-0.8.7-Workspace
           path: studio-*.png
 
       - name: Verify native startup after import and rollback
         run: python tests/windows-import.py
+
+      - name: Exercise update handoff, in-place reinstall, config preservation and restart
+        shell: pwsh
+        run: |
+          $app = "$env:RUNNER_TEMP\Studio"
+          $exe = Get-Item setup/KR4V3R-Studio-Setup-x64.exe
+          $dest = "$app\config\studio-updates"
+          New-Item -ItemType Directory -Force $dest | Out-Null
+          $name = [guid]::NewGuid().ToString()+".exe"
+          Copy-Item $exe.FullName "$dest\$name"
+          $hash = 'sha256:'+(Get-FileHash $exe.FullName).Hash.ToLowerInvariant()
+          Set-Content "$app\config\check-config.txt" 'preserve'
+          $env:KR4V3R_UI_CHECK = '1'
+          $env:APPDATA = "$env:RUNNER_TEMP\sample-obs"
+          $env:PYTHONUTF8 = '1'
+          $fake = Start-Process "$app\services\node.exe" -ArgumentList '-e "setTimeout(()=>{},5000)"' -PassThru
+          $pass = Start-Process "$app\services\voice\pythonw.exe" -ArgumentList "-I `"$app\services\install-update.py`" $($fake.Id) $name $hash" -PassThru
+          Start-Sleep 1
+          if ($pass.HasExited) {throw 'Did not wait for app exit'}
+          if (!$pass.WaitForExit(30000) -or $pass.ExitCode -ne 0) {throw 'Handoff failed'}
+          for ($i=0; $i -lt 120; $i++) {
+            $studio = Get-Process -Name obs64 -ErrorAction SilentlyContinue | Where-Object Path -eq "$app\bin\64bit\obs64.exe" | Select-Object -First 1
+            if ($studio) {break}
+            Start-Sleep 1
+          }
+          if (!$studio) { throw 'Studio did not restart' }
+          try {
+            Start-Sleep 6
+            if ($studio.HasExited) { throw 'Studio exited after update' }
+            if ((Get-Content "$app\config\check-config.txt") -ne 'preserve') {throw 'Config changed'}
+            if ((Get-FileHash "$app\services\app-update.mjs").Hash -ne (Get-FileHash native/app-update.mjs).Hash) {throw 'Wrong installed updater'}
+          } finally { if (!$studio.HasExited) { $studio.Kill() } }
