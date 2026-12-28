@@ -136,6 +136,7 @@ edit(settings,'void OBSBasicSettings::SaveSettings()\n{','''void OBSBasicSetting
         qApp->setProperty("studioKeepDocks",box->isChecked());
     }''')
 dock = Path(__file__).with_name("Studio.inc").read_text(encoding="utf-8")
+dock = dock.replace("// STUDIO_OVERLAY", read("Overlay.inc"))
 dock = dock.replace("// MUSIC_PROVIDERS", read("Music.inc"))
 dock = dock.replace("// MUSIC_PAC_UI", read("ProxyUI.inc"))
 dock = dock.replace("// MUSIC_ACTIONS", read("MusicActions.inc"))

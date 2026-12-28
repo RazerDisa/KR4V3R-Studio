@@ -9,6 +9,16 @@
     document.addEventListener('visibilitychange',update);
     update();
   }
+  if(window===window.top && location.protocol==='http:' && ['localhost','127.0.0.1'].includes(location.hostname) &&
+      (localPanel || (location.port==='3000' && /^\/tts\/?$/.test(location.pathname)))){
+    window.kr4StudioOverlay=(url,wide=false)=>{
+      if(!navigator.userActivation.isActive)return;
+      const action=location.port==='3777'?'goal':wide?'wide':'local';
+      window.confirm('KR4STUDIO/'+action+'|'+url);
+    };
+    const tts=document.getElementById('studioAddVoice');
+    if(tts)tts.onclick=event=>{if(event.isTrusted)window.kr4StudioOverlay('http://127.0.0.1:3000/player')};
+  }
   if (localPanel && location.port==='3777' && window===window.top) {
     const add=document.getElementById('studioAdd');
     if(add){
@@ -16,7 +26,7 @@
       add.onclick=event=>{
         if(!event.isTrusted)return;
         const link=document.getElementById('overlayUrl').value;
-        if(link)window.confirm('KR4STUDIO/goal|'+link);
+        if(link)window.kr4StudioOverlay(link);
       };
     }
   }

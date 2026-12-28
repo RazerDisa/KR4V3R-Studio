@@ -218,3 +218,54 @@ with app.open('a',encoding='utf8') as out:
     out.write('\n'+snippet('StudioCards')+'\n')
 change('../lib/panel-server.js','  tts.onSummary((summary) =>',snippet('StudioBindings')+'\n  tts.onSummary((summary) =>')
 change('../lib/panel-server.js','      macros: macros.list,','      macros: macros.list, studioFailed,')
+
+# All overlay buttons use the same local Studio bridge.
+change('index.html','Копировать → в OBS: Источники → + → <b>Браузер</b>.','Нажмите «На сцену», чтобы добавить источник в выбранную сцену Studio.')
+change('index.html','Скопировать адрес оверлея для OBS: опрос и прогноз на экране стрима','Добавить опрос и прогноз в текущую сцену')
+change('index.html','📺 На экран','＋ На сцену')
+change('tts/index.html','<span id="playerBadge"', '<button type="button" id="studioAddVoice" title="Добавить озвучку и алерты в текущую сцену">＋ На сцену</button><span id="playerBadge"')
+ttsPage=root/'tts/index.html'
+s=ttsPage.read_text(encoding='utf8')
+start=s.index('<h2>Подключение к OBS</h2>')
+end=s.index('</p>',s.index('Плеер показывает и алерты',start))+4
+s=s[:start]+'''<h2>Озвучка и алерты на сцене</h2><p>Нажмите «На сцену» вверху панели. Studio добавит плеер 1920×1080 и отдельную дорожку в микшере. Повторное нажатие использует тот же источник.</p><code hidden id="playerUrl"></code>'''+s[end:]
+ttsPage.write_text(s,encoding='utf8')
+
+s=app.read_text(encoding='utf8')
+def between(begin,end,new):
+    global s
+    start=s.index(begin)
+    stop=s.index(end,start)
+    s=s[:start]+new+s[stop:]
+between('async function copyTimerUrl(t)', 'async function editTimer(t)', '''
+function addStudioOverlay(url,wide=false) {
+  if(typeof window.kr4StudioOverlay!=='function'){
+    toast('Откройте раздел в KR4V3R Studio', 'err');
+    return;
+  }
+  window.kr4StudioOverlay(url,wide);
+}
+function addTimer(t) {
+  addStudioOverlay(overlayBase()+'/timer.html?name='+encodeURIComponent(t.name));
+}
+''')
+between("  const copy = h('button', {","  ttsRefs.status =", """
+  const copy = h('button',{class:'btn small',type:'button',onclick:()=>addStudioOverlay(playerUrl)},'＋ На сцену');
+""")
+between('async function copyOverlay(', 'function renderOverlays()',"""
+function addOverlay(path) {
+  addStudioOverlay(overlayBase()+path,path==='/poll.html' && S.pollOverlay?.layout==='row');
+}
+""")
+between("$('#poll-overlay')?.addEventListener", 'function goalFields(', """
+$('#poll-overlay')?.addEventListener('click',()=>addOverlay('/poll.html'));
+function addGoal(g) {
+  addOverlay('/goal.html?name='+encodeURIComponent(g.name));
+}
+""")
+s=s.replace('copyGoalUrl(g)','addGoal(g)').replace('copyTimerUrl(t)','addTimer(t)').replace('copyOverlay(', 'addOverlay(')
+s=s.replace('Адрес для источника «Браузер» в Studio','Добавить браузерный источник в текущую сцену').replace("}, 'OBS')","}, '＋ На сцену')")
+s=s.replace("}, 'Копировать')","}, '＋ На сцену')").replace("btn: 'Скопировать адрес'","btn: '＋ На сцену'")
+s=s.replace('«Копировать» → в Studio: Источники → + → Браузер → вставьте адрес и размер.', 'Нажмите «На сцену». Размер источника задаётся автоматически.')
+s=s.replace('Добавьте в Studio источник «Браузер» с этим адресом, 1920×1080, и включите «Управлять аудио через OBS».','Нажмите «На сцену» для подключения источника 1920×1080 с отдельным звуком.')
+app.write_text(s,encoding='utf8')

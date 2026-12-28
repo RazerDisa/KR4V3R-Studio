@@ -31,7 +31,10 @@ html=replace(html,'OBS → Источники → «+» → <b>Браузер</b
 html=replace(html,'id="livePreview"','id="livePreview" title="Оверлей выбранного сбора"')
 html=replace(html,'<div class="goal-cards"', '<div id="studioSummary" aria-live="polite"></div><div class="goal-cards"')
 js=replace(js,'✏️ Сбор «','Сбор «')
-js=replace(js,'Ссылка OBS','Скопировать')
+js=replace(js,'Ссылка OBS','＋ На сцену')
+html=replace(html,'<button class="small" data-copy="overlayUrl">Копировать</button>','')
+js=replace(js,'navigator.clipboard.writeText(overlayUrlFor(g.id)).then(() => flash(`Ссылка для «${g.title}» скопирована`));',"""if(window.kr4StudioOverlay)window.kr4StudioOverlay(overlayUrlFor(g.id));
+      else flash('Откройте «Сборы» в KR4V3R Studio');""")
 js=js.replace("(g.isMain ? '⭐ ' : '') + g.title","g.title")
 js=replace(js,"  const box = $('#goalCards');","""  const current=S.goals.find(g=>g.id===selGoal);
   if(current) {

@@ -1,7 +1,7 @@
 [Setup]
 AppId=KR4V3RStudio
 AppName=KR4V3R Studio
-AppVersion=0.8.7
+AppVersion=0.8.8
 SetupIconFile=branding\KR4V3R-Studio.ico
 DefaultDirName={localappdata}\Programs\KR4V3R-Studio
 PrivilegesRequired=lowest

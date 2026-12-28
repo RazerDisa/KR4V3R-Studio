@@ -70,6 +70,25 @@ if(qEnvironmentVariable("KR4V3R_UI_CHECK")=="1"){
             homeKey->click();
         });
 #ifdef BROWSER_AVAILABLE
+        QTimer::singleShot(33200,this,[this,studioOverlay](){
+            auto scene=GetCurrentScene();
+            if(!scene)return;
+            const QUrl url(QStringLiteral("http://localhost:3000/timer.html?name=Test%20%26%20Demo"));
+            const auto first=studioOverlay(url);
+            if(first.isEmpty())return;
+            auto *item=obs_scene_find_source_recursive(scene,first.toUtf8().constData());
+            if(!item)return;
+            auto *src=obs_sceneitem_get_source(item);
+            OBSDataAutoRelease cfg=obs_source_get_settings(src);
+            if(obs_data_get_int(cfg,"width")!=600||obs_data_get_int(cfg,"height")!=150)return;
+            if(QUrl(QString::fromUtf8(obs_data_get_string(cfg,"url"))).host()!="127.0.0.1")return;
+            obs_sceneitem_set_visible(item,false);
+            if(studioOverlay(url)!=first||!obs_sceneitem_visible(item))return;
+            if(!studioOverlay(QUrl("https://example.org/player")).isEmpty())return;
+            if(!studioOverlay(QUrl("http://localhost:3000/unknown")).isEmpty())return;
+            obs_sceneitem_remove(item);
+            blog(LOG_INFO,"Studio overlay creation and reuse verified");
+        });
         QTimer::singleShot(33600,this,[this,openStudioDock,pageHost](){
             openStudioDock(QStringLiteral("Stream Panel TTS"),QStringLiteral("http://127.0.0.1:3000/tts/"));
             const auto idx=extraBrowserDockNames.indexOf(QStringLiteral("Stream Panel TTS"));

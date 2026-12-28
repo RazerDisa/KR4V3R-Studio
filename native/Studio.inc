@@ -141,6 +141,7 @@ addStudioButton(QStringLiteral("Stream Panel • Twitch"), [openStudioDock]() {
 addStudioButton(QStringLiteral("Озвучка и алерты"), [openStudioDock]() {
     openStudioDock(QStringLiteral("Stream Panel TTS"), QStringLiteral("http://127.0.0.1:3000/tts"));
 });
+// STUDIO_OVERLAY
 auto addStudioSource = [this, reloadStudio, inputsStudio, providerBox](bool music, bool speech, QString goalLink=QString()) {
     const QString title = speech ? QStringLiteral("Stream Panel TTS") : music ? QStringLiteral("KR4V3R Music Player") : QStringLiteral("Donate Goal");
     const bool external = music && providerBox->currentIndex()!=0;
@@ -222,11 +223,11 @@ auto addStudioSource = [this, reloadStudio, inputsStudio, providerBox](bool musi
     inputsStudio->setCurrentIndex(inputsStudio->findData(QString::fromUtf8(obs_source_get_uuid(created))));
     SaveProject();
 };
-addStudioButton(QStringLiteral("+ Сбор на сцену"), [addStudioSource]() { addStudioSource(false, false); });
+addStudioButton(QStringLiteral("+ Сбор на сцену"), [studioOverlay]() { studioOverlay(QUrl("http://localhost:3777/overlay")); });
 auto *playerBtn = new QPushButton(QStringLiteral("Добавить или сменить плеер"),body);
 layoutStudio->insertWidget(layoutStudio->indexOf(providerHint)+2,playerBtn);
 connect(playerBtn,&QPushButton::clicked,body,[addStudioSource]() {addStudioSource(true,false);});
-addStudioButton(QStringLiteral("+ Озвучка и алерты на сцену"), [addStudioSource]() { addStudioSource(false, true); });
+addStudioButton(QStringLiteral("+ Озвучка и алерты на сцену"), [studioOverlay]() { studioOverlay(QUrl("http://127.0.0.1:3000/player")); });
 // MUSIC_ACTIONS
 #endif
 layoutStudio->addStretch();
