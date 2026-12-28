@@ -18,8 +18,10 @@ if(qEnvironmentVariable("KR4V3R_UI_CHECK")=="1"){
         }
         mixKey->click();
     });
-    QTimer::singleShot(24900,this,[this,matrix,deckKey,buttons,pageHost](){
+    QTimer::singleShot(24900,this,[this,matrix,deckKey,buttons,pageHost,selectMacro,steps](){
         if(matrix->isVisible())grab().save("studio-router.png");
+        selectMacro(0);
+        if(steps[0]->findText(QStringLiteral("Показать / скрыть"),Qt::MatchStartsWith)>=0)blog(LOG_INFO,"Studio scene source list verified");
         const bool covered=ui->mixerDock->widget()->isHidden() && pageHost->geometry().bottom()+1==(statusBar()->isVisible()?statusBar()->geometry().top():height());
         deckKey->click();buttons->at(6)->click();
         if(covered && ui->mixerDock->widget()->isHidden())blog(LOG_INFO,"Studio live mixer isolated");
@@ -35,6 +37,12 @@ if(qEnvironmentVariable("KR4V3R_UI_CHECK")=="1"){
 
     if(qEnvironmentVariableIsSet("GITHUB_ACTIONS")){
         QTimer::singleShot(30300,this,[this,mixKey,floatPage,pageHost,matrixDock](){
+            auto &testKeys=StudioEngine::keys();
+            if(testKeys.bind(0x43f0,"Ctrl+Alt+F23",[](){ blog(LOG_INFO,"Studio global key delivered"); })){
+                if(!testKeys.bind(0x43f1,"Ctrl+Alt+F23",[](){}))blog(LOG_INFO,"Studio global collision verified");
+                PostThreadMessageW(GetCurrentThreadId(),WM_HOTKEY,0x43f0,MAKELPARAM(MOD_CONTROL|MOD_ALT,VK_F23));
+                QTimer::singleShot(1500,this,[](){StudioEngine::keys().clear(0x43f0,0x43f2);});
+            }
             mixKey->click();
             if(!pageHost->isAncestorOf(matrixDock)||matrixDock->isFloating())return;
             floatPage->click();

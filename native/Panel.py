@@ -204,3 +204,17 @@ change('../lib/panel-server.js', "  twitch.on('event', (ev) => highlights.onEven
       .catch(() => notice('Ошибка голосового клипа Twitch'));
   });
   twitch.on('event', (ev) => highlights.onEvent(ev));""")
+
+def snippet(name):
+    return Path(__file__).with_name(name+'.js').read_text(encoding='utf8')
+change('index.html','<section class="card" data-sec="deck">','<section class="card" data-sec="deck" id="studio-deck-card">')
+change('index.html','Клавиша работает в любой программе, даже в игре (приложение для Windows)','Глобальная клавиша • во всех приложениях при работающей Studio')
+change('app.js','function fieldInput(a, key, label, src) {','function fieldInput(a, key, label, src) {\n'+snippet('StudioFields'))
+change('app.js','!(APP && x.global)','!x.global')
+change('app.js',"    case 'state':","    case 'studioKeys': S.studioFailed=m.failed||[]; updateKeyHint(); break;\n    case 'state':\n      S.studioFailed=m.studioFailed||[];")
+change('app.js','appState?.globalFailed?.includes(editId)','S.studioFailed?.includes(editId)')
+change('app.js','Глобальная клавиша работает в приложении Stream Panel для Windows. В браузере — только пока окно панели активно.','Работает без открытой панели, пока запущен сервис Stream Panel в Studio.')
+with app.open('a',encoding='utf8') as out:
+    out.write('\n'+snippet('StudioCards')+'\n')
+change('../lib/panel-server.js','  tts.onSummary((summary) =>',snippet('StudioBindings')+'\n  tts.onSummary((summary) =>')
+change('../lib/panel-server.js','      macros: macros.list,','      macros: macros.list, studioFailed,')

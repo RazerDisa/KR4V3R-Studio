@@ -236,6 +236,18 @@ rail->setMovable(false);
 rail->setFloatable(false);
 rail->toggleViewAction()->setVisible(false);
 addToolBar(Qt::LeftToolBarArea,rail);
+auto *sectionScroll=new QScrollArea(rail);
+sectionScroll->setFrameShape(QFrame::NoFrame);
+sectionScroll->setWidgetResizable(true);
+sectionScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+sectionScroll->setMinimumHeight(60);
+sectionScroll->setSizePolicy(QSizePolicy::Fixed,QSizePolicy::Expanding);
+auto *railList=new QWidget;
+auto *sectionButtons=new QVBoxLayout(railList);
+sectionButtons->setContentsMargins(0,0,0,0);sectionButtons->setSpacing(2);
+sectionButtons->setAlignment(Qt::AlignTop);
+sectionScroll->setWidget(railList);
+rail->addWidget(sectionScroll);
 auto *railGroup = new QButtonGroup(rail);
 // STUDIO_ICONS
 auto *collapse=new QToolButton(rail);
@@ -243,7 +255,7 @@ collapse->setText(QStringLiteral("☰"));
 collapse->setToolTip(QStringLiteral("Свернуть или развернуть меню"));
 collapse->setFixedHeight(31);rail->addWidget(collapse);
 // STUDIO_THUMBS
-auto nav = [rail,railGroup,studioIcon](int glyph,const QString &shortName,const QString &label,auto callback) {
+auto nav = [rail,railGroup,studioIcon,sectionButtons](int glyph,const QString &shortName,const QString &label,auto callback) {
     auto *key = new QToolButton(rail);
     key->setFixedSize(132,40);
     key->setAccessibleName(label);
@@ -255,7 +267,7 @@ auto nav = [rail,railGroup,studioIcon](int glyph,const QString &shortName,const 
     key->setText("  "+shortName);
     key->setCheckable(true);
     railGroup->addButton(key);
-    rail->addWidget(key);
+    sectionButtons->addWidget(key);
     QObject::connect(key,&QToolButton::clicked,rail,callback);
     return key;
 };
@@ -275,13 +287,14 @@ homeKey->setChecked(true);
 // STUDIO_PREVIEW
 nav(10,QStringLiteral("Записи"),QStringLiteral("Открыть папку записей"),[this](){ui->actionShow_Recordings->trigger();});
 #ifdef BROWSER_AVAILABLE
-auto localPanel=[body,openStudioDock,openPage,panel,epoch](bool donate,bool category=false){
+auto localPanel=[body,openStudioDock,openPage,panel,epoch](bool donate,bool category=false,QString card={},QString caption={}){
     const QString service=donate?"donate":"panel";
     auto *worker=body->findChild<QProcess *>("StudioLocal"+service);
     auto *start=body->findChild<QPushButton *>("StudioStart"+service);
     if(!worker||!start)return;
-    auto open=[donate,openStudioDock,category](){
-        if(category){openStudioDock(QStringLiteral("Автокатегория Twitch"),QStringLiteral("http://127.0.0.1:3000/#autocat-card"));return;}
+    auto open=[donate,openStudioDock,category,card,caption](){
+        if(!card.isEmpty()){openStudioDock(caption,"http://127.0.0.1:3000/#studio-"+card);return;}
+        if(category){openStudioDock(QStringLiteral("Автокатегория Twitch"),QStringLiteral("http://127.0.0.1:3000/#studio-category"));return;}
         if(donate)openStudioDock(QStringLiteral("Donate Goal"),QStringLiteral("http://localhost:3777/"));
         else openStudioDock(QStringLiteral("Stream Panel TTS"),QStringLiteral("http://127.0.0.1:3000/tts/"));
     };
@@ -301,7 +314,14 @@ auto localPanel=[body,openStudioDock,openPage,panel,epoch](bool donate,bool cate
 };
 if(auto *categoryButton=body->findChild<QPushButton *>("StudioCategory"))
     connect(categoryButton,&QPushButton::clicked,body,[localPanel](){localPanel(false,true);});
-nav(11,QStringLiteral("Озвучка и алерты"),QStringLiteral("Озвучка, алерты и награды"),[localPanel](){localPanel(false);});
+auto *moreActions=new QPushButton(QStringLiteral("Пульт Stream Panel • кнопки и оверлеи"),deckBody);
+keys->addWidget(moreActions,5,0,1,4);
+connect(moreActions,&QPushButton::clicked,deckBody,[localPanel](){localPanel(false,false,"deck",QStringLiteral("Пульт Stream Panel"));});
+nav(15,QStringLiteral("Таймеры"),QStringLiteral("Таймеры и оверлеи"),[localPanel](){localPanel(false,false,"timers",QStringLiteral("Таймеры"));});
+nav(16,QStringLiteral("Шаут-ауты"),QStringLiteral("Шаут-ауты и модерация"),[localPanel](){localPanel(false,false,"shout",QStringLiteral("Шаут-ауты"));});
+nav(17,QStringLiteral("Цели и счётчики"),QStringLiteral("Цели и счётчики"),[localPanel](){localPanel(false,false,"goals",QStringLiteral("Цели и счётчики"));});
+nav(18,QStringLiteral("Автокатегория"),QStringLiteral("Автосмена категории Twitch"),[localPanel](){localPanel(false,true);});
+nav(11,QStringLiteral("TTS и алерты"),QStringLiteral("Озвучка, алерты и награды"),[localPanel](){localPanel(false);});
 nav(4,QStringLiteral("Сборы"),QStringLiteral("Сборы Donate Goal"),[localPanel](){localPanel(true);});
 auto *musicKey=nav(5,QStringLiteral("Музыка"),QStringLiteral("Музыка и заказы"),[providerBox,panel,openPage,scrollStudio]() {
     openPage(panel);
@@ -343,14 +363,15 @@ auto arrangeStudio = [this,homeDock,panel,deck,inspector]() {
     resizeDocks({ui->mixerDock},{qBound(145,height()/4,290)},Qt::Vertical);
 };
 // STUDIO_LAYOUT
-auto railMode=[railGroup,collapse,prefs](bool compact){
+auto railMode=[this,railGroup,collapse,prefs,sectionScroll](bool compact){
     for(auto *btn:railGroup->buttons()){
         auto *key=qobject_cast<QToolButton *>(btn);
         if(!key)continue;
-        key->setFixedSize(compact?50:178,42);
+        key->setFixedSize(compact?50:192,qBound(28,(height()-180)/qMax(1,int(railGroup->buttons().size()))-3,42));
         key->setToolButtonStyle(compact?Qt::ToolButtonIconOnly:Qt::ToolButtonTextBesideIcon);
     }
-    collapse->setFixedWidth(compact?50:178);
+    sectionScroll->setFixedWidth(compact?66:208);
+    collapse->setFixedWidth(compact?66:208);
     prefs->setValue("workspace/compact",compact);
 };
 railMode(prefs->value("workspace/compact",width()<1240).toBool());

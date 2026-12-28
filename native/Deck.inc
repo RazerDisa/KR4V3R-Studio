@@ -58,16 +58,31 @@ for(int n=0;n<4;++n) {
     }
 }
 auto *binding=new QKeySequenceEdit;
-form->addWidget(new QLabel(QStringLiteral("Горячая клавиша в Studio")));
+form->addWidget(new QLabel(QStringLiteral("Горячая клавиша")));
 form->addWidget(binding);
+auto *globalDeck=new QCheckBox(QStringLiteral("Во всех приложениях"));
+form->addWidget(globalDeck);
+auto registerDeck=[editKeys](int slot,QToolButton *button,QShortcut *shortcut,bool global){
+    const int id=0x4300+slot;
+    const auto seq=shortcut->key();
+    StudioEngine::keys().clear(id,id+1);
+    shortcut->setEnabled(true);
+    if(!global||seq.isEmpty())return true;
+    if(seq.count()!=1)return false;
+    const bool bound=StudioEngine::keys().bind(id,seq.toString(QKeySequence::PortableText),[button=QPointer<QToolButton>(button),editKeys](){
+        if(button&&!editKeys->isChecked())button->click();
+    });
+    shortcut->setEnabled(!bound);
+    return bound;
+};
 form->addStretch();
 auto *saveMacro=new QPushButton(QStringLiteral("Сохранить макрос"));
 saveMacro->setStyleSheet("background:#52eac4;color:#071f1c;font-weight:bold;padding:11px;border-radius:8px;");
 auto *clearMacro=new QPushButton(QStringLiteral("Сбросить поля"));
 form->addWidget(saveMacro);form->addWidget(clearMacro);
-connect(clearMacro,&QPushButton::clicked,side,[steps,label,binding](){
+connect(clearMacro,&QPushButton::clicked,side,[steps,label,binding,globalDeck](){
     for(auto *box:steps)box->setCurrentIndex(0);
-    binding->clear();label->clear();
+    binding->clear();label->clear();globalDeck->setChecked(false);
 });
 auto *prefs = new QSettings(QCoreApplication::applicationDirPath() + "/../../config/studio-deck.ini",
                             QSettings::IniFormat, deckBody);
@@ -82,6 +97,7 @@ auto selectMacro=[=](int slot) {
     auto parts=prefs->value(keyId+"steps").toStringList();
     label->setText(prefs->value(keyId+"label",deckNames.at(slot)).toString());
     binding->setKeySequence(shortcuts->at(slot)->key());
+    globalDeck->setChecked(prefs->value(keyId+"global",false).toBool());
     for(int j=0;j<buttons->size();++j)buttons->at(j)->setChecked(j==slot);
     for(int n=0;n<4;++n) {
         auto *box=steps.at(n);box->clear();
@@ -89,6 +105,17 @@ auto selectMacro=[=](int slot) {
                 obs_enum_scenes([](void *data, obs_source_t *src) {
                     static_cast<QComboBox *>(data)->addItem(QStringLiteral("Сцена • ")+QString::fromUtf8(obs_source_get_name(src)),
                         QStringLiteral("scene:")+QString::fromUtf8(obs_source_get_uuid(src)));
+                    obs_scene_enum_items(obs_scene_from_source(src),[](obs_scene_t *scene,obs_sceneitem_t *item,void *ptr){
+                        auto *origin=obs_scene_get_source(scene);
+                        auto *child=obs_sceneitem_get_source(item);
+                        auto *list=static_cast<QComboBox *>(ptr);
+                        const auto desc=QString::fromUtf8(obs_source_get_name(origin))+" / "+QString::fromUtf8(obs_source_get_name(child));
+                        const auto token=QString::fromUtf8(obs_source_get_uuid(origin))+":"+QString::number(obs_sceneitem_get_id(item))+":"+QString::fromUtf8(obs_source_get_uuid(child));
+                        list->addItem(QStringLiteral("Показать / скрыть • ")+desc,"visible:"+token);
+                        list->addItem(QStringLiteral("Показать • ")+desc,"show:"+token);
+                        list->addItem(QStringLiteral("Скрыть • ")+desc,"hide:"+token);
+                        return true;
+                    },data);
                     return true;
                 }, box);
                 obs_enum_sources([](void *data, obs_source_t *src) {
@@ -125,6 +152,9 @@ connect(saveMacro,&QPushButton::clicked,side,[=](){
     prefs->setValue(keyId+"label",text);prefs->setValue(keyId+"steps",parts);
     prefs->setValue(keyId+"shortcut",seq.toString(QKeySequence::PortableText));prefs->sync();
     buttons->at(slot)->setText(text);shortcuts->at(slot)->setKey(seq);
+    const bool bound=registerDeck(slot,buttons->at(slot),shortcuts->at(slot),globalDeck->isChecked());
+    prefs->setValue(keyId+"global",bound&&globalDeck->isChecked());prefs->sync();
+    if(!bound){globalDeck->setChecked(false);feedback->setText(QStringLiteral("Комбинация занята или не поддерживается. Работает только в Studio."));return;}
     feedback->setText(prefs->status()==QSettings::NoError?QStringLiteral("Макрос сохранён"):QStringLiteral("Ошибка сохранения"));
 });
 for(int slot=0;slot<12;++slot){
@@ -184,6 +214,8 @@ for(int slot=0;slot<12;++slot){
     keys->addWidget(keyBtn,1+slot/4,slot%4);
     keys->setRowStretch(1+slot/4,1);keys->setColumnStretch(slot%4,1);
     auto *shortcut=new QShortcut(QKeySequence::fromString(prefs->value(keyId+"shortcut").toString(),QKeySequence::PortableText),this);
+    if(!registerDeck(slot,keyBtn,shortcut,prefs->value(keyId+"global",false).toBool()))
+        feedback->setText(QStringLiteral("Не удалось зарегистрировать глобальное сочетание • ")+keyBtn->text());
     shortcuts->append(shortcut);shortcut->setAutoRepeat(false);
     connect(shortcut,&QShortcut::activated,keyBtn,[keyBtn,editKeys](){if(!editKeys->isChecked())keyBtn->click();});
     connect(keyBtn,&QToolButton::clicked,deckBody,[this,prefs,editKeys,slot,selectMacro,keyId,feedback,keyBtn](){
@@ -205,6 +237,13 @@ for(int slot=0;slot<12;++slot){
                 continue;
             }
             OBSSourceAutoRelease src = obs_get_source_by_uuid(part.section(':',1).toUtf8().constData());
+            if(part.count(':')==3){
+                auto *scene=obs_scene_from_source(src);
+                auto *item=scene?obs_scene_find_sceneitem_by_id(scene,part.section(':',2,2).toLongLong()):nullptr;
+                if(!item||QString::fromUtf8(obs_source_get_uuid(obs_sceneitem_get_source(item)))!=part.section(':',3,3)){
+                    feedback->setText(QStringLiteral("Выберите источник заново"));return;
+                }
+            }
             if (!src || (part.startsWith("scene:") && !obs_scene_from_source(src))) {
                 feedback->setText(QStringLiteral("Источник недоступен. Проверьте коллекцию сцен."));
                 return;
@@ -218,7 +257,10 @@ for(int slot=0;slot<12;++slot){
             } else {
                 OBSSourceAutoRelease src = obs_get_source_by_uuid(part.section(':',1).toUtf8().constData());
                 if (!src) return;
-                if (part.startsWith("scene:")) {
+                if(part.count(':')==3){
+                    auto *item=obs_scene_find_sceneitem_by_id(obs_scene_from_source(src),part.section(':',2,2).toLongLong());
+                    if(item)obs_sceneitem_set_visible(item,part.startsWith("visible:")?!obs_sceneitem_visible(item):part.startsWith("show:"));
+                }else if (part.startsWith("scene:")) {
                     OBSScene sceneStudio = obs_scene_from_source(src);
                     TransitionToScene(sceneStudio);
                 } else if (part.startsWith("toggle:")) {

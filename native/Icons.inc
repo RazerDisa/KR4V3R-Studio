@@ -50,6 +50,10 @@ auto studioIcon = [](int symbol) {
         case 14:
             ink.drawArc(QRectF(3,3,18,18),205*16,300*16);
             line(3,9,2,4);line(3,9,8,8);line(11,9,15,12);line(15,12,11,15);line(11,15,11,9);break;
+        case 15: ink.drawEllipse(QPointF(12,13),8,8);line(10,2,14,2);line(12,6,12,13);line(12,13,16,15);break;
+        case 16: line(4,9,10,9);line(10,9,18,4);line(18,4,18,18);line(18,18,10,14);line(10,14,4,14);line(4,14,4,9);line(7,14,9,20);line(21,9,21,13);break;
+        case 17: ink.drawEllipse(QPointF(11,13),9,9);ink.drawEllipse(QPointF(11,13),4,4);line(11,13,21,3);line(17,3,21,3);line(21,3,21,7);break;
+        case 18: line(3,8,19,8);line(15,4,19,8);line(19,8,15,12);line(21,16,5,16);line(5,16,9,12);line(5,16,9,20);break;
         case 7:
             ink.translate(12,12);
             ink.drawEllipse(QPointF(0,0),3,3);

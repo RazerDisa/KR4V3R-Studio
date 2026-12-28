@@ -78,7 +78,14 @@ for (int i = 0; i < 2; ++i) {
         QFile saved(baseDir+"../config/studio-services/panel/data/auto-category.json");
         const bool active=saved.open(QIODevice::ReadOnly) && QJsonDocument::fromJson(saved.readAll()).object().value("settings").toObject().value("enabled").toBool();
         const bool smoke=qEnvironmentVariable("KR4V3R_UI_CHECK")=="1" && qEnvironmentVariableIsSet("GITHUB_ACTIONS");
-        if(active || smoke) QTimer::singleShot(1800,toggle,[toggle,worker](){
+        QFile macroFile(baseDir+"../config/studio-services/panel/data/macros.json");
+        bool needsKeys=false;
+        if(macroFile.open(QIODevice::ReadOnly)){
+            for(const auto item:QJsonDocument::fromJson(macroFile.readAll()).object().value("macros").toArray()){
+                if(item.toObject().value("global").toBool()&&!item.toObject().value("key").toString().isEmpty())needsKeys=true;
+            }
+        }
+        if(active || smoke || needsKeys) QTimer::singleShot(1800,toggle,[toggle,worker](){
             if(worker->state()==QProcess::NotRunning && !worker->property("stopping").toBool())toggle->click();
         });
         connect(worker,&QProcess::finished,worker,[worker](int,QProcess::ExitStatus){StudioEngine::detach(worker);});
