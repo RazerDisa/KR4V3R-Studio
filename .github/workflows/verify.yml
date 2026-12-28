@@ -22,7 +22,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: ${{ inputs.build || '52272610049' }}
+          run-id: ${{ inputs.build || '52276560395' }}
           name: KR4V3R-Studio-Setup
           path: setup
       - name: Verify checksum and install in temporary directory
@@ -46,14 +46,14 @@ jobs:
           if (!(Test-Path $link)) {throw 'Missing shortcut'}
           $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($link)
           if ($shortcut.IconLocation.Split(',')[0] -ne $ico) {throw "Unexpected icon $($shortcut.IconLocation)"}
-      - name: Check latest stable version with read-only repository access
+      - name: Check latest stable version without GitHub login
         shell: pwsh
         env:
-          KR4V3R_MODULE_TOKEN: ${{ github.token }}
+          KR4V3R_MODULE_TOKEN: 'stale-test-value'
         run: |
           cd "$env:RUNNER_TEMP/Studio/services"
           $check = ./node.exe app-update.mjs ../config/studio-updates | ConvertFrom-Json
-          if ($check.current -ne '0.8.8' -or $check.error -or $check.tag) { throw "GitHub release check: $($check.error)" }
+          if ($check.current -ne '0.8.9' -or $check.error -or $check.tag) { throw "GitHub release check: $($check.error)" }
       - name: Verify installed offline speech runtime
         shell: pwsh
         run: |
@@ -133,13 +133,13 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: ${{ inputs.build || '52272610049' }}
+          run-id: ${{ inputs.build || '52276560395' }}
           name: Studio-Modules
           path: modules
       - name: Test installed updates and startup recovery
         shell: pwsh
         env:
-          KR4V3R_MODULE_TOKEN: ${{ github.token }}
+          KR4V3R_MODULE_TOKEN: 'stale-test-value'
         run: |
           Copy-Item tests/installed-modules.mjs "$env:RUNNER_TEMP/Studio/services/"
           cd "$env:RUNNER_TEMP/Studio/services"
@@ -186,26 +186,27 @@ jobs:
           }
       - uses: actions/upload-artifact@v4
         with:
-          name: Studio-0.8.8-Workspace
+          name: Studio-0.8.9-Workspace
           path: studio-*.png
 
       - name: Verify native startup after import and rollback
         run: python tests/windows-import.py
 
-      - name: Install original 0.8.7 as upgrade baseline in a separate folder
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Install original 0.8.8 as upgrade baseline in a separate folder
         shell: pwsh
         run: |
           $app = "$env:RUNNER_TEMP\PreviousStudio"
-          $asset = gh api "repos/$env:GITHUB_REPOSITORY/releases/tags/v0.8.7" --jq '.assets[]|select(.name=="KR4V3R-Studio-Setup-x64.exe")' | ConvertFrom-Json
-          if (!$asset.digest) {throw 'Expected previous release digest'}
-          gh release download v0.8.7 -R $env:GITHUB_REPOSITORY -p KR4V3R-Studio-Setup-x64.exe -D previous
-          $exe = Get-Item previous/KR4V3R-Studio-Setup-x64.exe
+          $svc = "$env:RUNNER_TEMP/Studio/services"
+          (Get-Content "$svc/app-update.mjs" -Raw).Replace("current='0.8.9'","current='0.8.7'") | Set-Content "$svc/probe.mjs" -Encoding utf8
+          $asset = & "$svc/node.exe" "$svc/probe.mjs" "$pwd/previous" | ConvertFrom-Json
+          if ($asset.tag -ne 'v0.8.8' -or !$asset.digest) {throw "Anonymous discovery failed $($asset.error)"}
+          $download = & "$svc/node.exe" "$svc/probe.mjs" "$pwd/previous" $asset.tag $asset.digest | Select-Object -Last 1 | ConvertFrom-Json
+          if (!$download.name) {throw "Anonymous download failed $($download.error)"}
+          $exe = Get-Item (Join-Path "$pwd/previous" $download.name)
           if ('sha256:'+(Get-FileHash $exe.FullName).Hash.ToLowerInvariant() -ne $asset.digest) {throw 'Previous installer digest mismatch'}
           $p = Start-Process $exe.FullName -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=$app" -Wait -PassThru
-          if ($p.ExitCode -ne 0 -or !(Select-String -Path "$app\services\app-update.mjs" -SimpleMatch "current='0.8.7'")) {throw 'Previous installation failed'}
-      - name: Exercise 0.8.7 to 0.8.8 update handoff, config preservation and restart
+          if ($p.ExitCode -ne 0 -or !(Select-String -Path "$app\services\app-update.mjs" -SimpleMatch "current='0.8.8'")) {throw 'Previous installation failed'}
+      - name: Exercise 0.8.8 to 0.8.9 update handoff, config preservation and restart
         shell: pwsh
         run: |
           $app = "$env:RUNNER_TEMP\PreviousStudio"
