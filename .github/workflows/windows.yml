@@ -19,6 +19,7 @@ jobs:
       - run: node tests/updates.mjs
       - run: node tests/app-update.mjs
       - run: python3 -m pip install playwright==1.51.0 && python3 tests/glass.py
+      - run: python3 tests/goals.py
       - uses: actions/checkout@v4
         with:
           repository: obsproject/obs-studio

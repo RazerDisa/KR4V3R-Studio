@@ -269,3 +269,6 @@ s=s.replace("}, 'Копировать')","}, '＋ На сцену')").replace("b
 s=s.replace('«Копировать» → в Studio: Источники → + → Браузер → вставьте адрес и размер.', 'Нажмите «На сцену». Размер источника задаётся автоматически.')
 s=s.replace('Добавьте в Studio источник «Браузер» с этим адресом, 1920×1080, и включите «Управлять аудио через OBS».','Нажмите «На сцену» для подключения источника 1920×1080 с отдельным звуком.')
 app.write_text(s,encoding='utf8')
+
+# Studio's local goal overlay handles completion per goal, never per scene.
+(root/'goal.html').write_bytes(Path(__file__).with_name('goal.html').read_bytes())
