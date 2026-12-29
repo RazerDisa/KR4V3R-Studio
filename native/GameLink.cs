@@ -126,7 +126,7 @@ class LinkForm : Form {
             while(session==generation){
                 var packet=await socket.ReceiveAsync();
                 if(!Private(packet.RemoteEndPoint.Address)||Encoding.ASCII.GetString(packet.Buffer)!="KR4V3R-LINK-1")continue;
-                var reply=Encoding.UTF8.GetBytes("KR4V3R-LINK-1 "+Environment.MachineName);
+                var reply=Encoding.UTF8.GetBytes("KR4V3R-LINK-1 "+addresses.Text+" "+Environment.MachineName);
                 await socket.SendAsync(reply,reply.Length,packet.RemoteEndPoint);
             }
         }catch(Exception){if(session==generation)state.Text="Поиск недоступен. Используйте адрес вручную.";}

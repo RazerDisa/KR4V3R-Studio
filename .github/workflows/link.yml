@@ -2,7 +2,7 @@ name: KR4V3R Link Windows
 on:
   workflow_dispatch:
   push:
-    paths: ['native/GameLink.cs', 'native/build-link.ps1', '.github/workflows/link.yml']
+    paths: ['native/GameLink.cs', 'native/Install-NDI.cmd', 'native/build-link.ps1', '.github/workflows/link.yml']
 permissions:
   contents: read
 jobs:
@@ -19,11 +19,9 @@ jobs:
         with:
           name: KR4V3R-Link-Windows-x64
           path: package/Link/
-      - name: Validate optional DistroAV package
+      - name: Check optional NDI installer
         shell: pwsh
         run: |
-          curl.exe -fsSL --retry 2 https://github.com/DistroAV/DistroAV/releases/download/6.2.2/distroav-6.2.2-windows-x64-portable.zip -o distro.zip
-          if ((Get-FileHash distro.zip).Hash -ne 'fae95a46683c7326c14dcc1d8c2782e4f0b510db99e0ea423e6a07142c3ceb6b') { throw 'Unexpected DistroAV package' }
-          tar -tf distro.zip | Select-Object -First 16
-          tar -tf distro.zip | Select-String '\.dll$|en-US.ini|licenses'
-          exit 0
+          Copy-Item native/Install-NDI.cmd package/
+          ./package/Install-NDI.cmd
+          if ($LASTEXITCODE -or !(Test-Path package/obs-plugins/64bit/distroav.dll)) {throw 'Missing DistroAV plugin'}
