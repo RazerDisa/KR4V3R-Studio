@@ -157,7 +157,7 @@ public:
             for(auto item:msg.value("rows").toArray()){
                 const auto row=item.toObject();
                 if(row.value("status")!="running")continue;
-                const int ms=int(qBound<qint64>(1,row.value("endsAt").toInteger()-QDateTime::currentMSecsSinceEpoch(),60000));
+                const int ms=int(qBound(qint64(1),row.value("endsAt").toInteger()-QDateTime::currentMSecsSinceEpoch(),qint64(60000)));
                 if(!alarm.isActive()||alarm.remainingTime()>ms)alarm.start(ms);
             }
         }

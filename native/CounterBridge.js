@@ -15,6 +15,7 @@ if(process.env.STUDIO_COUNTERS==='1'){
       if(msg.changed||job?.sync)client.onChange(client.public());
       for(const row of msg.events)client.notify(row);
     }
+    if(job?.sync&&client&&process.env.GITHUB_ACTIONS&&process.env.KR4V3R_UI_CHECK==='1')process.stdout.write('COUNTER_READY '+msg.page+'\n');
     job?.resolve(msg.result);
   });
 }

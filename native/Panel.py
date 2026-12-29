@@ -165,6 +165,20 @@ source=source.replace('          this.appliedFor = found.exe;', '''          // 
           const latest = await this.detect();
           if (!latest || latest.exe !== found.exe) return;
           this.appliedFor = found.exe;''')
+source=source.replace('  async detect() {',"""  async detect() {
+    if (!this.obs.connected) return null;
+    if (this.obs.studioCategory) {
+      const cfg={scenes:this.settings.scenes,known:Object.keys(this.mappings),ignore:[...NOT_GAMES],useProcesses:this.settings.useProcesses};
+      try {
+        const match=await this.obs.studioCategory(cfg);
+        if (!match.needProcesses) return match;
+        const now=this.now();
+        if (!this.allProcs || now-this.allProcs.at>10000)
+          this.allProcs={at:now,set:new Set(await this.procs().catch(()=>null)||[])};
+        cfg.running=Object.values(this.mappings).filter(m=>m.category&&this.allProcs.set.has(m.exe)).map(({exe,title})=>({exe,title}));
+        return await this.obs.studioCategory(cfg);
+      } catch { return null; }
+    }""")
 ac.write_text(source,encoding='utf8')
 
 page=root/'index.html'
@@ -323,3 +337,37 @@ for kind in ('Timers','Goals'):
     change('../lib/panel-server.js',call,'await '+call)
 for call in ('this.timers.update(t.id, { minutes: a.minutes });','this.timers.reset(t.id);'):
     change('../lib/macros.js',call,'await '+call)
+
+change('../lib/panel-server.js','  const highlights = new Highlights({','  const highlights = new Highlights({\n    studio:obs,')
+change('../lib/highlights.js','constructor({ settings, fire, isLive, onStatus, now = () => Date.now() }) {',"""constructor({ studio, settings, fire, isLive, onStatus, now = () => Date.now() }) {
+    this.studio=studio;""")
+change('../lib/highlights.js','    const base = Math.max(2, median(windows));',"""    if(this.studio?.studioMoment){
+      const levels=[];
+      if(this.settings.useMic)for(let k=nowSec-120;k<nowSec-3;k++){
+        const level=this.secs.get(k)?.mic;
+        if(level!=null&&level>-60)levels.push(level);
+      }
+      const recent=Math.max(-100,...[0,1,2].map(i=>this.secs.get(nowSec-i)?.mic??-100));
+      return {msgs,windows,levels,recent,events,eventText,counts:Object.fromEntries(Object.entries(kindUsers).map(([k,v])=>[k,v.size]))};
+    }
+    const base = Math.max(2, median(windows));""")
+change('../lib/highlights.js','  tick() {',"""  async studioTick(){
+    if(this.busy||!this.studio.connected)return;
+    this.busy=true;
+    try{
+      const live=!!this.isLive(),now=this.now(),settings=this.settings;
+      if(live&&!this.wasLive)this.count=0;
+      this.wasLive=live;
+      const {pending,fire,...status}=await this.studio.studioMoment({...this.evaluate(),live,now,settings,pending:this.pending,count:this.count,lastFire:this.lastFire});
+      if(settings!==this.settings||live!==!!this.isLive()||this.stopped||this.now()-now>3000){this.pending=null;return}
+      this.last={...status,live,count:this.count};
+      this.onStatus(this.status());
+      this.pending=pending||null;
+      if(fire&&live&&this.settings.enabled)this.#fire(fire,now);
+    }catch{this.pending=null}
+    finally{this.busy=false}
+  }
+
+  tick() {
+    if(this.studio?.studioMoment)return this.studioTick();""")
+change('../lib/highlights.js','stop() { clearInterval(this.timer); }','stop() { this.stopped=true; clearInterval(this.timer); }')

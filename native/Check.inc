@@ -1,5 +1,17 @@
 if(qEnvironmentVariable("KR4V3R_UI_CHECK")=="1"){
     if(qEnvironmentVariableIsSet("GITHUB_ACTIONS")){
+        const QJsonObject game{{"kind","game_capture"},{"hooked",true},{"exe","game.exe"},{"source","Test"}};
+        if(StudioEngine::categoryFor("Test",QJsonArray{game},{}).value("exe")=="game.exe"&&
+           StudioEngine::categoryFor("Test",{},{}).value("desktop").toBool()&&
+           StudioEngine::categoryFor("Test",QJsonArray{game},QJsonObject{{"ignore",QJsonArray{"game.exe"}}}).value("desktop").toBool())
+            blog(LOG_INFO,"Studio native category detection verified");
+        QJsonObject sampleMoment{{"live",true},{"now",100000},{"events",70},{"settings",QJsonObject{{"enabled",true},{"maxPerStream",2},{"kinds",QJsonObject{{"event",true}}}}}};
+        auto firstMoment=StudioEngine::momentDecision(sampleMoment);
+        sampleMoment["pending"]=firstMoment.value("pending");sampleMoment["now"]=103000;
+        if(!firstMoment.contains("fire")&&StudioEngine::momentDecision(sampleMoment).contains("fire")){
+            sampleMoment["live"]=false;
+            if(!StudioEngine::momentDecision(sampleMoment).contains("fire"))blog(LOG_INFO,"Studio native clip gating verified");
+        }
         QTemporaryDir temp;
         if(temp.isValid()){
             StudioEngine::StudioCounters sample(temp.path());

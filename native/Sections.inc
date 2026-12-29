@@ -30,14 +30,17 @@ auto openNativeSection=[this,openPage,studioOverlay](QProcess *worker,QString ke
     dock->hide();
     auto *receive=new QAction(worker);
     receive->setObjectName("NativeReply_"+key);
-    auto request=[studioOverlay,receive,key,worker,status,scroll,reload](QString op,QString id,QJsonObject fields){
+    auto ensureOverlay=[worker](){
+        if(worker->state()==QProcess::NotRunning)if(auto *btn=worker->parent()->findChild<QPushButton *>("StudioStartpanel"))btn->click();
+    };
+    auto request=[studioOverlay,ensureOverlay,receive,key,worker,status,scroll,reload](QString op,QString id,QJsonObject fields){
         if(key=="timers"||key=="goals"){
             const auto response=StudioEngine::counterCards(key,op,id,fields);
             receive->setData(QJsonDocument(response).toJson(QJsonDocument::Compact));
             QTimer::singleShot(0,receive,[receive](){receive->trigger();});
             return;
         }
-        if((key!="glass"||op=="add")&&(!worker->property("ready").toBool()||worker->state()!=QProcess::Running)){
+        if(key!="glass"&&(!worker->property("ready").toBool()||worker->state()!=QProcess::Running)){
             status->setText(QStringLiteral("Сервис остановлен. Откройте раздел снова."));return;
         }
         if(key=="glass"){
@@ -86,7 +89,7 @@ auto openNativeSection=[this,openPage,studioOverlay](QProcess *worker,QString ke
                     }
                     return true;
                 },&url);
-                if(op=="add")studioOverlay(url,false,true);
+                if(op=="add"&&!studioOverlay(url,false,true).isEmpty())ensureOverlay();
             }
             QJsonArray actions{QJsonObject{{"key","save"},{"label",QStringLiteral("Сохранить")}},QJsonObject{{"key","add"},{"label",QStringLiteral("Сохранить и добавить на сцены…")}}};
             QJsonObject card{{"title",QStringLiteral("Glass Chat • Общие настройки чатов, добавленных отсюда")},{"fields",rows},{"actions",actions}};
@@ -195,7 +198,7 @@ auto openNativeSection=[this,openPage,studioOverlay](QProcess *worker,QString ke
             if(card.contains("link")){
                 auto *add=new QPushButton(QStringLiteral("＋ На сцены…"),frame);
                 actions->addWidget(add,i/3,i%3);
-                connect(add,&QPushButton::clicked,frame,[studioOverlay,card](){studioOverlay(QUrl(card.value("link").toString()));});
+                connect(add,&QPushButton::clicked,frame,[studioOverlay,ensureOverlay,card,key](){if(!studioOverlay(QUrl(card.value("link").toString())).isEmpty()&&(key=="timers"||key=="goals"))ensureOverlay();});
             }
             stack->addWidget(frame);
         }

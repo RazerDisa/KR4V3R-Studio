@@ -71,6 +71,8 @@ export class ObsClient extends EventEmitter {
     this.meters=!!on;
     if(this.connected)this.request('StudioMeters',{active:this.meters}).catch(()=>{});
   }
+  studioMoment(data){return this.request('StudioMoment',data)}
+  studioCategory(cfg){return this.request('StudioCategory',cfg)}
   call(type,data){
     if(!this.connected)return Promise.reject(Error('Studio не подключена'));
     if(typeof type!=='string'||type.startsWith('Studio')&&type!=='StudioCaptures')

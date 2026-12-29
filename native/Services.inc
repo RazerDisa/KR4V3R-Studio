@@ -97,7 +97,9 @@ for (int i = 0; i < 2; ++i) {
             obs_enum_sources([](void *data,obs_source_t *src){
                 if(QByteArray(obs_source_get_unversioned_id(src))!="browser_source")return true;
                 OBSDataAutoRelease cfg=obs_source_get_settings(src);
-                if(QByteArray(obs_data_get_string(cfg,"url")).split('?').first()!="http://127.0.0.1:3000/glass/index.html")return true;
+                const QUrl link(QString::fromUtf8(obs_data_get_string(cfg,"url")));
+                if(link.port()!=3000||(link.host()!="localhost"&&link.host()!="127.0.0.1")||
+                   !QStringList{"/glass/index.html","/goal.html","/timer.html","/player"}.contains(link.path()))return true;
                 *static_cast<bool *>(data)=true;
                 return false;
             },&glass);
@@ -129,6 +131,8 @@ for (int i = 0; i < 2; ++i) {
                 StudioEngine::receive(worker,response.mid(7));
                 continue;
             }
+            if(response=="COUNTER_READY timers"||response=="COUNTER_READY goals")
+                blog(LOG_INFO,"Studio native bridge verified %s",response.mid(14).constData());
             if(response=="STUDIO_ENGINE_OK")blog(LOG_INFO,"Studio native panel IPC verified");
             if(response.startsWith("ENGINE_FAIL "))blog(LOG_WARNING,"Studio IPC test: %s",response.constData());
             if(response.startsWith("UPDATE ")) {
@@ -148,7 +152,9 @@ for (int i = 0; i < 2; ++i) {
                 if(worker->objectName()=="StudioLocalpanel")obs_enum_sources([](void *,obs_source_t *src){
                     if(QByteArray(obs_source_get_unversioned_id(src))!="browser_source")return true;
                     OBSDataAutoRelease cfg=obs_source_get_settings(src);
-                    if(QByteArray(obs_data_get_string(cfg,"url")).split('?').first()=="http://127.0.0.1:3000/glass/index.html")
+                    const QUrl link(QString::fromUtf8(obs_data_get_string(cfg,"url")));
+                    if(link.port()==3000&&(link.host()=="localhost"||link.host()=="127.0.0.1")&&
+                       QStringList{"/glass/index.html","/goal.html","/timer.html","/player"}.contains(link.path()))
                         {
                             auto *props=obs_source_properties(src);
                             if(props){
