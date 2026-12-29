@@ -49,7 +49,7 @@ auto pickStudioScenes=[this](const QString &title,bool all=false){
 };
 // Resolve the current scene at click time. Keep the same source, gains and
 // user-defined transform when a browser overlay already exists.
-auto studioOverlay=[this,reloadStudio,pickStudioScenes](QUrl link,bool wide=false,bool nativeChat=false)->QString {
+auto studioOverlay=[this,reloadStudio,pickStudioScenes](QUrl link,bool wide=false,bool nativeChat=false,QString recordId={})->QString {
     const auto host=link.host();
     if(!link.isValid()||link.scheme()!="http"||!link.userInfo().isEmpty()||link.hasFragment()||
        (host!="localhost"&&host!="127.0.0.1"))return {};
@@ -92,12 +92,20 @@ auto studioOverlay=[this,reloadStudio,pickStudioScenes](QUrl link,bool wide=fals
     auto targets=pickStudioScenes(base);
     if(targets.empty())return {};
     auto &scene=targets.front();
-    struct OverlayLookup {QUrl url;obs_scene_t *scene;QString match;};
-    OverlayLookup lookup{link,scene,{}};
+    const bool nativeRecord=!recordId.isEmpty()&&link.port()==3000&&(route=="/timer.html"||route=="/goal.html");
+    const QByteArray sourceType=nativeRecord?(route=="/timer.html"?"kr4v3r_timer":"kr4v3r_goal"):"browser_source";
+    struct OverlayLookup {QUrl url;obs_scene_t *scene;QString match;QByteArray type;QString record;};
+    OverlayLookup lookup{link,scene,{},sourceType,recordId};
     obs_enum_sources([](void *data,obs_source_t *src){
         auto &search=*static_cast<OverlayLookup *>(data);
-        if(QByteArray(obs_source_get_unversioned_id(src))!="browser_source")return true;
+        if(QByteArray(obs_source_get_unversioned_id(src))!=search.type)return true;
         OBSDataAutoRelease cfg=obs_source_get_settings(src);
+        if(search.type!="browser_source"){
+            if(QString::fromUtf8(obs_data_get_string(cfg,"record"))!=search.record)return true;
+            const auto *label=obs_source_get_name(src);
+            search.match=QString::fromUtf8(label);
+            return obs_scene_find_source_recursive(search.scene,label)==nullptr;
+        }
         if(obs_data_get_bool(cfg,"is_local_file"))return true;
         QUrl other(QString::fromUtf8(obs_data_get_string(cfg,"url")));
         if(other.host()=="localhost"||other.host()=="127.0.0.1")other.setHost(search.url.host());
@@ -116,13 +124,14 @@ auto studioOverlay=[this,reloadStudio,pickStudioScenes](QUrl link,bool wide=fals
         }
     }
     OBSDataAutoRelease settings=obs_data_create();
-    obs_data_set_string(settings,"url",link.toEncoded().constData());
+    if(nativeRecord)obs_data_set_string(settings,"record",recordId.toUtf8().constData());
+    else obs_data_set_string(settings,"url",link.toEncoded().constData());
     obs_data_set_int(settings,"width",w);
     obs_data_set_int(settings,"height",h);
     obs_data_set_bool(settings,"reroute_audio",true);
     obs_data_set_bool(settings,"shutdown",false);
-    OBSSourceAutoRelease source=lookup.match.isEmpty()?obs_source_create("browser_source",name.toUtf8().constData(),settings,nullptr):obs_get_source_by_name(name.toUtf8().constData());
-    if(!source||!obs_source_get_output_flags(source)){statusBar()->showMessage(QStringLiteral("Не удалось открыть браузерный источник"),5000);return {};}
+    OBSSourceAutoRelease source=lookup.match.isEmpty()?obs_source_create(sourceType.constData(),name.toUtf8().constData(),settings,nullptr):obs_get_source_by_name(name.toUtf8().constData());
+    if(!source||!obs_source_get_output_flags(source)){statusBar()->showMessage(QStringLiteral("Не удалось создать источник"),5000);return {};}
     if(speech&&lookup.match.isEmpty()){
         obs_source_set_audio_mixers(source,3);
         studio_set_gain(source,0,25);studio_set_gain(source,1,80);studio_set_gain(source,2,0);

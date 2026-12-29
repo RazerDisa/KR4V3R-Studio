@@ -307,7 +307,7 @@ auto localPanel=[openNativeSection,showEmbedded,body,openStudioDock,openPage,pan
         openNativeSection(worker,key,title,advanced);
     };
     if(card=="glass"||card=="timers"||card=="goals"){
-        if(card=="goals"&&worker->state()==QProcess::NotRunning)start->click();
+        // Local sources and editor work without a running overlay server.
         open();return;
     }
     if(worker->state()==QProcess::Running&&worker->property("ready").toBool()){open();return;}

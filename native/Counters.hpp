@@ -1,6 +1,7 @@
 // Qt main thread is the sole writer. Mobile clients and browser overlays receive snapshots.
 class StudioCounters {
     QString root;
+    bool primary=false;
     QJsonObject update(QString page,QString op,QString id,QJsonObject p,qint64 now){
         const bool timer=page=="timers";
         auto error=[](QString message){return QJsonObject{{"error",message}};};
@@ -144,10 +145,11 @@ class StudioCounters {
     QTimer alarm;
     QPointer<QProcess> bridge;
 public:
-    explicit StudioCounters(QString path):root(path){
+    explicit StudioCounters(QString path,bool live=false):root(path),primary(live){
         alarm.setSingleShot(true);
         QObject::connect(&alarm,&QTimer::timeout,&alarm,[this](){run("timers","tick");});
         run("timers","init");
+        run("goals","init");
     }
     void attach(QProcess *worker){bridge=worker;}
     QJsonObject run(QString page,QString op={},QString id={},QJsonObject p={},int seq=0){
@@ -165,11 +167,12 @@ public:
             msg["seq"]=seq;msg["page"]=page;
             bridge->write("COUNTERS "+QJsonDocument(msg).toJson(QJsonDocument::Compact)+'\n');
         }
+        if(primary)StudioNative::feed().publish(page,msg);
         return msg;
     }
 };
 static StudioCounters &counters(){
-    static StudioCounters model(QCoreApplication::applicationDirPath()+"/../../config/studio-services/panel/data");
+    static StudioCounters model(QCoreApplication::applicationDirPath()+"/../../config/studio-services/panel/data",true);
     return model;
 }
 static QJsonObject counterCards(QString key,QString op,QString id,QJsonObject fields,StudioCounters *model=nullptr){

@@ -103,7 +103,10 @@ for (int i = 0; i < 2; ++i) {
                 *static_cast<bool *>(data)=true;
                 return false;
             },&glass);
-            if(!glass&&!active&&!smoke&&!needsKeys)return;
+            bool needsTwitch=false;
+            for(auto entry:StudioEngine::counters().run("goals").value("rows").toArray())
+                if(entry.toObject().value("source").toString("manual")!="manual")needsTwitch=true;
+            if(!glass&&!active&&!smoke&&!needsKeys&&!needsTwitch)return;
             if(worker->state()==QProcess::NotRunning && !worker->property("stopping").toBool())toggle->click();
         });
         connect(worker,&QProcess::finished,worker,[worker](int,QProcess::ExitStatus){StudioEngine::detach(worker);});

@@ -27,6 +27,33 @@ if(qEnvironmentVariable("KR4V3R_UI_CHECK")=="1"){
             sample.run("goals","create",{},{{"name","a"},{"kind","goal"},{"target",2},{"source","subs"}});
             const auto reached=sample.run("goals","event",{},{{"kind","gift"},{"amount",2}});
             StudioEngine::StudioCounters restored(temp.path());
+            {
+                auto &bus=StudioNative::feed();
+                bus.publish("timers",sample.run("timers"));
+                bus.publish("goals",reached);
+                OBSDataAutoRelease cfg=obs_data_create();
+                obs_data_set_string(cfg,"record",tid.toUtf8().constData());
+                OBSSourceAutoRelease timerSrc=obs_source_create_private("kr4v3r_timer","Native test timer",cfg);
+                const auto goalId=reached.value("rows").toArray().at(0).toObject().value("id").toString();
+                obs_data_set_string(cfg,"record",goalId.toUtf8().constData());
+                OBSSourceAutoRelease goalSrc=obs_source_create_private("kr4v3r_goal","Native test goal",cfg);
+                StudioNative::Display testDisplay;
+                testDisplay.id=goalId;
+                obs_enter_graphics();
+                const auto now=QDateTime::currentMSecsSinceEpoch();
+                testDisplay.paint(now);
+                const bool shown=testDisplay.visible;
+                testDisplay.paint(now+4000);
+                const bool gone=!testDisplay.visible;
+                testDisplay.timer=true;testDisplay.id=tid;
+                testDisplay.paint(now);
+                if(timerSrc&&goalSrc&&obs_source_get_width(timerSrc)==800&&obs_source_get_height(goalSrc)==144&&
+                   shown&&gone&&testDisplay.visible&&testDisplay.previous.contains("00:05:00"))
+                    blog(LOG_INFO,"Studio native timer and goal textures verified");
+                if(testDisplay.texture)gs_texture_destroy(testDisplay.texture);
+                obs_leave_graphics();
+                StudioEngine::counters().run("timers");StudioEngine::counters().run("goals");
+            }
             if(!tid.isEmpty()&&restored.run("timers").value("rows").toArray().at(0).toObject().value("status")=="paused"&&reached.value("events").toArray().size()==1&&restored.run("goals","event",{},{{"kind","sub"}}).value("events").toArray().isEmpty())
                 blog(LOG_INFO,"Studio native counters persisted and reached once");
             const auto gid=reached.value("rows").toArray().at(0).toObject().value("id").toString();

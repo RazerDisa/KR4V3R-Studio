@@ -36,6 +36,7 @@ auto openNativeSection=[this,openPage,studioOverlay](QProcess *worker,QString ke
     auto request=[studioOverlay,ensureOverlay,receive,key,worker,status,scroll,reload](QString op,QString id,QJsonObject fields){
         if(key=="timers"||key=="goals"){
             const auto response=StudioEngine::counterCards(key,op,id,fields);
+            if(key=="goals"&&op=="create"&&fields.value("source").toString("manual")!="manual"&&!response.contains("error"))ensureOverlay();
             receive->setData(QJsonDocument(response).toJson(QJsonDocument::Compact));
             QTimer::singleShot(0,receive,[receive](){receive->trigger();});
             return;
@@ -211,7 +212,9 @@ auto openNativeSection=[this,openPage,studioOverlay](QProcess *worker,QString ke
             if(card.contains("link")){
                 auto *add=new QPushButton(QStringLiteral("＋ На сцены…"),frame);
                 actions->addWidget(add,i/3,i%3);
-                connect(add,&QPushButton::clicked,frame,[studioOverlay,ensureOverlay,card,key](){if(!studioOverlay(QUrl(card.value("link").toString())).isEmpty()&&(key=="timers"||key=="goals"))ensureOverlay();});
+                connect(add,&QPushButton::clicked,frame,[studioOverlay,card,key,id](){
+                    studioOverlay(QUrl(card.value("link").toString()),false,false,(key=="timers"||key=="goals")?id:QString());
+                });
             }
             stack->addWidget(frame);
         }

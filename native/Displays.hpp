@@ -1,0 +1,168 @@
+// Immutable snapshots published by the main thread. The renderer never reads files or calls a service.
+namespace StudioNative {
+struct Feed {
+    QMutex mutex;
+    QHash<QString,QJsonObject> timers,goals;
+    QHash<QString,qint64> finished;
+    void publish(const QString &page,const QJsonObject &msg){
+        if(!msg.contains("rows"))return;
+        QMutexLocker lock(&mutex);
+        auto &map=page=="timers"?timers:goals;
+        map.clear();
+        for(auto entry:msg.value("rows").toArray()){
+            const auto row=entry.toObject();
+            const auto id=row.value("id").toString();
+            map.insert(id,row);
+            if(page=="goals"&&row.value("value").toDouble()<row.value("target").toDouble())finished.remove(id);
+        }
+        if(page=="goals"){
+            for(auto it=finished.begin();it!=finished.end();)
+                if(!goals.contains(it.key()))it=finished.erase(it);else ++it;
+            for(auto entry:msg.value("events").toArray())
+                finished.insert(entry.toObject().value("id").toString(),QDateTime::currentMSecsSinceEpoch());
+        }
+    }
+};
+static Feed &feed(){static Feed bus;return bus;}
+struct Display {
+    bool timer=false;
+    QString id;
+    QColor accent;
+    int opacity=85;
+    bool hide=true;
+    gs_texture_t *texture=nullptr;
+    qint64 next=0;
+    QString previous;
+    bool visible=false;
+    static constexpr uint32_t width=800,height=144;
+    void configure(obs_data_t *cfg){
+        id=QString::fromUtf8(obs_data_get_string(cfg,"record"));
+        const auto color=uint32_t(obs_data_get_int(cfg,"accent"));
+        accent=QColor(int(color&255),int((color>>8)&255),int((color>>16)&255));
+        opacity=int(qBound(qint64(0),qint64(obs_data_get_int(cfg,"opacity")),qint64(100)));
+        hide=obs_data_get_bool(cfg,"hide_finished");
+        next=0;previous.clear();
+    }
+    void paint(qint64 now){
+        next=now+100;
+        auto &bus=feed();
+        QJsonObject row;
+        qint64 stamp=0;
+        {
+            QMutexLocker lock(&bus.mutex);
+            row=(timer?bus.timers:bus.goals).value(id);
+            if(!timer)stamp=bus.finished.value(id);
+        }
+        visible=false;
+        if(row.isEmpty())return;
+        auto label=row.value("name").toString();
+        QString value;
+        double fraction=0,fade=1;
+        bool complete=false;
+        if(timer){
+            const auto left=row.value("status")=="running"?qMax<qint64>(0,row.value("endsAt").toInteger()-now):row.value("left").toInteger();
+            const auto seconds=(left+999)/1000;
+            value=QString("%1:%2:%3").arg(seconds/3600,2,10,QChar('0')).arg(seconds/60%60,2,10,QChar('0')).arg(seconds%60,2,10,QChar('0'));
+            fraction=double(left)/qMax(1.,row.value("duration").toDouble());
+        }else{
+            const auto n=row.value("value").toDouble(),target=row.value("target").toDouble();
+            value=QString::number(n,'f',2).remove(QRegularExpression("\\.00$"));
+            if(row.value("kind")=="goal"&&target>0){
+                fraction=n/target;
+                value+=" / "+QString::number(target,'g',12);
+                complete=n>=target;
+                if(complete&&hide){
+                    const auto age=qMax<qint64>(0,now-stamp);
+                    if(!stamp||age>=3000)return;
+                    next=now+33;
+                    fade=qBound(0.,(3000.-double(age))/750.,1.);
+                    fraction=qBound(0.,double(age)/450.,1.);
+                }
+                if(complete)label=QStringLiteral("✓  Цель выполнена  •  ")+label;
+            }
+        }
+        const int length=qRound(qBound(0.,fraction,1.)*736.);
+        const auto signature=label+'\n'+value+'\n'+QString::number(length)+'/'+QString::number(fade);
+        if(texture&&previous==signature){visible=true;return;}
+        QImage canvas(int(width),int(height),QImage::Format_ARGB32_Premultiplied);
+        canvas.fill(Qt::transparent);
+        QPainter painter(&canvas);
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.setOpacity(fade);
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(QColor(10,18,26,opacity*255/100));
+        painter.drawRoundedRect(QRectF(0,0,width,height),23,23);
+        QFont font(QStringLiteral("Segoe UI"));
+        font.setPixelSize(40);font.setWeight(QFont::Bold);
+        painter.setFont(font);painter.setPen(accent);
+        while(font.pixelSize()>18&&painter.fontMetrics().horizontalAdvance(value)>380){
+            font.setPixelSize(font.pixelSize()-2);painter.setFont(font);
+        }
+        const int span=qMin(380,painter.fontMetrics().horizontalAdvance(value)+4);
+        painter.drawText(QRect(768-span,16,span,72),Qt::AlignVCenter|Qt::AlignRight,value);
+        font.setPixelSize(30);font.setWeight(QFont::DemiBold);painter.setFont(font);
+        painter.setPen(Qt::white);
+        painter.drawText(QRect(32,16,716-span,72),Qt::AlignVCenter|Qt::AlignLeft,painter.fontMetrics().elidedText(label,Qt::ElideRight,716-span));
+        painter.setPen(Qt::NoPen);painter.setBrush(QColor(255,255,255,42));
+        painter.drawRoundedRect(QRectF(32,102,736,12),6,6);
+        painter.setBrush(accent);
+        if(length)painter.drawRoundedRect(QRectF(32,102,length,12),6,6);
+        painter.end();
+        if(!texture)texture=gs_texture_create(width,height,GS_BGRA,1,nullptr,GS_DYNAMIC);
+        if(!texture)return;
+        gs_texture_set_image(texture,canvas.constBits(),uint32_t(canvas.bytesPerLine()),false);
+        previous=signature;visible=true;
+    }
+};
+static void registerDisplays(){
+    for(bool timer:{true,false}){
+        obs_source_info info{};
+        info.id=timer?"kr4v3r_timer":"kr4v3r_goal";
+        info.type=OBS_SOURCE_TYPE_INPUT;
+        info.output_flags=OBS_SOURCE_VIDEO;
+        info.icon_type=OBS_ICON_TYPE_TEXT;
+        info.get_name=timer?+[](void *)->const char *{return "KR4V3R Timer";}:
+                            +[](void *)->const char *{return "KR4V3R Goals";};
+        info.get_defaults=[](obs_data_t *cfg){
+            obs_data_set_default_int(cfg,"accent",0xffc7ed51LL);
+            obs_data_set_default_int(cfg,"opacity",85);
+            obs_data_set_default_bool(cfg,"hide_finished",true);
+        };
+        info.create=[](obs_data_t *cfg,obs_source_t *src)->void *{
+            auto *d=new Display;
+            d->timer=QByteArray(obs_source_get_unversioned_id(src))=="kr4v3r_timer";
+            d->configure(cfg);return d;
+        };
+        info.destroy=[](void *ptr){
+            auto *d=static_cast<Display *>(ptr);
+            if(d->texture){obs_enter_graphics();gs_texture_destroy(d->texture);obs_leave_graphics();}
+            delete d;
+        };
+        info.get_width=[](void *){return Display::width;};
+        info.get_height=[](void *){return Display::height;};
+        info.update=[](void *ptr,obs_data_t *cfg){static_cast<Display *>(ptr)->configure(cfg);};
+        info.get_properties=[](void *ptr){
+            auto *d=static_cast<Display *>(ptr);
+            auto *props=obs_properties_create();
+            auto *list=obs_properties_add_list(props,"record",QStringLiteral("Показать").toUtf8().constData(),OBS_COMBO_TYPE_LIST,OBS_COMBO_FORMAT_STRING);
+            obs_property_list_add_string(list,QStringLiteral("Выберите запись").toUtf8().constData(),"");
+            auto &bus=feed();
+            QMutexLocker lock(&bus.mutex);
+            const auto &rows=d&&d->timer?bus.timers:bus.goals;
+            for(auto it=rows.cbegin();it!=rows.cend();++it)
+                obs_property_list_add_string(list,it.value().value("name").toString().toUtf8().constData(),it.key().toUtf8().constData());
+            obs_properties_add_color(props,"accent",QStringLiteral("Цвет шкалы и значения").toUtf8().constData());
+            obs_properties_add_int_slider(props,"opacity",QStringLiteral("Непрозрачность фона, %").toUtf8().constData(),0,100,1);
+            if(d&&!d->timer)obs_properties_add_bool(props,"hide_finished",QStringLiteral("Скрывать после анимации выполнения").toUtf8().constData());
+            return props;
+        };
+        info.video_render=[](void *ptr,gs_effect_t *){
+            auto *d=static_cast<Display *>(ptr);
+            const auto now=QDateTime::currentMSecsSinceEpoch();
+            if(now>=d->next||d->next>now+100)d->paint(now);
+            if(d->visible)obs_source_draw(d->texture,0,0,0,0,false);
+        };
+        obs_register_source(&info);
+    }
+}
+}
