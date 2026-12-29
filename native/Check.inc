@@ -109,23 +109,26 @@ if(qEnvironmentVariable("KR4V3R_UI_CHECK")=="1"){
             obs_sceneitem_remove(item);
             blog(LOG_INFO,"Studio overlay creation and reuse verified");
         });
-        QTimer::singleShot(33600,this,[this,openStudioDock,pageHost](){
+        QTimer::singleShot(33600,this,[this,openStudioDock,pageHost,webStack,homeKey](){
             openStudioDock(QStringLiteral("Stream Panel TTS"),QStringLiteral("http://127.0.0.1:3000/tts/"));
             const auto idx=extraBrowserDockNames.indexOf(QStringLiteral("Stream Panel TTS"));
             if(idx>=0 && pageHost->isAncestorOf(extraBrowserDocks[idx].get()))blog(LOG_INFO,"Studio embedded browser verified");
-        });
-        QTimer::singleShot(34100,this,[this,openStudioDock,webStack,pageHost](){
-            const auto idx=extraBrowserDockNames.indexOf(QStringLiteral("Stream Panel TTS"));
-            if(idx<0)return;
-            auto *tts=extraBrowserDocks[idx].get();
+        QTimer::singleShot(400,this,[this,openStudioDock,webStack,pageHost,homeKey](){
+            QTimer::singleShot(1200,this,[homeKey](){homeKey->click();});
+            const auto ttsIndex=extraBrowserDockNames.indexOf(QStringLiteral("Stream Panel TTS"));
+            if(ttsIndex<0)return;
+            auto *tts=extraBrowserDocks[ttsIndex].get();
+            blog(LOG_INFO,"Reuse start: selected %d window %d visible %d",int(webStack->currentWidget()==tts),int(tts->isWindow()),int(tts->isVisible()));
             if(webStack->currentWidget()!=tts||tts->isWindow()||!tts->isVisible())return;
             openStudioDock(QStringLiteral("Таймеры"),"http://127.0.0.1:3000/#studio-timers");
+            blog(LOG_INFO,"Reuse switch: parent %d visible %d host %d window %d",int(tts->parentWidget()==webStack),int(tts->isVisible()),int(pageHost->isVisible()),int(webStack->currentWidget()->isWindow()));
             if(tts->parentWidget()!=webStack||tts->isVisible()||!pageHost->isVisible()||webStack->currentWidget()->isWindow())return;
             openStudioDock(QStringLiteral("Stream Panel TTS"),QString());
+            blog(LOG_INFO,"Reuse return: selected %d visible %d floating %d title %d mixer %d",int(webStack->currentWidget()==tts),int(tts->isVisible()),int(tts->isFloating()),int(tts->titleBarWidget()!=nullptr),int(ui->mixerDock->widget()->isHidden()));
             if(webStack->currentWidget()==tts&&tts->isVisible()&&!tts->isFloating()&&tts->titleBarWidget()&&ui->mixerDock->widget()->isHidden())
                 blog(LOG_INFO,"Studio inline section reuse verified");
         });
-        QTimer::singleShot(35400,this,[homeKey](){homeKey->click();});
+        });
 #endif
     }
 }
