@@ -22,7 +22,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: ${{ inputs.build || '52453110896' }}
+          run-id: ${{ inputs.build || '52457074124' }}
           name: KR4V3R-Studio-Setup
           path: setup
       - name: Verify checksum and install in temporary directory
@@ -102,6 +102,34 @@ jobs:
               try{
                 for(let i=0;i<100 && !logs.includes('STUDIO_READY') && p.exitCode===null;i++)await wait(100);
                 if(!logs.includes('STUDIO_READY'))throw Error('Not ready: '+name+' '+logs.slice(-300));
+                const native=async(page,op='',fields={},id='')=>{
+                  const pos=logs.length;
+                  p.stdin.write('SECTION '+JSON.stringify({page,op,fields,id})+'\n');
+                  for(let j=0;j<90;j++){
+                    await wait(50);
+                    const reply=logs.slice(pos).match(/SECTION ([^\r\n]+)\r?\n/);
+                    if(!reply)continue;
+                    const data=JSON.parse(reply[1]);
+                    if(data.page!==page||data.error||!Array.isArray(data.cards))throw Error('Native '+page+': '+data.error);
+                    return data.cards;
+                  }
+                  throw Error('Native timeout '+page);
+                };
+                for(const page of name==='panel'?['timers','goals','shout','tts','category','clips','deck']:['donate']){
+                  const cards=await native(page);
+                  if(page!=='deck'&&!cards.length)throw Error('No cards '+page);
+                  console.log('Native controls verified',page);
+                }
+                if(name==='panel'){
+                  const timer=(await native('timers','add',{name:'Native test',minutes:1,start:false})).find(c=>c.title==='Native test');
+                  if(!timer?.id||timer.running)throw Error('Native add timer');
+                  if(!(await native('timers','toggle',{},timer.id)).some(c=>c.id===timer.id&&c.running))throw Error('Native toggle');
+                  await native('timers','remove',{},timer.id);
+                  const goal=(await native('goals','create',{kind:'goal',name:'Native goal',source:'manual',target:10,value:0})).find(c=>c.id&&c.title.startsWith('Native goal'));
+                  if(!goal?.link)throw Error('Native goal');
+                  await native('goals','add',{},goal.id);
+                  await native('goals','delete',{},goal.id);
+                }
                 for(const path of paths){
                   const r=await fetch('http://127.0.0.1:'+port+path);
                   const text=await r.text();
@@ -178,7 +206,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: ${{ inputs.build || '52453110896' }}
+          run-id: ${{ inputs.build || '52457074124' }}
           name: Studio-Modules
           path: modules
       - name: Test installed updates and startup recovery
@@ -206,7 +234,7 @@ jobs:
             $log = Get-ChildItem "$app/config/obs-studio/logs" -Filter '*.txt' | Sort-Object LastWriteTime | Select-Object -Last 1
             Get-Content $log.FullName -Tail 55
             if ($p.HasExited -or !(Select-String -Path $log.FullName -Pattern 'Startup complete')) { throw 'Startup unverified' }
-            foreach ($needle in 'Studio live mixer isolated','Studio live mixer restored','Studio independent dock verified','Studio page navigation verified','Studio embedded browser verified','Studio inline section reuse verified','Studio global collision verified','Studio global key delivered','Studio scene source list verified','Studio updater UI verified','Studio overlay creation and reuse verified','Studio inspector filters opened and closed','Studio Twitch settings visible') {
+            foreach ($needle in 'Studio live mixer isolated','Studio live mixer restored','Studio independent dock verified','Studio page navigation verified','Studio embedded browser verified','Studio inline section reuse verified','Studio native timer without browser verified','Studio global collision verified','Studio global key delivered','Studio scene source list verified','Studio updater UI verified','Studio overlay creation and reuse verified','Studio inspector filters opened and closed','Studio Twitch settings visible') {
               if (!(Select-String -Path $log.FullName -Pattern $needle)) {throw "Missing check: $needle"}
             }
           } finally {
