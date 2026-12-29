@@ -12,15 +12,24 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: RazerDisa/obs-stream-panel
+          ref: 6caabe63ebd3d008c2e1060828c6ba488394ca5d
+          path: panel
+          persist-credentials: false
+      - run: python native/Panel.py panel
+      - run: npm ci --omit=dev --ignore-scripts --prefix panel
+      - run: node --check panel/public/tts/panel.js
       - run: ./native/Install-Silero.cmd
       - shell: pwsh
         run: |
           @'
-          const synth=require('./native/silero.cjs');
+          const synth=(text,voice)=>require('./panel/lib/tts/tts.js').synthesize(text,{engine:'silero',voice});
           (async()=>{
             const samples=new Set();
             for(const speaker of ['aidar','baya','kseniya','xenia','eugene']){
-              const buf=await synth('Привет, как дела?',speaker);
+              const buf=await synth('\u041f\u0440\u0438\u0432\u0435\u0442, \u043a\u0430\u043a \u0434\u0435\u043b\u0430?',speaker);
               if(buf.length<5000)throw Error('short audio');
               samples.add(require('crypto').createHash('sha256').update(buf).digest('hex'));
               console.log(speaker,buf.length);
