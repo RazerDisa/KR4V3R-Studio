@@ -129,7 +129,14 @@ auto selectMacro=[=](int slot) {
                     }
                     return true;
                 }, box);
+                box->addItem(QStringLiteral("Начать эфир"),"streamStart");
+                box->addItem(QStringLiteral("Завершить эфир"),"streamStop");
                 box->addItem(QStringLiteral("Начать запись"), "record");
+                box->addItem(QStringLiteral("Завершить запись"),"recordStop");
+                box->addItem(QStringLiteral("Пауза / продолжить запись"),"recordPause");
+                box->addItem(QStringLiteral("Включить буфер повтора"),"bufferStart");
+                box->addItem(QStringLiteral("Выключить буфер повтора"),"bufferStop");
+                box->addItem(QStringLiteral("Переключить виртуальную камеру"),"camera");
                 box->addItem(QStringLiteral("Сохранить повтор"), "replay");
                 const int oldIndex = box->findData(parts.value(n));
                 if (oldIndex < 0 && !parts.value(n).isEmpty()) {
@@ -228,7 +235,7 @@ for(int slot=0;slot<12;++slot){
         feedback->clear();
         // Validate targets before executing a sequence.
         for (const auto &part : parts) {
-            if (part == "record") continue;
+            if(QStringList{"record","streamStart","streamStop","recordStop","recordPause","bufferStart","bufferStop","camera"}.contains(part))continue;
             if (part == "replay") {
                 if (!ReplayBufferActive()) {
                     feedback->setText(QStringLiteral("Включите буфер повтора"));
@@ -250,7 +257,20 @@ for(int slot=0;slot<12;++slot){
             }
         }
         for (const auto &part : parts) {
-            if (part == "record") {
+            if(part=="streamStart"||part=="streamStop"){
+                if(StreamingActive()!=(part=="streamStart"))StreamActionTriggered();
+            }else if(part=="recordStop"){
+                if(RecordingActive())obs_frontend_recording_stop();
+            }else if(part=="recordPause"){
+                if(RecordingActive())obs_frontend_recording_pause(!obs_frontend_recording_paused());
+            }else if(part=="bufferStart"){
+                if(!ReplayBufferActive())obs_frontend_replay_buffer_start();
+            }else if(part=="bufferStop"){
+                if(ReplayBufferActive())obs_frontend_replay_buffer_stop();
+            }else if(part=="camera"){
+                if(obs_frontend_virtualcam_active())obs_frontend_stop_virtualcam();
+                else obs_frontend_start_virtualcam();
+            }else if (part == "record") {
                 if (!RecordingActive()) StartRecording();
             } else if (part == "replay") {
                 ReplayBufferSave();

@@ -140,6 +140,7 @@ struct Snapshot {
         },this);
     }
 };
+// DIRECT_CONTROL
 static void receive(QProcess *worker,const QByteArray &line)
 {
     const auto request=QJsonDocument::fromJson(line).object();
@@ -148,7 +149,10 @@ static void receive(QProcess *worker,const QByteArray &line)
     if(!id.isDouble() || type.isEmpty() || type.contains('\0'))return;
     QJsonObject reply{{"id",id}};
     if(type=="StudioHello"){
-        if(!panel && obs_websocket_register_event_callback(onEvent,nullptr))panel=worker;
+        if(!panel){
+            panel=worker;
+            if(!obs_websocket_register_event_callback(onEvent,nullptr))blog(LOG_WARNING,"Studio event compatibility bridge unavailable");
+        }
         if(panel!=worker)reply["error"]="Studio engine unavailable";
     }else if(panel!=worker){
         reply["error"]="Studio disconnected";
@@ -177,7 +181,7 @@ static void receive(QProcess *worker,const QByteArray &line)
         if(scene&&snap.valid){
             reply["data"]=QJsonObject{{"scene",QString::fromUtf8(obs_source_get_name(current))},{"sources",snap.sources}};
         }else reply["error"]="Capture state unavailable";
-    }else{
+    }else if(!directControl(type,request.value("data").toObject(),reply)){
         const auto data=QJsonDocument(request.value("data").toObject()).toJson(QJsonDocument::Compact);
         calldata_t args{};
         calldata_set_string(&args,"request_type",type.constData());

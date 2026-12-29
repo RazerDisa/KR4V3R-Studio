@@ -14,7 +14,23 @@ if(qEnvironmentVariable("KR4V3R_UI_CHECK")=="1"){
                 obs_source_set_audio_mixers(src,1);
                 obs_source_set_monitoring_type(src,OBS_MONITORING_TYPE_MONITOR_AND_OUTPUT);
             }
-            obs_scene_add(scene,src);
+            auto *testItem=obs_scene_add(scene,src);
+            if(i==0&&testItem){
+                QJsonObject data{{"sceneName",QString::fromUtf8(obs_source_get_name(obs_scene_get_source(scene)))},
+                    {"sceneItemId",double(obs_sceneitem_get_id(testItem))},{"sceneItemEnabled",false},{"inputName",labels.at(i)}};
+                auto direct=[&](QByteArray op){
+                    QJsonObject reply;
+                    return StudioEngine::directControl(op,data,reply)&&!reply.contains("error");
+                };
+                if(direct("SetSceneItemEnabled")&&!obs_sceneitem_visible(testItem)){
+                    data["sceneItemEnabled"]=true;
+                    const bool initial=obs_source_muted(src);
+                    if(direct("SetSceneItemEnabled")&&obs_sceneitem_visible(testItem)&&direct("ToggleInputMute")&&
+                       obs_source_muted(src)!=initial&&direct("ToggleInputMute")&&obs_source_muted(src)==initial&&
+                       direct("GetStreamStatus")&&direct("GetSceneList")&&direct("GetSceneItemList"))
+                        blog(LOG_INFO,"Studio direct source controls verified");
+                }
+            }
         }
         mixKey->click();
     });
