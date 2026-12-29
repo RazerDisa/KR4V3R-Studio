@@ -91,6 +91,16 @@ if(qEnvironmentVariable("KR4V3R_UI_CHECK")=="1"){
     if(qEnvironmentVariable("KR4V3R_NATIVE_ONLY")=="1"){
         if(StudioEngine::savedStep({{"type","source"}},false).isEmpty()&&!StudioEngine::savedStep({{"type","unknown"}},false).isEmpty())
             blog(LOG_INFO,"Studio native macro preflight verified");
+        QString ruleProblem;
+        const auto mapped=StudioEngine::Automation::sceneRules(QStringLiteral("Игра=123; Перерыв=509658"),ruleProblem);
+        const auto chosen=StudioEngine::categoryFor(QStringLiteral("Игра"),{},{{"scenes",mapped}});
+        StudioEngine::Automation::sceneRules("Broken",ruleProblem);
+        if(!ruleProblem.isEmpty()&&chosen.value("sceneCategory").toObject().value("id")=="123"&&
+            StudioEngine::savedStep({{"type","timer"},{"name","T"},{"op","restart"}},false).isEmpty()&&
+            StudioEngine::savedStep({{"type","goal"},{"name","G"},{"op","sub"}},false).isEmpty()&&
+            StudioEngine::savedStep({{"type","tts"},{"op","resume"}},false).isEmpty()&&
+            !StudioEngine::savedStep({{"type","tts"},{"op","bad"}},false).isEmpty())
+            blog(LOG_INFO,"Studio native scene rules and saved controls verified");
         QTemporaryDir donationFixture;
         if(donationFixture.isValid()){
             const auto tempPath=donationFixture.filePath("funds.json");

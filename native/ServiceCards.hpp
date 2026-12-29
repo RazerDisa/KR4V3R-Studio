@@ -25,6 +25,10 @@ static QJsonArray serviceCards(const QString &page,const QJsonObject &state)
         fields.append(setting("desktopSeconds",QStringLiteral("До «Общения», с"),0,1800));
         if(state.value("native").toBool())fields.append(setting("gameId",QStringLiteral("ID игры Twitch (пусто — по названию)")));
         else fields.append(setting("useProcesses",QStringLiteral("Учитывать процессы")));
+        if(state.value("native").toBool()){
+            fields.append(setting("sceneRules",QStringLiteral("Сцена=ID Twitch • через ;")));
+            fields.append(setting("ignoreApps",QStringLiteral("Исключить .exe через запятую")));
+        }
         fields.append(setting("announce",QStringLiteral("Объявлять в чате")));
         fields.append(setting("announceText",QStringLiteral("Текст сообщения")));
         auto title=state.value("title").toString();
@@ -39,10 +43,20 @@ static QJsonArray serviceCards(const QString &page,const QJsonObject &state)
     }else if(page=="clips"){
         fields.append(setting("enabled",QStringLiteral("Автомоменты")));
         fields.append(setting("clip",QStringLiteral("Публиковать клипы Twitch")));
-        if(!state.value("native").toBool())fields.append(setting("clipDuration",QStringLiteral("Длина клипа, с"),5,60));
+        fields.append(setting("clipDuration",QStringLiteral("Длина клипа, с"),5,60));
         fields.append(setting("marker",QStringLiteral("Добавлять маркер")));
         fields.append(setting("replay",QStringLiteral("Сохранять повтор")));
-        if(!state.value("native").toBool())fields.append(setting("useMic",QStringLiteral("Учитывать микрофон")));
+        fields.append(setting("useMic",QStringLiteral("Учитывать микрофон")));
+        if(state.value("native").toBool()){
+            fields.append(setting("micName",QStringLiteral("Имя источника микрофона")));
+            fields.append(setting("loud",QStringLiteral("Громкая реакция")));
+            fields.append(setting("hype",QStringLiteral("Активность чата")));
+            fields.append(setting("event",QStringLiteral("Рейды, подарки и биты")));
+            fields.append(setting("funny",QStringLiteral("Смех")));
+            fields.append(setting("epic",QStringLiteral("Восторг")));
+            fields.append(setting("scary",QStringLiteral("Испуг")));
+            fields.append(setting("sad",QStringLiteral("Грусть")));
+        }
         fields.append(setting("sensitivity",QStringLiteral("Чувствительность 1–10"),1,10));
         fields.append(setting("cooldown",QStringLiteral("Интервал, с"),20,3600));
         fields.append(setting("maxPerStream",QStringLiteral("Лимит за эфир"),1,400));

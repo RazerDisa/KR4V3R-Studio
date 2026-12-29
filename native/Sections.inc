@@ -47,6 +47,12 @@ auto openNativeSection=[this,openPage,studioOverlay](QProcess *worker,QString ke
     }
     if(StudioEngine::standalone()&&key!="glass"&&key!="donate"&&key!="timers"){
         auto &runtime=StudioEngine::automation();
+        if(key=="deck"){
+            auto *extra=new QCheckBox(QStringLiteral("При следующем входе запросить права на объявления, режимы и очистку чата, рекламу и награды"),surface);
+            extra->setChecked(runtime.prefs.value("deck/extended",false).toBool());
+            connect(extra,&QCheckBox::toggled,surface,[](bool on){StudioEngine::automation().prefs.setValue("deck/extended",on);});
+            layout->addWidget(extra);
+        }
         auto *accountRow=new QHBoxLayout;
         auto *linkButton=new QPushButton(surface);
         auto *connection=new QLabel(surface);

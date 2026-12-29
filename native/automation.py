@@ -11,8 +11,9 @@ oauth=runpy.run_path(str(base/'twitch-broadcast.py'))
 send=oauth['emit']
 client='hqdrqrfpns9xf36wmmtau0r95eyg89'
 scopes='clips:edit channel:manage:broadcast moderator:manage:shoutouts moderator:read:followers channel:read:subscriptions bits:read user:read:chat user:write:chat'
+extra_scopes='moderator:manage:announcements moderator:manage:chat_settings moderator:manage:chat_messages channel:edit:commercial channel:manage:redemptions'
 path=oauth['ROOT']/'automation.bin'
-oauth['authorize'].__globals__['SCOPE']=scopes
+oauth['authorize'].__globals__['SCOPE']=scopes+(' '+extra_scopes if sys.argv[-1]=='extended' else '')
 state={}
 lock=threading.RLock()
 seen={}
@@ -34,7 +35,7 @@ def session(login=False):
             user=validate()
         if user['client_id']!=client or not user['user_id'].isdigit() or not set(scopes.split())<=set(user['scopes']):raise ValueError()
         if not login and user['user_id']!=state['uid']:raise ValueError()
-        state.update(uid=user['user_id'],login=user['login'])
+        state.update(uid=user['user_id'],login=user['login'],grants=user['scopes'])
         if login:oauth['save'](path,state)
         return user['login']
 
@@ -54,12 +55,40 @@ def action(msg):
     op=msg.get('op')
     uid=state['uid']
     try:
-        if op in ('clip','marker','category','shout','announce') and time.time()-msg.get('created',time.time())>15:
+        if op!='totals' and time.time()-msg.get('created',time.time())>15:
             raise TimeoutError()
         if op=='clip':
-            result=api('clips',{'broadcaster_id':uid},method='POST')
+            result=api('clips',{'broadcaster_id':uid,'duration':max(5,min(60,int(msg.get('duration') or 30)))},method='POST')
             if not result.get('data'):raise ValueError()
-        elif op=='marker':api('streams/markers',body={'user_id':uid,'description':'KR4V3R Studio'},method='POST')
+        elif op=='marker':api('streams/markers',body={'user_id':uid,'description':msg.get('text','')[:140] or 'KR4V3R Studio'},method='POST')
+        elif op=='title':
+            api('channels',{'broadcaster_id':uid},{'title':msg['text'].strip()[:140]},'PATCH')
+        elif op=='ad':
+            length=int(msg.get('length') or 30)
+            if length not in (30,60,90,120,150,180):raise ValueError()
+            api('channels/commercial',body=dict(broadcaster_id=uid,length=length),method='POST')
+        elif op=='notice':
+            api('chat/announcements',dict(broadcaster_id=uid,moderator_id=uid),
+                dict(message=msg['text'][:450],color=msg.get('color') or 'primary'),'POST')
+        elif op=='clearChat':
+            api('moderation/chat',dict(broadcaster_id=uid,moderator_id=uid),method='DELETE')
+        elif op=='chatMode':
+            params=dict(broadcaster_id=uid,moderator_id=uid)
+            key={'emote':'emote_mode','followers':'follower_mode','slow':'slow_mode','subs':'subscriber_mode','unique':'unique_chat_mode'}[msg['mode']]
+            active=api('chat/settings',params)['data'][0][key]
+            on={'on':True,'off':False,'toggle':not active}[msg.get('choice') or 'toggle']
+            patch={key:on}
+            if on and key=='slow_mode':patch['slow_mode_wait_time']=min(120,max(3,int(msg.get('seconds') or 30)))
+            if on and key=='follower_mode':patch['follower_mode_duration']=min(129600,max(0,int(msg.get('minutes') or 0)))
+            api('chat/settings',params,patch,'PATCH')
+        elif op=='reward':
+            route='channel_points/custom_rewards'
+            rows=api(route,dict(broadcaster_id=uid,only_manageable_rewards='true'))['data']
+            reward=next(x for x in rows if (x['id']==msg['rewardId'] if msg.get('rewardId') else x['title'].casefold()==msg['reward'].casefold()))
+            choice=msg.get('choice') or 'toggle'
+            field='is_paused' if choice in ('pause','unpause','togglePause') else 'is_enabled'
+            value={'pause':True,'unpause':False,'on':True,'off':False,'toggle':not reward[field],'togglePause':not reward[field]}[choice]
+            api(route,dict(broadcaster_id=uid,id=reward['id']),{field:value},'PATCH')
         elif op=='shout':
             login=msg['login']
             if not re.fullmatch('[a-z0-9_]{1,25}',login):raise ValueError()
@@ -118,7 +147,7 @@ async def subscribe(sid):
         except HTTPError as exc:
             if name=='chat.message' or exc.code not in (400,403):raise
             send(missing=name)
-    send(connected=state['login'])
+    send(connected=state['login'],grants=state.get('grants',[]))
 
 async def start(url):
     endpoint=urlsplit(url)
@@ -152,7 +181,7 @@ async def events():
         await asyncio.sleep(10)
 
 async def main():
-    await asyncio.to_thread(session,sys.argv[-1]=='login')
+    await asyncio.to_thread(session,sys.argv[-1] in ('login','extended'))
     jobs=asyncio.Queue(64)
     loop=asyncio.get_running_loop()
     def read():
@@ -193,6 +222,19 @@ if __name__=='__main__':
             fixture('chat.message','5',source_broadcaster_user_id='2')
             fixture('chat.message','6',message={'text':'!!! hello'},chatter_user_login='viewer',badges=[])
             assert output==[dict(kind='follow',amount=1),dict(kind='gift',amount=5),dict(chat='!!! hello',user='viewer',mod=False)]
+            requests=[]
+            def mock_api(route,query=None,body=None,method='GET',**kw):
+                requests.append((route,query,body,method))
+                return {'data':[{'slow_mode':False,'id':'9','is_enabled':False,'is_paused':False}]}
+            api=mock_api
+            action(dict(op='chatMode',mode='slow',seconds=999))
+            assert requests[-1][2]==dict(slow_mode=True,slow_mode_wait_time=120)
+            action(dict(op='reward',choice='pause',rewardId='9'))
+            assert requests[-1][2]==dict(is_paused=True)
+            action(dict(op='ad',length=31))
+            assert output[-1]['failed']=='ad'
+            action(dict(op='clearChat',created=1))
+            assert output[-1]['failed']=='clearChat' and len(requests)==4
             print('Studio EventSub deduplication, gift and reward tests passed')
         else:asyncio.run(main())
     except Exception:

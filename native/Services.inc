@@ -8,6 +8,7 @@ if(StudioEngine::standalone()){
     authHint->setWordWrap(true);authHint->setTextFormat(Qt::PlainText);
     layoutStudio->addWidget(authButton);layoutStudio->addWidget(authHint);
     StudioEngine::automation().bind(authButton,authHint);
+    StudioEngine::bindSavedKeys(authHint);
 }
 auto *updatePrefs = new QSettings(QCoreApplication::applicationDirPath()+"/../../config/studio-updates.ini", QSettings::IniFormat, body);
 for (int i = 0; i < 2; ++i) {
