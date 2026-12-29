@@ -308,7 +308,7 @@ change('tts/panel.js',"  $('#addVoiceBtn').onclick", """  $('#copyCatalog').oncl
   $('#addVoiceBtn').onclick""")
 
 change('../lib/panel-server.js','bus, config, obs, twitch, macros, lanUrls, tts, goals, chatbot, stats, highlights, clipRequests, autoCategory,',"""bus, config, obs, twitch, macros, lanUrls, tts, goals, chatbot, stats, highlights, clipRequests, autoCategory,
-        shoutout, saveNative(key,value){
+        timers, shoutout, saveNative(key,value){
           config[key]=value;
           saveConfig();
           broadcast(fullState());
