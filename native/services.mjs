@@ -1,3 +1,4 @@
+import {attachSections} from './sections.mjs';
 // Optional local workers. Credentials stay in the user's private Studio data folder.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -40,6 +41,7 @@ try {
         const {startServer} = await import(moduleUrl('lib/app.js'));
         service = await startServer({dataDir:dir,host:'127.0.0.1',port:3777});
     }
+    attachSections(service,mode);
     clearTimeout(guard);
     process.stdout.write('STUDIO_READY\n');
     if(enabled){

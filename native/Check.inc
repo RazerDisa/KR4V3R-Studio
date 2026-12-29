@@ -109,6 +109,15 @@ if(qEnvironmentVariable("KR4V3R_UI_CHECK")=="1"){
             obs_sceneitem_remove(item);
             blog(LOG_INFO,"Studio overlay creation and reuse verified");
         });
+        QTimer::singleShot(14000,this,[this,localPanel,homeKey,pageHost](){
+            localPanel(false,false,"timers",QStringLiteral("Таймеры"));
+            QTimer::singleShot(2500,this,[this,homeKey,pageHost](){
+                auto *d=pageHost->findChild<QDockWidget *>("NativeSection_timers");
+                if(d&&d->isVisible()&&d->findChild<QLineEdit *>("Field_name")&&!extraBrowserDockNames.contains(QStringLiteral("Таймеры")))
+                    blog(LOG_INFO,"Studio native timer without browser verified");
+                homeKey->click();
+            });
+        });
         QTimer::singleShot(33600,this,[this,openStudioDock,pageHost,webStack,homeKey](){
             openStudioDock(QStringLiteral("Stream Panel TTS"),QStringLiteral("http://127.0.0.1:3000/tts/"));
             const auto idx=extraBrowserDockNames.indexOf(QStringLiteral("Stream Panel TTS"));

@@ -104,6 +104,14 @@ for (int i = 0; i < 2; ++i) {
     connect(worker, &QProcess::readyReadStandardOutput, body, [worker, status, updateInfo]() {
         while (worker->canReadLine()) {
             const auto response = worker->readLine().trimmed();
+            if(response.startsWith("SECTION ")){
+                const auto bytes=response.mid(8);
+                const auto id=QJsonDocument::fromJson(bytes).object().value("page").toString();
+                if(auto *receiver=worker->findChild<QAction *>("NativeReply_"+id)){
+                    receiver->setData(bytes);receiver->trigger();
+                }
+                continue;
+            }
             if(worker->objectName()=="StudioLocalpanel" && response.startsWith("ENGINE ")){
                 StudioEngine::receive(worker,response.mid(7));
                 continue;

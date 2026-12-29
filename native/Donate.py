@@ -63,3 +63,13 @@ document.getElementById('studioView').onchange=()=>{if(S)updateStudioView(selGoa
 """
 (root/'panel.html').write_text(html,encoding='utf8')
 (root/'panel.js').write_text(js,encoding='utf8')
+
+api=root.parent/'lib/app.js'
+api.write_text(replace(api.read_text(encoding='utf8'),'flush: () => store.flush(),',"""flush: () => store.flush(),
+      nativeGoals:()=>allGoals().map(g=>publicState(g.id)),
+      editNativeGoal(id,p){
+        if(!goalById(id))throw Error('Сбор не найден');
+        const err=setGoalFields(id,{title:p.title,target:p.target});
+        if(err)throw Error(err);
+        broadcast();
+      },"""),encoding='utf8')

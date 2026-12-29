@@ -306,3 +306,10 @@ change('tts/panel.js',"  $('#addVoiceBtn').onclick", """  $('#copyCatalog').oncl
     toast('Отправлено на добавление: '+list.length+' из 5. Занятые имена пропущены.');
   };
   $('#addVoiceBtn').onclick""")
+
+change('../lib/panel-server.js','bus, config, obs, twitch, macros, lanUrls, tts, goals, chatbot, stats, highlights, clipRequests, autoCategory,',"""bus, config, obs, twitch, macros, lanUrls, tts, goals, chatbot, stats, highlights, clipRequests, autoCategory,
+        shoutout, saveNative(key,value){
+          config[key]=value;
+          saveConfig();
+          broadcast(fullState());
+        },""")

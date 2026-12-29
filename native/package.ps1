@@ -5,6 +5,7 @@ $node = (Get-Command node.exe).Source
 Copy-Item $node $root
 Copy-Item native/Install-Silero.cmd package
 Copy-Item native/services.mjs $root
+Copy-Item native/sections.mjs $root
 Copy-Item native/updates.mjs $root
 Copy-Item native/migrate.mjs $root
 Copy-Item native/app-update.mjs $root

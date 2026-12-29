@@ -288,17 +288,24 @@ homeKey->setChecked(true);
 // STUDIO_PREVIEW
 nav(10,QStringLiteral("Записи"),QStringLiteral("Открыть папку записей"),[this](){ui->actionShow_Recordings->trigger();});
 #ifdef BROWSER_AVAILABLE
-auto localPanel=[showEmbedded,body,openStudioDock,openPage,panel,epoch](bool donate,bool category=false,QString card={},QString caption={}){
+// NATIVE_CONTROLS
+auto localPanel=[openNativeSection,showEmbedded,body,openStudioDock,openPage,panel,epoch](bool donate,bool category=false,QString card={},QString caption={}){
     const QString service=donate?"donate":"panel";
     auto *worker=body->findChild<QProcess *>("StudioLocal"+service);
     auto *start=body->findChild<QPushButton *>("StudioStart"+service);
     if(!worker||!start)return;
-    auto open=[donate,openStudioDock,category,card,caption](){
+    auto advanced=[donate,openStudioDock,category,card,caption](){
         if(card=="glass"){openStudioDock(caption,"http://127.0.0.1:3000/glass/settings.html");return;}
         if(!card.isEmpty()){openStudioDock(caption,"http://127.0.0.1:3000/#studio-"+card);return;}
         if(category){openStudioDock(QStringLiteral("Автокатегория Twitch"),QStringLiteral("http://127.0.0.1:3000/#studio-category"));return;}
         if(donate)openStudioDock(QStringLiteral("Donate Goal"),QStringLiteral("http://localhost:3777/"));
         else openStudioDock(QStringLiteral("Stream Panel TTS"),QStringLiteral("http://127.0.0.1:3000/tts/"));
+    };
+    auto open=[advanced,worker,openNativeSection,card,category,donate,caption](){
+        if(card=="glass"){advanced();return;}
+        const QString key=donate?"donate":category?"category":card.isEmpty()?QStringLiteral("tts"):card;
+        const QString title=!caption.isEmpty()?caption:category?QStringLiteral("Автокатегория Twitch"):donate?QStringLiteral("Сборы"):QStringLiteral("Озвучка и алерты");
+        openNativeSection(worker,key,title,advanced);
     };
     if(worker->state()==QProcess::Running&&worker->property("ready").toBool()){open();return;}
     showEmbedded(nullptr,!caption.isEmpty()?caption:category?QStringLiteral("Автокатегория Twitch"):donate?QStringLiteral("Сборы"):QStringLiteral("Озвучка и алерты"));
