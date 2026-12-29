@@ -1,7 +1,9 @@
 client = 'plugins/obs-browser/panel/browser-panel-client.cpp'
 if (root/client).exists():
     anchor = 'if (widget && !widget->script.empty())'
-    edit(client, anchor, 'if (widget) frame->ExecuteJavaScript(R"KRST(' + read('MusicBridge.js') + ')KRST", CefString(), 0);\n\t' + read('DockVisibility.inc') + anchor)
+    script = read('MusicBridge.js')
+    chunks = ')KRST"\nR"KRST('.join(script[i:i+4000] for i in range(0,len(script),4000))
+    edit(client, anchor, 'if (widget) frame->ExecuteJavaScript(R"KRST(' + chunks + ')KRST", CefString(), 0);\n\t' + read('DockVisibility.inc') + anchor)
     anchor = '::OnJSDialog(CefRefPtr<CefBrowser>, const CefString &,'
     edit(client, anchor, anchor.replace(' &,',' &studioOrigin,'))
     edit(client, '#include <QClipboard>', '#include <QClipboard>\n#include <QDockWidget>\n#include <QAction>\n#include <QVariant>')

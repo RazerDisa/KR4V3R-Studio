@@ -21,7 +21,7 @@ static bool allowedImage(const QUrl &url){
 static QHash<QString,QString> twitchCodes(const QString &body,const QByteArray &tags){
     QHash<QString,QString> out;
     if(tags.isEmpty())return out;
-    const auto chars=body.toUcs4();
+    const auto chars=body.toStdU32String();
     for(const auto &group:tags.split('/')){
         const auto sep=group.indexOf(':');
         if(sep<1)continue;
@@ -31,8 +31,8 @@ static QHash<QString,QString> twitchCodes(const QString &body,const QByteArray &
         if(pos.size()!=2)continue;
         bool ok=false,valid=false;
         int start=pos.at(0).toInt(&ok),end=pos.at(1).toInt(&valid);
-        if(!ok||!valid||start<0||end<start||end>=chars.size())continue;
-        out.insert(QString::fromUcs4(chars.constData()+start,end-start+1),"https://static-cdn.jtvnw.net/emoticons/v2/"+id+"/default/dark/2.0");
+        if(!ok||!valid||start<0||end<start||size_t(end)>=chars.size())continue;
+        out.insert(QString::fromUcs4(chars.data()+start,end-start+1),"https://static-cdn.jtvnw.net/emoticons/v2/"+id+"/default/dark/2.0");
     }
     return out;
 }
