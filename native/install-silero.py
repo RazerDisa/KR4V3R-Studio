@@ -36,8 +36,10 @@ def install(stage):
     with tarfile.open(stage/'antlr.tar.gz') as archive:
         for member in archive:
             parts=member.name.split('/')
-            if member.isfile() and parts[1:3]==['src','antlr4'] and member.name.endswith('.py') and all(re.fullmatch(r'[A-Za-z0-9_]+(?:\\.py)?',p) for p in parts[2:]):
-                dest=packages.joinpath(*parts[2:])
+            if 'antlr4' not in parts:continue
+            parts=parts[parts.index('antlr4'):]
+            if member.isfile() and member.name.endswith('.py') and all(re.fullmatch(r'[A-Za-z0-9_]+(?:[.]py)?',p) for p in parts):
+                dest=packages.joinpath(*parts)
                 dest.parent.mkdir(parents=True,exist_ok=True)
                 dest.write_bytes(archive.extractfile(member).read())
     (stage/'antlr.tar.gz').unlink()
