@@ -23,6 +23,12 @@
     keepDocks->setToolTip(QStringLiteral("Отдельные окна остаются видимыми при обычном сворачивании. Закреплённые панели сворачиваются вместе с главным окном."));
     keepDocks->setChecked(qApp->property("studioKeepDocks").toBool());
     studioHeadingRow->addWidget(keepDocks);
+    auto *pcOptions=new QPushButton(QStringLiteral("Два ПК • NDI"),studioHeading);
+    pcOptions->setAutoDefault(false);
+    studioHeadingRow->addWidget(pcOptions);
+    connect(pcOptions,&QPushButton::clicked,this,[this](){
+        if(main)if(auto *openLink=main->findChild<QPushButton *>("StudioTwoPC"))openLink->click();
+    });
     studioHeadingRow->addWidget(studioCaption);
     connect(keepDocks,&QCheckBox::toggled,this,[this](){ui->buttonBox->button(QDialogButtonBox::Apply)->setEnabled(true);});
     ui->verticalLayout_32->setContentsMargins(16,12,16,16);

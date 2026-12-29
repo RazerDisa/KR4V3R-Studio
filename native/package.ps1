@@ -4,6 +4,9 @@ New-Item $root -ItemType Directory -Force | Out-Null
 $node = (Get-Command node.exe).Source
 Copy-Item $node $root
 Copy-Item native/Install-Silero.cmd package
+Copy-Item native/Install-NDI.cmd package
+& ./native/build-link.ps1
+if (!(Test-Path package/Link/KR4V3R-Link.exe)) {throw 'Missing game companion'}
 Copy-Item native/services.mjs $root
 Copy-Item native/sections.mjs $root
 Copy-Item native/updates.mjs $root

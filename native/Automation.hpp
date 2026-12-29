@@ -177,18 +177,21 @@ public:
         QJsonArray ignored{"obs64.exe","chrome.exe","firefox.exe","msedge.exe","explorer.exe","discord.exe","vtube studio.exe","steam.exe","telegram.exe"};
         for(auto exe:category.value("ignoreApps").toString().split(',',Qt::SkipEmptyParts))ignored.append(exe.trimmed().toLower());
         auto match=categoryFor(QString::fromUtf8(obs_source_get_name(current)),snap.sources,{{"ignore",ignored},{"scenes",rules}});
+        if(!StudioLink::link().route(snap.visibleNdi,match)){
+            gameTitle=QStringLiteral("Нет сигнала игрового ПК • категория сохранена");detected.clear();return;
+        }
         auto boundId=match.value("sceneCategory").toObject().value("id").toString();
         auto exe=match.value("exe").toString();
         const bool desktop=match.value("desktop").toBool();
         const auto now=QDateTime::currentSecsSinceEpoch();
         if(detected!=exe){detected=exe;since=now;retry=0;}
-        gameTitle=desktop?QStringLiteral("Общение"):match.value("title").toString().section(" - ",0,0).trimmed();
+        gameTitle=desktop?QStringLiteral("Общение"):match.value("remote").toBool()?match.value("title").toString():match.value("title").toString().section(" - ",0,0).trimmed();
         if(gameTitle.isEmpty())gameTitle=exe.section('.',0,0);
         if(check||!waiting.isEmpty()||applied==exe||now<retry||account.isEmpty()||
            (category.value("onlyLive").toBool()&&!obs_frontend_streaming_active())||
            now-since<category.value(desktop?"desktopSeconds":"gameSeconds").toInt())return;
         waiting=exe;
-        call("category",{{"title",gameTitle},{"game",desktop?QStringLiteral("509658"):!boundId.isEmpty()?boundId:category.value("gameId").toString()},{"tag",exe}});
+        call("category",{{"title",gameTitle},{"game",desktop?QStringLiteral("509658"):!boundId.isEmpty()?boundId:match.value("remote").toBool()?QString():category.value("gameId").toString()},{"tag",exe}});
     }
     void step(){
         meter(!account.isEmpty()&&clips.value("enabled").toBool()&&obs_frontend_streaming_active());

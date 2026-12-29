@@ -1,5 +1,35 @@
 if(qEnvironmentVariable("KR4V3R_UI_CHECK")=="1"){
     if(qEnvironmentVariableIsSet("GITHUB_ACTIONS")){
+        {
+            auto *testLink=new StudioLink::Link(this);
+            testLink->disconnectNow();testLink->fixture=true;testLink->source="fake-ndi";
+            auto *dir=new QTemporaryDir;
+            auto *senderTest=new QProcess(testLink);
+            const auto path=dir->filePath("fixture.txt");
+            auto *waiterLink=new QTimer(testLink);
+            connect(waiterLink,&QTimer::timeout,testLink,[testLink,waiterLink,path](){
+                QFile data(path);if(!data.open(QIODevice::ReadOnly))return;
+                auto fields=data.readAll().trimmed().split(' ');if(fields.size()!=2||fields.at(1).size()!=64)return;
+                waiterLink->stop();
+                testLink->host="127.0.0.1";testLink->port=fields.first().toUShort();
+                testLink->pin=QString::fromLatin1(fields.last());testLink->enabled=true;testLink->pulse();
+            });
+            connect(&testLink->tick,&QTimer::timeout,testLink,[testLink](){
+                if(!testLink->fresh())return;
+                QJsonObject choice;
+                const QSet<QString> visible{"fake-ndi"};
+                const bool valid=testLink->route(visible,choice)&&choice.value("sceneCategory").toObject().value("id")=="123";
+                testLink->receive({{"kind","desktop"}});
+                const bool idle=testLink->route(visible,choice=QJsonObject{})&&choice.value("desktop").toBool();
+                testLink->age.invalidate();
+                if(valid&&idle&&!testLink->route(visible,choice))
+                    blog(LOG_INFO,"Studio Link TLS game desktop and outage verified");
+                testLink->disconnectNow();
+            });
+            senderTest->start(testLink->root+"Link/KR4V3R-Link.exe",QStringList{"--fixture",path});
+            waiterLink->start(100);
+            QTimer::singleShot(16000,testLink,[testLink,dir,senderTest](){senderTest->kill();testLink->deleteLater();delete dir;});
+        }
         const QJsonObject game{{"kind","game_capture"},{"hooked",true},{"exe","game.exe"},{"source","Test"}};
         if(StudioEngine::categoryFor("Test",QJsonArray{game},{}).value("exe")=="game.exe"&&
            StudioEngine::categoryFor("Test",{},{}).value("desktop").toBool()&&

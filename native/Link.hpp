@@ -1,0 +1,177 @@
+#pragma once
+#include <QUdpSocket>
+#include <QNetworkInterface>
+#include <QSslCertificate>
+#include <QSslSocket>
+#include <QCryptographicHash>
+#include <QRandomGenerator>
+#include <QElapsedTimer>
+#include <QDesktopServices>
+#include <QApplication>
+#include <windows.h>
+#include <QSet>
+#include <QHostAddress>
+#include <wincred.h>
+namespace StudioLink {
+static bool local(const QHostAddress &ip){
+    if(ip.protocol()!=QAbstractSocket::IPv4Protocol)return false;
+    const auto n=ip.toIPv4Address();
+    return (n>>24)==10||(n>>20)==0xac1||(n>>16)==0xc0a8;
+}
+static QByteArray credential(QString pin,bool forget=false){
+    if(!QRegularExpression("^[A-F0-9]{64}$").match(pin).hasMatch())return {};
+    auto name=("KR4V3R-Link/"+pin).toStdWString();
+    if(forget){CredDeleteW(name.c_str(),CRED_TYPE_GENERIC,0);return {};}
+    PCREDENTIALW saved=nullptr;
+    if(CredReadW(name.c_str(),CRED_TYPE_GENERIC,0,&saved)){
+        QByteArray key(reinterpret_cast<const char *>(saved->CredentialBlob),int(saved->CredentialBlobSize));
+        CredFree(saved);
+        return key.size()==64?key:QByteArray{};
+    }
+    QByteArray bytes;
+    for(int i=0;i<8;i++){
+        auto value=QRandomGenerator::system()->generate();
+        bytes.append(reinterpret_cast<const char *>(&value),sizeof(value));
+    }
+    auto key=bytes.toHex();
+    CREDENTIALW item{};
+    item.Type=CRED_TYPE_GENERIC;item.Persist=CRED_PERSIST_LOCAL_MACHINE;item.TargetName=name.data();
+    item.CredentialBlobSize=DWORD(key.size());item.CredentialBlob=reinterpret_cast<LPBYTE>(key.data());
+    return CredWriteW(&item,0)?key:QByteArray{};
+}
+static bool isNdi(obs_source_t *src){
+    return src&&QByteArray(obs_source_get_unversioned_id(src))=="ndi_source";
+}
+static bool available(){
+    const char *id=nullptr;
+    for(size_t i=0;obs_enum_input_types(i,&id);++i)if(QByteArray(id)=="ndi_source")return true;
+    return false;
+}
+static bool validGame(const QJsonObject &m){
+    const auto exe=m.value("exe").toString(),title=m.value("title").toString();
+    return m.value("kind")=="game"&&exe.size()<=120&&exe.endsWith(".exe",Qt::CaseInsensitive)&&
+        !exe.contains('/')&&!exe.contains('\\')&&!title.trimmed().isEmpty()&&title.size()<=100&&
+        QRegularExpression("^[0-9]{0,15}$").match(m.value("gameId").toString()).hasMatch();
+}
+class Link final : public QObject {
+public:
+    const QString root=QCoreApplication::applicationDirPath()+"/../../";
+    QSettings prefs{root+"config/studio-link.ini",QSettings::IniFormat};
+    QSslSocket net;
+    QTimer tick;
+    QElapsedTimer age,attempt,actionTime;
+    QByteArray buffer;
+    QString host,pin,code,source,notice;
+    QJsonObject sample;
+    bool enabled=false,ready=false,verified=false,fixture=false,locked=false;
+    quint16 port=46973;
+    std::function<void(int)> command;
+    void clear(){
+        ready=false;verified=false;sample=QJsonObject{};buffer.clear();age.invalidate();
+    }
+    void disconnectNow(){
+        enabled=false;net.abort();clear();attempt.invalidate();code.clear();locked=false;
+    }
+    bool fresh()const{return enabled&&ready&&age.isValid()&&age.elapsed()<=4200;}
+    void reject(QString reason){
+        locked=true;notice=reason;net.abort();clear();
+    }
+    void receive(const QJsonObject &msg){
+        const auto kind=msg.value("kind").toString();
+        if(kind=="key"){
+            const int slot=msg.value("slot").toInt(-1);
+            if(fresh()&&command&&slot>=0&&slot<4&&(!actionTime.isValid()||actionTime.elapsed()>500)){
+                actionTime.start();command(slot);
+            }
+            return;
+        }
+        if(!validGame(msg)&&kind!="desktop"&&kind!="unknown")return;
+        if(!ready&&!fixture){
+            prefs.setValue("enabled",true);prefs.setValue("host",host);prefs.setValue("pin",pin);prefs.sync();
+        }
+        ready=true;sample=msg;age.start();
+        notice=kind=="game"?QStringLiteral("Игра • ")+msg.value("title").toString():
+            kind=="desktop"?QStringLiteral("Рабочий стол"):QStringLiteral("Активное окно неизвестно • категория сохранена");
+    }
+    void pulse(){
+        if(!enabled||locked)return;
+        if(net.state()!=QAbstractSocket::UnconnectedState){
+            if((ready&&!fresh())||(!ready&&attempt.isValid()&&attempt.elapsed()>60000)){
+                net.abort();clear();
+            }
+            return;
+        }
+        if(attempt.isValid()&&attempt.elapsed()<5000)return;
+        if(!QSslSocket::supportsSsl()){reject(QStringLiteral("Нет поддержки TLS в этой сборке"));return;}
+        if(!local(QHostAddress(host))&&!(fixture&&host=="127.0.0.1")){reject(QStringLiteral("Нужен локальный IPv4"));return;}
+        clear();attempt.start();notice=QStringLiteral("Соединение с ")+host;
+        net.connectToHostEncrypted(host,port);
+    }
+    explicit Link(QObject *parent):QObject(parent){
+        host=prefs.value("host").toString();pin=prefs.value("pin").toString();source=prefs.value("source").toString();
+        enabled=prefs.value("enabled",false).toBool()&&pin.size()==64;
+        notice=QStringLiteral("Link выключен");
+        // A self-signed local identity is pinned before any application data is exchanged.
+        net.setPeerVerifyMode(QSslSocket::VerifyNone);
+        net.setProtocol(QSsl::TlsV1_2OrLater);net.setReadBufferSize(8192);
+        connect(&net,&QSslSocket::encrypted,this,[this](){
+            const auto cert=net.peerCertificate();
+            const auto digest=QString::fromLatin1(cert.digest(QCryptographicHash::Sha256).toHex().toUpper());
+            if(cert.isNull()||digest.size()!=64||cert.expiryDate()<QDateTime::currentDateTimeUtc()||
+                (!pin.isEmpty()?digest!=pin:(code.size()!=12||!digest.startsWith(code)))){
+                reject(QStringLiteral("Код или сертификат Link не совпал. Проверьте игровой ПК."));return;
+            }
+            pin=digest;code.clear();
+            const auto token=fixture?QByteArray(64,'f'):credential(pin);
+            if(token.size()!=64){reject(QStringLiteral("Не удалось сохранить сопряжение в Windows"));return;}
+            verified=true;notice=QStringLiteral("Подтвердите адрес Studio в окне Link на игровом ПК");
+            net.write(token);
+        });
+        connect(&net,&QSslSocket::readyRead,this,[this](){
+            if(!verified||!net.isEncrypted())return;
+            buffer+=net.readAll();
+            if(buffer.size()>8192){net.abort();return;}
+            while(buffer.contains('\n')){
+                const int i=int(buffer.indexOf('\n'));
+                auto line=buffer.left(i);buffer.remove(0,i+1);
+                if(line.size()<=2048)receive(QJsonDocument::fromJson(line).object());
+            }
+        });
+        connect(&net,&QSslSocket::disconnected,this,[this](){
+            if(enabled&&!locked)notice=QStringLiteral("Связь потеряна • повторное подключение");
+            clear();
+        });
+        connect(&net,&QSslSocket::errorOccurred,this,[this](QAbstractSocket::SocketError){
+            if(enabled&&!locked)notice=QStringLiteral("Link недоступен • ")+net.errorString();
+        });
+        connect(&tick,&QTimer::timeout,this,[this](){pulse();});tick.start(500);
+        connect(qApp,&QCoreApplication::aboutToQuit,this,[this](){tick.stop();disconnectNow();});
+    }
+    // Return false for a missing transmitter. Never turn a network outage into Just Chatting.
+    bool route(const QSet<QString> &visible,QJsonObject &match)const{
+        if(!enabled||source.isEmpty()||!match.value("sceneCategory").toObject().isEmpty())return true;
+        if(!visible.contains(source)){
+            if(!fixture){
+                OBSSourceAutoRelease src=obs_get_source_by_uuid(source.toUtf8().constData());
+                if(!isNdi(src))return false;
+            }
+            return true;
+        }
+        if(!fixture){
+            OBSSourceAutoRelease src=obs_get_source_by_uuid(source.toUtf8().constData());
+            if(!isNdi(src)||!obs_source_active(src)||!obs_source_get_width(src))return false;
+        }
+        if(!fresh()||sample.value("kind")=="unknown")return false;
+        if(sample.value("kind")=="desktop")match={{"exe","#link-desktop"},{"desktop",true}};
+        else if(validGame(sample)){
+            const auto id=sample.value("gameId").toString();
+            match={{"exe","#link:"+sample.value("exe").toString().toLower()+":"+id+":"+sample.value("title").toString()},
+                {"title",sample.value("title")},{"remote",true},{"source",QStringLiteral("KR4V3R Link")}};
+            if(!id.isEmpty())match["sceneCategory"]=QJsonObject{{"id",id},{"name",sample.value("title")}};
+            else match["exe"]=sample.value("exe").toString().toLower();
+        }else return false;
+        return true;
+    }
+};
+static Link &link(){static auto *instance=new Link(qApp);return *instance;}
+}

@@ -121,7 +121,7 @@ if (root/plugin).exists():
         }, nullptr);''')
 headers = "QImage QMutex QMutexLocker QDir QDateTime QSaveFile QTemporaryDir QProcessEnvironment cmath QFormLayout QJsonArray QListWidget QProgressBar QDoubleSpinBox QAbstractButton QStackedWidget QFrame QLinearGradient QHash functional QScrollBar QPlainTextEdit QTabWidget QEvent memory util/platform.h util/source-profiler.h QAction QVariant vector QPainter QIcon QPen QPixmap QTimer QElapsedTimer QToolBar QToolButton QButtonGroup QRegularExpression QHBoxLayout QFont QProcess QScrollArea QCoreApplication QSettings QDialog QDialogButtonBox QCheckBox QComboBox QDockWidget QGridLayout QInputDialog QLabel QLineEdit QMessageBox QPushButton QSignalBlocker QSlider QUrl QUrlQuery QUuid QVBoxLayout"
 edit(ui, '#include "OBSBasic.hpp"', '#include "OBSBasic.hpp"\n' +
-     '\n'.join(f'#include <{h}>' for h in headers.split()) + '\n' + read('Gpu.inc') + '\n' + read('Routing.hpp') + '\n' + read('Displays.hpp') + '\n' + read('Chat.hpp') + '\n' + read('Engine.hpp').replace('namespace StudioEngine {','namespace StudioEngine {\n'+read('Counters.hpp') + '\n' + read('ServiceCards.hpp'),1).replace('// DIRECT_CONTROL',read('DirectControl.hpp')) + '\n' + read('Funds.hpp') + '\n' + read('Speech.hpp') + '\n' + read('Automation.hpp') + '\n' + read('Voice.hpp') + '\n' + read('DockPolicy.hpp'))
+     '\n'.join(f'#include <{h}>' for h in headers.split()) + '\n' + read('Gpu.inc') + '\n' + read('Routing.hpp') + '\n' + read('Displays.hpp') + '\n' + read('Chat.hpp') + '\n' + read('Link.hpp') + '\n' + read('Engine.hpp').replace('namespace StudioEngine {','namespace StudioEngine {\n'+read('Counters.hpp') + '\n' + read('ServiceCards.hpp'),1).replace('// DIRECT_CONTROL',read('DirectControl.hpp')) + '\n' + read('Funds.hpp') + '\n' + read('Speech.hpp') + '\n' + read('Automation.hpp') + '\n' + read('Voice.hpp') + '\n' + read('DockPolicy.hpp'))
 edit(ui, "App()->loadAppModules(mfi);", r'''{
         QSettings prefs(QCoreApplication::applicationDirPath()+"/../../config/studio-deck.ini",QSettings::IniFormat);
         const bool standalone=qEnvironmentVariable("KR4V3R_NATIVE_ONLY")=="1";
@@ -154,7 +154,7 @@ dock = dock.replace("// STUDIO_OVERLAY", read("Overlay.inc"))
 dock = dock.replace("// MUSIC_PROVIDERS", read("Music.inc"))
 dock = dock.replace("// MUSIC_PAC_UI", read("ProxyUI.inc"))
 dock = dock.replace("// MUSIC_ACTIONS", read("MusicActions.inc"))
-dock = dock.replace("layoutStudio->addStretch();", Path(__file__).with_name("Services.inc").read_text(encoding="utf-8") + "\nlayoutStudio->addStretch();")
+dock = dock.replace("layoutStudio->addStretch();", Path(__file__).with_name("Services.inc").read_text(encoding="utf-8") + "\n" + read("Link.inc") + "\nlayoutStudio->addStretch();")
 dock += "\n" + Path(__file__).with_name("Deck.inc").read_text(encoding="utf-8")
 dock += "\n" + Path(__file__).with_name("Workspace.inc").read_text(encoding="utf-8")
 dock = dock.replace("auto showDockStudio =",read("BroadcastUI.inc")+"\nauto showDockStudio =")

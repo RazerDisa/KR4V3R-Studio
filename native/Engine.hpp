@@ -107,6 +107,7 @@ static void detach(QProcess *worker)
 
 struct Snapshot {
     QSet<obs_scene_t *> visited;
+    QSet<QString> visibleNdi;
     QJsonArray sources;
     bool valid=true;
     void walk(obs_scene_t *scene)
@@ -124,6 +125,7 @@ struct Snapshot {
             }
             if(auto *child=obs_scene_from_source(src)){state.walk(child);return true;}
             const QByteArray kind(obs_source_get_unversioned_id(src));
+            if(kind=="ndi_source"){state.visibleNdi.insert(QString::fromUtf8(obs_source_get_uuid(src)));return true;}
             if(kind!="game_capture" && kind!="window_capture" && kind!="monitor_capture")return true;
             QJsonObject info{{"kind",QString::fromUtf8(kind)},{"source",QString::fromUtf8(obs_source_get_name(src))}};
             if(kind!="monitor_capture"){
@@ -289,7 +291,11 @@ static void receive(QProcess *worker,const QByteArray &line)
         snap.walk(scene);
         if(scene&&snap.valid){
             const auto sceneName=QString::fromUtf8(obs_source_get_name(current));
-            reply["data"]=type=="StudioCategory"?categoryFor(sceneName,snap.sources,request.value("data").toObject()):QJsonObject{{"scene",sceneName},{"sources",snap.sources}};
+            if(type=="StudioCategory"){
+                auto chosen=categoryFor(sceneName,snap.sources,request.value("data").toObject());
+                if(StudioLink::link().route(snap.visibleNdi,chosen))reply["data"]=chosen;
+                else reply["error"]="Game PC link unavailable";
+            }else reply["data"]=QJsonObject{{"scene",sceneName},{"sources",snap.sources}};
         }else reply["error"]="Capture state unavailable";
     }else if(!directControl(type,request.value("data").toObject(),reply)){
         const auto data=QJsonDocument(request.value("data").toObject()).toJson(QJsonDocument::Compact);
