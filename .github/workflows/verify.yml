@@ -22,7 +22,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: ${{ inputs.build || '52518021544' }}
+          run-id: ${{ inputs.build || '52520965985' }}
           name: KR4V3R-Studio-Setup
           path: setup
       - name: Verify checksum and install in temporary directory
@@ -200,7 +200,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: ${{ inputs.build || '52518021544' }}
+          run-id: ${{ inputs.build || '52520965985' }}
           name: Studio-Modules
           path: modules
       - name: Test installed updates and startup recovery
@@ -265,6 +265,13 @@ jobs:
           $app = "$env:RUNNER_TEMP/Studio"
           cd "$app/bin/64bit"
           $env:KR4V3R_NATIVE_ONLY = '1'
+          $runtime = "$app/services/node.exe"
+          if (!(Test-Path $runtime)) {throw 'Expected compatibility runtime before isolated test'}
+          Move-Item $runtime "$runtime.offline"
+          & "$app/services/voice/python.exe" -I "$app/services/automation.py" test
+          if ($LASTEXITCODE) {throw 'EventSub fixtures failed'}
+          & "$app/services/voice/python.exe" -I "$env:GITHUB_WORKSPACE/tests/native-tools.py" "$app/services"
+          if ($LASTEXITCODE) {throw 'Native updater and import test failed'}
           $env:KR4V3R_UI_CHECK = '1'
           $env:APPDATA = "$env:RUNNER_TEMP/sample-obs"
           $start = Get-Date
@@ -279,13 +286,15 @@ jobs:
             }
             if (!$log) {throw 'Missing native-only startup log'}
             Get-Content $log.FullName -Tail 40
-            foreach ($needle in 'Studio native-only startup verified','Studio native automation and speech source verified','Studio native donation source and manual entry verified','Studio native timer and goal textures verified','Studio native chat source and moderation verified','Studio native counter actions verified') {
+            foreach ($needle in 'Studio native-only startup verified','Studio native automation and speech source verified','Studio native donation source and manual entry verified','Studio native donation tags and conversion verified','Studio native timer and goal textures verified','Studio native chat source and moderation verified','Studio native counter actions verified') {
               if (!(Select-String -Path $log.FullName -SimpleMatch $needle)) {throw "Missing check: $needle"}
             }
+            if (!(Select-String -Path $log.FullName -Pattern 'Studio native Windows speech waveform verified|Studio speech voice unavailable on host')) {throw 'Windows speech produced no audio'}
             if ($p.Modules | Where-Object { $_.ModuleName -in 'obs-browser.dll','libcef.dll' }) {throw 'Browser runtime loaded'}
             if (Get-CimInstance Win32_Process -Filter "ParentProcessId = $($p.Id)" | Where-Object { $_.Name -in 'node.exe','obs-browser-page.exe' }) {throw 'Web worker is running'}
           } finally {
             if (!$p.HasExited) { $p.Kill(); $p.WaitForExit() }
+            Move-Item "$runtime.offline" $runtime
           }
 
       - name: Install original 0.8.11 as upgrade baseline in a separate folder
