@@ -22,7 +22,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: ${{ inputs.build || '52462073617' }}
+          run-id: ${{ inputs.build || '52466106951' }}
           name: KR4V3R-Studio-Setup
           path: setup
       - name: Verify checksum and install in temporary directory
@@ -206,7 +206,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: ${{ inputs.build || '52462073617' }}
+          run-id: ${{ inputs.build || '52466106951' }}
           name: Studio-Modules
           path: modules
       - name: Test installed updates and startup recovery
@@ -234,7 +234,7 @@ jobs:
             $log = Get-ChildItem "$app/config/obs-studio/logs" -Filter '*.txt' | Sort-Object LastWriteTime | Select-Object -Last 1
             Get-Content $log.FullName -Tail 55
             if ($p.HasExited -or !(Select-String -Path $log.FullName -Pattern 'Startup complete')) { throw 'Startup unverified' }
-            foreach ($needle in 'Studio live mixer isolated','Studio live mixer restored','Studio independent dock verified','Studio page navigation verified','Studio embedded browser verified','Studio inline section reuse verified','Studio native timer without browser verified','Studio direct source controls verified','Studio native chat themes verified','Studio global collision verified','Studio global key delivered','Studio scene source list verified','Studio updater UI verified','Studio overlay creation and reuse verified','Studio inspector filters opened and closed','Studio Twitch settings visible') {
+            foreach ($needle in 'Studio live mixer isolated','Studio live mixer restored','Studio independent dock verified','Studio page navigation verified','Studio embedded browser verified','Studio inline section reuse verified','Studio native timer without browser verified','Studio direct source controls verified','Studio native chat themes verified','Studio native counters persisted and reached once','Studio native category detection verified','Studio native clip gating verified','Studio native bridge verified timers','Studio native bridge verified goals','Studio global collision verified','Studio global key delivered','Studio scene source list verified','Studio updater UI verified','Studio overlay creation and reuse verified','Studio inspector filters opened and closed','Studio Twitch settings visible') {
               if (!(Select-String -Path $log.FullName -Pattern $needle)) {throw "Missing check: $needle"}
             }
           } finally {
