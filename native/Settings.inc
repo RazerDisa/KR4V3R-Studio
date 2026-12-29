@@ -27,6 +27,25 @@
     connect(keepDocks,&QCheckBox::toggled,this,[this](){ui->buttonBox->button(QDialogButtonBox::Apply)->setEnabled(true);});
     ui->verticalLayout_32->setContentsMargins(16,12,16,16);
     ui->verticalLayout_32->insertWidget(0,studioHeading);
+    auto *runtimeBar=new QWidget(this);
+    auto *runtimeRow=new QHBoxLayout(runtimeBar);
+    runtimeRow->setContentsMargins(16,0,16,5);
+    runtimeRow->addWidget(new QLabel(QStringLiteral("После перезапуска"),runtimeBar));
+    QSettings runtimePrefs(QCoreApplication::applicationDirPath()+"/../../config/studio-deck.ini",QSettings::IniFormat);
+    auto option=[&](QString name,QString key,QString label,QString hint){
+        auto *choice=new QCheckBox(label,runtimeBar);
+        choice->setObjectName(name);
+        choice->setChecked(runtimePrefs.value(key,false).toBool());
+        choice->setToolTip(hint);
+        runtimeRow->addWidget(choice);
+        connect(choice,&QCheckBox::toggled,this,[this](){ui->buttonBox->button(QDialogButtonBox::Apply)->setEnabled(true);});
+    };
+    option("StudioNoBrowser","runtime/noBrowser",QStringLiteral("Без Chromium (веб-источники и веб-панели недоступны)"),
+        QStringLiteral("Браузерные оверлеи и веб-чат не появятся в эфире. Включите Chromium и перезапустите Studio, чтобы вернуть их."));
+    option("StudioNoNode","runtime/noNode",QStringLiteral("Без Node.js (локальные сервисы отключены)"),
+        QStringLiteral("Отключает Stream Panel, автоматизацию Twitch, TTS и сборы. Таймеры и ручные цели работают."));
+    runtimeRow->addStretch();
+    ui->verticalLayout_32->insertWidget(1,runtimeBar);
     connect(ui->listWidget,&QListWidget::currentTextChanged,studioSectionName,&QLabel::setText);
     if(auto *selected=ui->listWidget->currentItem())studioSectionName->setText(selected->text());
     if(auto *commit=ui->buttonBox->button(QDialogButtonBox::Ok)){

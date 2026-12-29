@@ -23,12 +23,17 @@ for (int i = 0; i < 2; ++i) {
         worker->setProcessEnvironment(environment);
         StudioEngine::counters().attach(worker);
     }
+    if(qApp->property("studioNoNode").toBool()){
+        toggle->setEnabled(false);automatic->setEnabled(false);
+        status->setText(QStringLiteral("Node.js отключён в настройках"));
+    }
     worker->setObjectName("StudioLocal"+moduleName);
     toggle->setObjectName("StudioStart"+moduleName);
     const auto baseDir = QCoreApplication::applicationDirPath() + "/../../services/";
     worker->setWorkingDirectory(baseDir);
     if(!i){
         auto *listen=new QCheckBox(QStringLiteral("Голосовые клипы Twitch"),body);
+        listen->setEnabled(!qApp->property("studioNoNode").toBool());
         listen->setObjectName("StudioVoiceClips");
         auto *mic=new QComboBox(body);
         auto *refreshMic=new QPushButton(QStringLiteral("Обновить список"),body);
@@ -77,7 +82,7 @@ for (int i = 0; i < 2; ++i) {
             updatePrefs->sync();
             voice->configure(on,mic->currentData().toString(),key);
         });
-        if(updatePrefs->value("voice/on",false).toBool())
+        if(listen->isEnabled()&&updatePrefs->value("voice/on",false).toBool())
             QTimer::singleShot(2200,listen,[listen,reloadMic](){reloadMic();listen->setChecked(true);});
         auto *category = new QPushButton(QStringLiteral("Автокатегория Twitch"),body);
         category->setObjectName("StudioCategory");
@@ -195,6 +200,7 @@ for (int i = 0; i < 2; ++i) {
         worker->setProperty("stopping",false);
         updateInfo->setText(automatic->isChecked()?QStringLiteral("Проверка обновлений…"):QStringLiteral("Встроенная версия"));
         worker->setProperty("ready",false);
+        if(qApp->property("studioNoNode").toBool())return;
         worker->start(baseDir + "node.exe", QStringList{baseDir + "services.mjs", moduleName, automatic->isChecked()?QStringLiteral("auto"):QStringLiteral("bundled")});
     });
     connect(qApp, &QCoreApplication::aboutToQuit, worker, [worker]() {

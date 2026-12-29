@@ -117,6 +117,7 @@ auto addStudioButton = [body, layoutStudio](const QString &title, auto callback)
 };
 auto studioWebPage=std::make_shared<std::function<void(QDockWidget *)>>();
 auto openStudioDock = [this,studioWebPage](const QString &title, const QString &url) {
+    if(qApp->property("studioNoBrowser").toBool()){statusBar()->showMessage(QStringLiteral("Chromium отключён в настройках"),5000);return;}
     if (!cef) {
         QMessageBox::warning(this, title, QStringLiteral("Модуль браузера недоступен."));
         return;

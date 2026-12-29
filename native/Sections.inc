@@ -35,6 +35,9 @@ auto openNativeSection=[this,openPage,studioOverlay](QProcess *worker,QString ke
     };
     auto request=[studioOverlay,ensureOverlay,receive,key,worker,status,scroll,reload](QString op,QString id,QJsonObject fields){
         if(key=="timers"||key=="goals"){
+            if(key=="goals"&&op=="create"&&fields.value("source").toString("manual")!="manual"&&qApp->property("studioNoNode").toBool()){
+                status->setText(QStringLiteral("Для событий Twitch нужен Node.js. Выберите ручной подсчёт."));return;
+            }
             const auto response=StudioEngine::counterCards(key,op,id,fields);
             if(key=="goals"&&op=="create"&&fields.value("source").toString("manual")!="manual"&&!response.contains("error"))ensureOverlay();
             receive->setData(QJsonDocument(response).toJson(QJsonDocument::Compact));

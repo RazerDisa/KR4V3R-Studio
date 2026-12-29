@@ -89,6 +89,9 @@ auto studioOverlay=[this,reloadStudio,pickStudioScenes](QUrl link,bool wide=fals
         }
         w=640;h=300;
     }else return {};
+    if((qApp->property("studioNoBrowser").toBool()||qApp->property("studioNoNode").toBool())&&recordId.isEmpty()){
+        statusBar()->showMessage(QStringLiteral("Для веб-оверлея нужны Chromium и локальный сервис"),6000);return {};
+    }
     auto targets=pickStudioScenes(base);
     if(targets.empty())return {};
     auto &scene=targets.front();

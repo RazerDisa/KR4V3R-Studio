@@ -179,6 +179,7 @@ auto showDockStudio = [](QDockWidget *widget) {
 };
 #ifdef BROWSER_AVAILABLE
 auto showChat = [this,channelBox,homeDock,prefs,openStudioDock]() {
+    if(qApp->property("studioNoBrowser").toBool()){statusBar()->showMessage(QStringLiteral("Веб-чат отключён в настройках"),4500);return;}
     const auto login = channelBox->text().trimmed().toLower();
     if (!QRegularExpression("^[a-z0-9_]{1,25}$").match(login).hasMatch()) {
         channelBox->setFocus();
@@ -294,7 +295,16 @@ auto localPanel=[openNativeSection,showEmbedded,body,openStudioDock,openPage,pan
     auto *worker=body->findChild<QProcess *>("StudioLocal"+service);
     auto *start=body->findChild<QPushButton *>("StudioStart"+service);
     if(!worker||!start)return;
-    auto advanced=[donate,openStudioDock,category,card,caption](){
+    if(qApp->property("studioNoNode").toBool()&&card!="timers"&&card!="goals"&&card!="glass"){
+        QMessageBox::information(body,caption,QStringLiteral("Для этого раздела включите Node.js в настройках и перезапустите Studio."));return;
+    }
+    auto advanced=[donate,openStudioDock,category,card,caption,body](){
+        if(qApp->property("studioNoBrowser").toBool()||qApp->property("studioNoNode").toBool()){
+            QMessageBox::information(body,caption,QStringLiteral("Расширенная веб-панель требует Chromium и локального сервиса."));return;
+        }
+        auto *button=body->findChild<QPushButton *>(donate?"StudioStartdonate":"StudioStartpanel");
+        auto *process=body->findChild<QProcess *>(donate?"StudioLocaldonate":"StudioLocalpanel");
+        if(button&&process&&process->state()==QProcess::NotRunning)button->click();
         if(card=="glass"){openStudioDock(caption,"http://127.0.0.1:3000/glass/settings.html");return;}
         if(!card.isEmpty()){openStudioDock(caption,"http://127.0.0.1:3000/#studio-"+card);return;}
         if(category){openStudioDock(QStringLiteral("Автокатегория Twitch"),QStringLiteral("http://127.0.0.1:3000/#studio-category"));return;}

@@ -70,6 +70,19 @@ if(qEnvironmentVariable("KR4V3R_UI_CHECK")=="1"){
                 blog(LOG_INFO,"Studio native counter actions verified");
         }
     }
+    if(qEnvironmentVariable("KR4V3R_NATIVE_ONLY")=="1"){
+        QTimer::singleShot(3000,this,[this,localPanel,pageHost](){
+            localPanel(false,false,"timers",QStringLiteral("Таймеры"));
+            QTimer::singleShot(800,this,[this,pageHost](){
+                auto *tab=pageHost->findChild<QDockWidget *>("NativeSection_timers");
+                bool idle=true;
+                for(auto *child:findChildren<QProcess *>())
+                    if(child->objectName().startsWith("StudioLocal")&&child->state()!=QProcess::NotRunning)idle=false;
+                if(idle&&tab&&tab->findChild<QLineEdit *>("Field_name")&&!obs_get_module("obs-browser")&&!cef)
+                    blog(LOG_INFO,"Studio native-only startup verified");
+            });
+        });
+    }else{
     if(qEnvironmentVariableIsSet("GITHUB_ACTIONS")) QTimer::singleShot(2300,this,[this,railMode,arrangeStudio](){
         showNormal();resize(1536,900);railMode(false);arrangeStudio();
     });
@@ -236,5 +249,6 @@ if(qEnvironmentVariable("KR4V3R_UI_CHECK")=="1"){
         });
         });
 #endif
+    }
     }
 }
