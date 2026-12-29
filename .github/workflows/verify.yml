@@ -22,7 +22,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: ${{ inputs.build || '52307141615' }}
+          run-id: ${{ inputs.build || '52450815334' }}
           name: KR4V3R-Studio-Setup
           path: setup
       - name: Verify checksum and install in temporary directory
@@ -53,7 +53,7 @@ jobs:
         run: |
           cd "$env:RUNNER_TEMP/Studio/services"
           $check = ./node.exe app-update.mjs ../config/studio-updates | ConvertFrom-Json
-          if ($check.current -ne '0.8.11' -or $check.error -or $check.tag) { throw "GitHub release check: $($check.error)" }
+          if ($check.current -ne '0.8.12' -or $check.error -or $check.tag) { throw "GitHub release check: $($check.error)" }
       - name: Verify installed offline speech runtime
         shell: pwsh
         run: |
@@ -178,7 +178,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: ${{ inputs.build || '52307141615' }}
+          run-id: ${{ inputs.build || '52450815334' }}
           name: Studio-Modules
           path: modules
       - name: Test installed updates and startup recovery
@@ -206,7 +206,7 @@ jobs:
             $log = Get-ChildItem "$app/config/obs-studio/logs" -Filter '*.txt' | Sort-Object LastWriteTime | Select-Object -Last 1
             Get-Content $log.FullName -Tail 55
             if ($p.HasExited -or !(Select-String -Path $log.FullName -Pattern 'Startup complete')) { throw 'Startup unverified' }
-            foreach ($needle in 'Studio live mixer isolated','Studio live mixer restored','Studio independent dock verified','Studio page navigation verified','Studio embedded browser verified','Studio global collision verified','Studio global key delivered','Studio scene source list verified','Studio updater UI verified','Studio overlay creation and reuse verified','Studio inspector filters opened and closed','Studio Twitch settings visible') {
+            foreach ($needle in 'Studio live mixer isolated','Studio live mixer restored','Studio independent dock verified','Studio page navigation verified','Studio embedded browser verified','Studio inline section reuse verified','Studio global collision verified','Studio global key delivered','Studio scene source list verified','Studio updater UI verified','Studio overlay creation and reuse verified','Studio inspector filters opened and closed','Studio Twitch settings visible') {
               if (!(Select-String -Path $log.FullName -Pattern $needle)) {throw "Missing check: $needle"}
             }
           } finally {
@@ -231,27 +231,27 @@ jobs:
           }
       - uses: actions/upload-artifact@v4
         with:
-          name: Studio-0.8.11-Workspace
+          name: Studio-0.8.12-Workspace
           path: studio-*.png
 
       - name: Verify native startup after import and rollback
         run: python tests/windows-import.py
 
-      - name: Install original 0.8.10 as upgrade baseline in a separate folder
+      - name: Install original 0.8.11 as upgrade baseline in a separate folder
         shell: pwsh
         run: |
           $app = "$env:RUNNER_TEMP\PreviousStudio"
           $svc = "$env:RUNNER_TEMP/Studio/services"
-          (Get-Content "$svc/app-update.mjs" -Raw).Replace("current='0.8.11'","current='0.8.9'") | Set-Content "$svc/probe.mjs" -Encoding utf8
+          (Get-Content "$svc/app-update.mjs" -Raw).Replace("current='0.8.12'","current='0.8.10'") | Set-Content "$svc/probe.mjs" -Encoding utf8
           $asset = & "$svc/node.exe" "$svc/probe.mjs" "$pwd/previous" | ConvertFrom-Json
-          if ($asset.tag -ne 'v0.8.10' -or !$asset.digest) {throw "Anonymous discovery failed $($asset.error)"}
+          if ($asset.tag -ne 'v0.8.11' -or !$asset.digest) {throw "Anonymous discovery failed $($asset.error)"}
           $download = & "$svc/node.exe" "$svc/probe.mjs" "$pwd/previous" $asset.tag $asset.digest | Select-Object -Last 1 | ConvertFrom-Json
           if (!$download.name) {throw "Anonymous download failed $($download.error)"}
           $exe = Get-Item (Join-Path "$pwd/previous" $download.name)
           if ('sha256:'+(Get-FileHash $exe.FullName).Hash.ToLowerInvariant() -ne $asset.digest) {throw 'Previous installer digest mismatch'}
           $p = Start-Process $exe.FullName -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=$app" -Wait -PassThru
-          if ($p.ExitCode -ne 0 -or !(Select-String -Path "$app\services\app-update.mjs" -SimpleMatch "current='0.8.10'")) {throw 'Previous installation failed'}
-      - name: Exercise 0.8.10 to 0.8.11 update handoff, config preservation and restart
+          if ($p.ExitCode -ne 0 -or !(Select-String -Path "$app\services\app-update.mjs" -SimpleMatch "current='0.8.11'")) {throw 'Previous installation failed'}
+      - name: Exercise 0.8.11 to 0.8.12 update handoff, config preservation and restart
         shell: pwsh
         run: |
           $app = "$env:RUNNER_TEMP\PreviousStudio"
