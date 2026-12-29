@@ -61,7 +61,7 @@ public:
         if(!login&&!QFile::exists(root+"config/twitch-broadcast/automation.bin"))return;
         if(auth)auth->setText(QStringLiteral("Отключить автоматизацию Twitch"));
         report(QStringLiteral("Подключение Twitch…"));
-        api.start(root+"services/voice/python.exe",QStringList{"-I",root+"services/automation.py",login?(prefs.value("deck/extended",false).toBool()?"extended":"login"):"resume"});
+        api.start(QCoreApplication::applicationDirPath()+"/studio-runtime.exe",QStringList{"automation",login?(prefs.value("deck/extended",false).toBool()?"extended":"login"):"resume"});
     }
     void clip(int duration=0){
         if(!obs_frontend_streaming_active())return;

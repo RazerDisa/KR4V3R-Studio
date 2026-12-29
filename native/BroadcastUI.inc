@@ -54,9 +54,9 @@ validation->setStandardErrorFile(QProcess::nullDevice());
 auto validateAccount=[this,validation](){
     const auto slot=StudioTwitchSlot();
     if(slot.isEmpty()||studioTwitchBusy||validation->state()!=QProcess::NotRunning)return;
-    const auto base=QCoreApplication::applicationDirPath()+"/../../services/";
+    const auto runtimePath=QCoreApplication::applicationDirPath()+"/studio-runtime.exe";
     validation->setProperty("slot",slot);
-    validation->start(base+"voice/python.exe",QStringList{"-I",base+"twitch-broadcast.py","validate",slot});
+    validation->start(runtimePath,QStringList{"broadcast","validate",slot});
 };
 connect(validation,&QProcess::finished,twitchAccount,[this,validation](int,QProcess::ExitStatus){
     auto result=QJsonDocument::fromJson(validation->readAllStandardOutput()).object();

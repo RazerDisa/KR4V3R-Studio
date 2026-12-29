@@ -132,12 +132,16 @@ edit(ui, "App()->loadAppModules(mfi);", r'''{
     }
     App()->loadAppModules(mfi);''')
 edit(ui, "cef = obs_browser_init_panel();", 'cef = qApp->property("studioNoBrowser").toBool()?nullptr:obs_browser_init_panel();')
-edit("frontend/CMakeLists.txt", "add_executable(obs-studio)", "add_executable(obs-studio)\nfind_package(Qt6 REQUIRED COMPONENTS Network)\ntarget_link_libraries(obs-studio PRIVATE Qt6::Network)")
+# OBS does not deploy Qt Network backends by default. Share Schannel with Link and the worker.
+edit("cmake/common/helpers_common.cmake", "    APPEND qt_plugins_Core", "    APPEND qt_plugins_Core\n    tls")
+import shutil
+shutil.copytree(resources/"runtime", root/"frontend/studio-runtime", dirs_exist_ok=True)
+edit("frontend/CMakeLists.txt", "add_executable(obs-studio)", "add_executable(obs-studio)\nfind_package(Qt6 REQUIRED COMPONENTS Network)\ntarget_link_libraries(obs-studio PRIVATE Qt6::Network)\nadd_subdirectory(studio-runtime)\nadd_dependencies(obs-studio studio-runtime)")
 edit(ui, "InitOBSCallbacks();", "StudioNative::registerDisplays(); StudioChat::install(); StudioSpeech::install();\n\tInitOBSCallbacks();")
 edit(ui, 'setWindowTitle(QT_UTF8(name.str().c_str()));',
      'setWindowTitle(QStringLiteral("KR4V3R Studio  •  ") + QT_UTF8(name.str().c_str()));')
 settings = 'frontend/settings/OBSBasicSettings.cpp'
-edit(settings,'#include "OBSBasicSettings.hpp"', '#include "OBSBasicSettings.hpp"\n#include <QScreen>\n#include <QTimer>\n#include <QFormLayout>\n#include <QSettings>\n#include <QCheckBox>\n#include <QPushButton>\n#include <QHBoxLayout>')
+edit(settings,'#include "OBSBasicSettings.hpp"', '#include "OBSBasicSettings.hpp"\n#include <QScreen>\n#include <QFileInfo>\n#include <QTimer>\n#include <QFormLayout>\n#include <QSettings>\n#include <QCheckBox>\n#include <QPushButton>\n#include <QHBoxLayout>')
 edit(settings,'ui->setupUi(this);','ui->setupUi(this);\n'+read('Settings.inc'))
 edit(settings,'void OBSBasicSettings::SaveSettings()\n{','''void OBSBasicSettings::SaveSettings()
 {

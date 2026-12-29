@@ -85,7 +85,7 @@ class VoiceCapture final : public QObject {
             }
             obs_source_add_audio_capture_callback(source,audio,this);
             status->setText(QStringLiteral("Загрузка русской модели…"));
-            decoder.start(decoder.workingDirectory()+"/python.exe",QStringList{"-I","voice.py",QString::number(info.samples_per_sec),keyword});
+            decoder.start(QCoreApplication::applicationDirPath()+"/studio-runtime.exe",QStringList{"voice",QString::number(info.samples_per_sec),keyword});
             return;
         }
         if(!ready)return;

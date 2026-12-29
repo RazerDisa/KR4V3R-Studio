@@ -1,0 +1,6 @@
+add_executable(studio-runtime main.cpp)
+target_compile_features(studio-runtime PRIVATE cxx_std_20)
+target_compile_definitions(studio-runtime PRIVATE UNICODE _UNICODE _WIN32_WINNT=0x0A00)
+target_compile_options(studio-runtime PRIVATE /utf-8 /EHsc)
+target_link_libraries(studio-runtime PRIVATE Qt6::Core Qt6::Network crypt32 winhttp user32)
+install(TARGETS studio-runtime RUNTIME DESTINATION bin/64bit COMPONENT Runtime)

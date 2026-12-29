@@ -21,12 +21,8 @@ inline QString root() { return QDir::cleanPath(QCoreApplication::applicationDirP
 inline QString pending() { return root()+"/studio-transfer.json"; }
 inline QString standardPath() { return QDir(qEnvironmentVariable("APPDATA")).filePath("obs-studio"); }
 inline QJsonObject run(const QJsonObject &request) {
-    const auto service=root()+"/../services/";
     QProcess job;
-    QSettings prefs(root()+"/studio-deck.ini",QSettings::IniFormat);
-    if(qEnvironmentVariable("KR4V3R_NATIVE_ONLY")=="1"||prefs.value("runtime/noNode",false).toBool()||!QFileInfo::exists(service+"node.exe"))
-        job.start(service+"voice/python.exe",QStringList{"-I",service+"studio-import.py"});
-    else job.start(service+"node.exe",QStringList{service+"migrate.mjs"});
+    job.start(QCoreApplication::applicationDirPath()+"/studio-runtime.exe",QStringList{"transfer"});
     if (job.waitForStarted(5000)) {
         job.write(QJsonDocument(request).toJson(QJsonDocument::Compact));
         job.closeWriteChannel();
@@ -38,7 +34,7 @@ inline QJsonObject run(const QJsonObject &request) {
             job.waitForFinished();
         }
     }
-    return QJsonObject{{"error",QStringLiteral("Мастер недоступен. Проверьте папку services и доступ к файлам.")}};
+    return QJsonObject{{"error",QStringLiteral("Мастер недоступен. Проверьте файл studio-runtime.exe и доступ к файлам.")}};
 }
 inline void beforeConfig() {
     static QLockFile lock(root()+"/studio-transfer.lock");

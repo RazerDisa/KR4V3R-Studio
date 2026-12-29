@@ -18,10 +18,88 @@ connect(levelSync,&QTimer::timeout,body,[this,musicPlayerValid](){
     if(sync->data().toString()!=levels){sync->setData(levels);sync->trigger();}
 });
 levelSync->start(850);
+auto addMusicSource=[this,pickStudioScenes,reloadStudio](QUrl origin,QUrl url,bool overlay,bool all){
+    const QString title=QStringLiteral("KR4V3R Music");
+    auto warn=[this,title](QString text){QMessageBox::warning(this,title,text);};
+    if(qApp->property("studioNoBrowser").toBool()){
+        warn(QStringLiteral("Для воспроизведения и веб-оверлея включите Chromium и перезапустите Studio. Управление очередью доступно без Chromium."));
+        return;
+    }
+    const auto trusted=[origin](const QUrl &link){
+        return origin.isValid()&&origin.scheme()=="https"&&!origin.host().isEmpty()&&link.isValid()&&
+            link.scheme()=="https"&&link.host()==origin.host()&&link.port(443)==origin.port(443)&&link.userInfo().isEmpty();
+    };
+    const auto name=(overlay?QStringLiteral("KR4V3R • Сейчас играет"):QStringLiteral("KR4V3R Music Player")).toUtf8();
+    OBSSourceAutoRelease existing=obs_get_source_by_name(name.constData());
+    const QUrlQuery query(url);
+    if (!trusted(url) || url.path()!="/overlay.html" || url.hasFragment() ||
+        query.queryItemValue("key").isEmpty() || query.queryItems().size()!=(overlay?1:3) ||
+        (!overlay && (query.queryItemValue("sound")!="1" || query.queryItemValue("view")!="0"))) {
+        warn(QStringLiteral("Проверьте ссылку и домен музыкальной панели."));
+        return;
+    }
+    if (existing) {
+        OBSDataAutoRelease old = obs_source_get_settings(existing);
+        if (QString::fromUtf8(obs_source_get_unversioned_id(existing))!="browser_source" ||
+            QUrl(QString::fromUtf8(obs_data_get_string(old,"url")))!=url) {
+            warn(QStringLiteral("Имя уже занято другим источником. Проверьте источник перед сменой канала."));
+            return;
+        }
+    }
+    auto scenes=pickStudioScenes(QString::fromUtf8(name),all);
+    if(scenes.empty())return;
+    OBSDataAutoRelease settings = obs_data_create();
+    obs_data_set_string(settings,"url",url.toEncoded().constData());
+    obs_data_set_int(settings,"width",overlay?600:640);
+    obs_data_set_int(settings,"height",overlay?140:360);
+    obs_data_set_bool(settings,"reroute_audio",true);
+    obs_data_set_bool(settings,"shutdown",false);
+    OBSSourceAutoRelease created = existing ? nullptr : obs_source_create("browser_source",name.constData(),settings,nullptr);
+    obs_source_t *source = existing;
+    if (!source) {
+        source = created;
+        if (!source || !obs_source_get_output_flags(source)) { warn(QStringLiteral("Не удалось создать браузерный источник.")); return; }
+        obs_source_set_audio_mixers(source,overlay?0:3);
+        if (overlay) obs_source_set_muted(source,true);
+        else {
+            studio_set_gain(source,0,15);
+            studio_set_gain(source,1,60);
+            studio_set_gain(source,2,0);
+        }
+    }
+    int added=0, failed=0, skipped=0;
+    for (auto &scene : scenes) {
+        if (obs_scene_find_source_recursive(scene,name.constData())) ++skipped;
+        else if (obs_scene_add(scene,source)) ++added;
+        else ++failed;
+    }
+    if (added) SaveProject();
+    reloadStudio();
+    QMessageBox::information(this,title,QStringLiteral("Добавлено в сцен — %1. Уже есть — %2. Ошибок — %3.").arg(added).arg(skipped).arg(failed));
+};
+auto *sourceRow=new QHBoxLayout;
+remoteLayout->addLayout(sourceRow);
+for(bool overlay:{false,true}){
+    auto *add=new QPushButton(overlay?QStringLiteral("Добавить оверлей"):QStringLiteral("Добавить плеер"),remoteMusic);
+    sourceRow->addWidget(add);
+    auto updateButton=[add,remoteMusic](){add->setVisible(remoteMusic->property("direct").toBool());};
+    updateButton();
+    connect(musicPulse,&QTimer::timeout,add,updateButton);
+    connect(add,&QPushButton::clicked,remoteMusic,[remoteMusic,overlay,addMusicSource](){
+        const auto host=remoteMusic->property("host").toString();
+        if(host.isEmpty()||!remoteMusic->property("direct").toBool())return;
+        bool ok=false;
+        const auto input=QInputDialog::getText(remoteMusic,QStringLiteral("KR4V3R Music"),
+            overlay?QStringLiteral("Вставьте ссылку оверлея с подключённого сервера"):QStringLiteral("Вставьте ссылку плеера с подключённого сервера"),
+            QLineEdit::Password,{},&ok).trimmed();
+        if(ok&&!input.isEmpty()&&remoteMusic->property("host").toString()==host)
+            addMusicSource(QUrl(host),QUrl(input,QUrl::StrictMode),overlay,false);
+    });
+}
 auto *musicBridge = new QAction(qApp);
 musicBridge->setObjectName("kr4MusicBridge");
 connect(body,&QObject::destroyed,musicBridge,&QObject::deleteLater);
-connect(musicBridge,&QAction::triggered,body,[this,renderQueue,remoteMusic,studioOverlay,pickStudioScenes,musicPlayerValid,musicBridge,panel,showPacSetting,inputsStudio,scrollStudio,reloadStudio]() {
+connect(musicBridge,&QAction::triggered,body,[this,renderQueue,remoteMusic,studioOverlay,addMusicSource,musicPlayerValid,musicBridge,panel,showPacSetting,inputsStudio,scrollStudio,reloadStudio]() {
     const auto args = musicBridge->data().toList();
     if(args.size()!=3)return;
     const auto request=args.at(2).toString();
@@ -114,49 +192,5 @@ connect(musicBridge,&QAction::triggered,body,[this,renderQueue,remoteMusic,studi
         return;
     }
     if (!overlay && !all && action!="player") return;
-    const QUrlQuery query(url);
-    if (!trusted(url) || url.path()!="/overlay.html" || url.hasFragment() ||
-        query.queryItemValue("key").isEmpty() || query.queryItems().size()!=(overlay?1:3) ||
-        (!overlay && (query.queryItemValue("sound")!="1" || query.queryItemValue("view")!="0"))) {
-        warn(QStringLiteral("Проверьте ссылку и домен музыкальной панели."));
-        return;
-    }
-    if (existing) {
-        OBSDataAutoRelease old = obs_source_get_settings(existing);
-        if (QString::fromUtf8(obs_source_get_unversioned_id(existing))!="browser_source" ||
-            QUrl(QString::fromUtf8(obs_data_get_string(old,"url")))!=url) {
-            warn(QStringLiteral("Имя уже занято другим источником. Проверьте источник перед сменой канала."));
-            return;
-        }
-    }
-    auto scenes=pickStudioScenes(QString::fromUtf8(name),all);
-    if(scenes.empty())return;
-    OBSDataAutoRelease settings = obs_data_create();
-    obs_data_set_string(settings,"url",url.toEncoded().constData());
-    obs_data_set_int(settings,"width",overlay?600:640);
-    obs_data_set_int(settings,"height",overlay?140:360);
-    obs_data_set_bool(settings,"reroute_audio",true);
-    obs_data_set_bool(settings,"shutdown",false);
-    OBSSourceAutoRelease created = existing ? nullptr : obs_source_create("browser_source",name.constData(),settings,nullptr);
-    obs_source_t *source = existing;
-    if (!source) {
-        source = created;
-        if (!source || !obs_source_get_output_flags(source)) { warn(QStringLiteral("Не удалось создать браузерный источник.")); return; }
-        obs_source_set_audio_mixers(source,overlay?0:3);
-        if (overlay) obs_source_set_muted(source,true);
-        else {
-            studio_set_gain(source,0,15);
-            studio_set_gain(source,1,60);
-            studio_set_gain(source,2,0);
-        }
-    }
-    int added=0, failed=0, skipped=0;
-    for (auto &scene : scenes) {
-        if (obs_scene_find_source_recursive(scene,name.constData())) ++skipped;
-        else if (obs_scene_add(scene,source)) ++added;
-        else ++failed;
-    }
-    if (added) SaveProject();
-    reloadStudio();
-    QMessageBox::information(this,title,QStringLiteral("Добавлено в сцен — %1. Уже есть — %2. Ошибок — %3.").arg(added).arg(skipped).arg(failed));
+    addMusicSource(expected,url,overlay,all);
 });

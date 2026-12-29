@@ -34,6 +34,7 @@ for (int i = 0; i < 2; ++i) {
     }
     if(qApp->property("studioNoNode").toBool()){
         toggle->setEnabled(false);automatic->setEnabled(false);
+        toggle->hide();automatic->hide();status->hide();updateInfo->hide();
         status->setText(QStringLiteral("Node.js отключён в настройках"));
     }
     worker->setObjectName("StudioLocal"+moduleName);

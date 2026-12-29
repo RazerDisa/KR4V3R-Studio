@@ -95,6 +95,16 @@ jobs:
           path: |
             package/
             !package/**/*.pdb
+      - name: Verify native Studio without Node or Python
+        run: ./native/native-package.ps1
+        shell: pwsh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KR4V3R-Studio-Native-x64
+          path: |
+            native-package/
+            !native-package/**/*.pdb
+          if-no-files-found: error
       - name: Build Windows installer
         shell: pwsh
         run: |

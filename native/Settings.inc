@@ -41,7 +41,9 @@
     auto option=[&](QString name,QString key,QString label,QString hint){
         auto *choice=new QCheckBox(label,runtimeBar);
         choice->setObjectName(name);
-        choice->setChecked(runtimePrefs.value(key,false).toBool());
+        const bool nativeOnly=key=="runtime/noNode"&&!QFileInfo::exists(QCoreApplication::applicationDirPath()+"/../../services/node.exe");
+        choice->setChecked(nativeOnly||runtimePrefs.value(key,false).toBool());
+        choice->setEnabled(!nativeOnly);
         choice->setToolTip(hint);
         runtimeRow->addWidget(choice);
         connect(choice,&QCheckBox::toggled,this,[this](){ui->buttonBox->button(QDialogButtonBox::Apply)->setEnabled(true);});
@@ -49,7 +51,7 @@
     option("StudioNoBrowser","runtime/noBrowser",QStringLiteral("Без Chromium (веб-источники и веб-панели недоступны)"),
         QStringLiteral("Браузерные оверлеи и веб-чат не появятся в эфире. Включите Chromium и перезапустите Studio, чтобы вернуть их."));
     option("StudioNoNode","runtime/noNode",QStringLiteral("Без Node.js (встроенные функции)"),
-        QStringLiteral("Встроенная автоматизация Twitch требует отдельного входа. Для озвучки используются голоса Windows."));
+        QStringLiteral("Встроенная автоматизация Twitch требует отдельного входа. Голоса Windows работают без Python."));
     runtimeRow->addStretch();
     ui->verticalLayout_32->insertWidget(1,runtimeBar);
     connect(ui->listWidget,&QListWidget::currentTextChanged,studioSectionName,&QLabel::setText);

@@ -30,13 +30,12 @@
     later->setDefault(true);
     connect(later,&QPushButton::clicked,box,&QDialog::hide);
     const auto rootStudio=QDir::cleanPath(StudioTransfer::root()+"/..");
-    const auto services=rootStudio+"/services/";
+    const auto runtimePath=QCoreApplication::applicationDirPath()+"/studio-runtime.exe";
     const auto stage=StudioTransfer::root()+"/studio-updates";
     const bool installed=!QDir(rootStudio).entryList(QStringList{"unins*.exe"},QDir::Files).isEmpty();
     const auto quitStudio=[this](){close();return isClosing();};
     const auto blocked=[this](){return StreamingActive()||RecordingActive()||obs_frontend_streaming_active()||obs_frontend_recording_active()||isClosing();};
     auto *job=new QProcess(box);
-    job->setWorkingDirectory(services);
     job->setStandardErrorFile(QProcess::nullDevice());
     auto refresh=[=](){
         const bool busy=job->state()!=QProcess::NotRunning;
@@ -49,7 +48,7 @@
     watch->start(500);
     auto runUpdate=[=](bool download,bool background){
         if(job->state()!=QProcess::NotRunning || (download&&blocked()))return;
-        QStringList args{services+"app-update.mjs",stage};
+        QStringList args{"update"};
         if(download){
             job->setProperty("retryTag",job->property("tag"));
             args<<job->property("tag").toString()<<job->property("digest").toString();
@@ -61,11 +60,7 @@
         job->setProperty("answer",QByteArray());
         info->setText(download?QStringLiteral("Загрузка обновления…"):QStringLiteral("Проверяем GitHub…"));
         progress->setVisible(download);progress->setValue(0);
-        if(StudioEngine::standalone()){
-            args[0]=services+"studio-update.py";
-            args.prepend("-I");
-            job->start(services+"voice/python.exe",args);
-        }else job->start(services+"node.exe",args);
+        job->start(runtimePath,args);
         refresh();
     };
     const auto readUpdate=[job,progress](){
@@ -128,9 +123,9 @@
         }
         box->hide();
         auto *handoff=new QObject(qApp);
-        connect(qApp,&QCoreApplication::aboutToQuit,handoff,[services,file,digest](){
-            const QStringList args{"-I",services+"install-update.py",QString::number(QCoreApplication::applicationPid()),file,digest};
-            if(!QProcess::startDetached(services+"voice/pythonw.exe",args,services))
+        connect(qApp,&QCoreApplication::aboutToQuit,handoff,[runtimePath,file,digest](){
+            const QStringList args{"install",QString::number(QCoreApplication::applicationPid()),file,digest};
+            if(!QProcess::startDetached(runtimePath,args,QCoreApplication::applicationDirPath()))
                 QMessageBox::warning(nullptr,QStringLiteral("KR4V3R Studio"),QStringLiteral("Не удалось передать обновление установщику."));
         });
         if(!quitStudio())delete handoff;

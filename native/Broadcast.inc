@@ -24,7 +24,7 @@ QJsonObject OBSBasic::StudioTwitchCall(QString action,QString slot,QString clien
 {
     if(studioTwitchBusy)return {};
     QScopedValueRollback<bool> lock(studioTwitchBusy,true);
-    const auto base=QCoreApplication::applicationDirPath()+"/../../services/";
+    const auto runtimePath=QCoreApplication::applicationDirPath()+"/studio-runtime.exe";
     QDialog box(QApplication::activeModalWidget()?QApplication::activeModalWidget():this);
     box.setWindowTitle(QStringLiteral("Twitch • KR4V3R Studio"));
     auto *layout=new QVBoxLayout(&box);
@@ -53,7 +53,7 @@ QJsonObject OBSBasic::StudioTwitchCall(QString action,QString slot,QString clien
     connect(&proc,&QProcess::finished,&box,[&](){readReply();box.accept();});
     connect(&proc,&QProcess::errorOccurred,&box,[&](){box.accept();});
     QTimer::singleShot(0,&box,[&](){
-        proc.start(base+"voice/python.exe",QStringList{"-I",base+"twitch-broadcast.py",action,slot,client});
+        proc.start(runtimePath,QStringList{"broadcast",action,slot,client});
     });
     const auto accepted=box.exec()==QDialog::Accepted;
     disconnect(&proc,nullptr,&box,nullptr);
