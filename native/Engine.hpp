@@ -14,6 +14,8 @@
 #include <QHash>
 #include <functional>
 #include <windows.h>
+#include <wincred.h>
+#pragma comment(lib, "Advapi32.lib")
 namespace StudioEngine {
 class Shortcuts final : public QAbstractNativeEventFilter {
     QHash<int,std::function<void()>> callbacks;

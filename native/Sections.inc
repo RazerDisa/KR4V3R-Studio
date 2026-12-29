@@ -37,7 +37,7 @@ auto openNativeSection=[this,openPage,studioOverlay](QProcess *worker,QString ke
             connect(copy,&QPushButton::clicked,list,[list](){list->selectAll();list->copy();});
             stack->addWidget(copy);
             if(!StudioSpeech::modelInstalled()){
-                auto *help=new QLabel(QStringLiteral("Для пяти голосов Silero запустите Install-Silero.cmd в папке Studio. Понадобится Python 3.12 x64. После установки нажмите «Обновить»."),&dialog);
+                auto *help=new QLabel(QStringLiteral("Для пяти голосов Silero запустите Install-Silero.cmd в папке Studio. Отдельно устанавливать Python не нужно. После установки нажмите «Обновить»."),&dialog);
                 help->setWordWrap(true);stack->addWidget(help);
                 auto *folder=new QPushButton(QStringLiteral("Открыть папку Studio"),&dialog);stack->addWidget(folder);
                 connect(folder,&QPushButton::clicked,&dialog,[](){QDesktopServices::openUrl(QUrl::fromLocalFile(QCoreApplication::applicationDirPath()+"/../.."));});

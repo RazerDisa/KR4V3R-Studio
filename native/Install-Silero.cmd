@@ -11,7 +11,7 @@ mkdir services\panel\lib\tts
 copy /Y install-silero.py services\ >nul || goto fail
 copy /Y silero-worker.py services\panel\lib\tts\ >nul || goto fail
 curl.exe -fsSL --retry 3 https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip -o services\python.zip || goto fail
-powershell.exe -NoProfile -Command "$ErrorActionPreference='Stop'; if ((Get-FileHash services\python.zip).Hash -ne '4ACBED6DD1C744B0376E3B1CF57CE906F9DC9E95E68824584C8099A63025A3C3') {exit 1}; Expand-Archive services\python.zip -DestinationPath services\voice" || goto fail
+pwsh.exe -NoProfile -Command "$ErrorActionPreference='Stop'; if ((Get-FileHash services\python.zip).Hash -ne '4ACBED6DD1C744B0376E3B1CF57CE906F9DC9E95E68824584C8099A63025A3C3') {exit 1}; Expand-Archive services\python.zip -DestinationPath services\voice" || goto fail
 :ready
 "services\voice\python.exe" -I "services\install-silero.py"
 if errorlevel 1 goto fail
