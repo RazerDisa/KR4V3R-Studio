@@ -70,7 +70,7 @@ auto openNativeSection=[this,openPage,studioOverlay](QProcess *worker,QString ke
             field("fontSize",QStringLiteral("Размер шрифта, %"),100,40,300);
             field("maxMessages",QStringLiteral("Сообщений (0 — авто)"),0,0,100);
             field("lifetime",QStringLiteral("Время показа, с (0 — постоянно)"),30,0,3600);
-            field("showAvatars",QStringLiteral("Аватарки"),true);
+            field("showAvatars",QStringLiteral("Аватарки (только веб-версия)"),true);
             field("showTime",QStringLiteral("Время сообщения"),false);
             field("hideBots",QStringLiteral("Скрывать известных ботов"),true);
             url.setQuery(query);
@@ -81,6 +81,7 @@ auto openNativeSection=[this,openPage,studioOverlay](QProcess *worker,QString ke
                 prefs.setValue("chat",QJsonDocument(saved).toJson(QJsonDocument::Compact));
                 prefs.sync();
                 if(prefs.status()!=QSettings::NoError){status->setText(QStringLiteral("Ошибка записи настроек чата"));return;}
+                StudioChat::settings(saved);
                 obs_enum_sources([](void *ptr,obs_source_t *src){
                     if(QByteArray(obs_source_get_unversioned_id(src))!="browser_source")return true;
                     OBSDataAutoRelease cfg=obs_source_get_settings(src);
@@ -93,10 +94,11 @@ auto openNativeSection=[this,openPage,studioOverlay](QProcess *worker,QString ke
                     }
                     return true;
                 },&url);
-                if(op=="add"&&!studioOverlay(url,false,true).isEmpty())ensureOverlay();
+                if(op=="add")studioOverlay(url,false,true,"studio_chat");
+                if(op=="web"&&!studioOverlay(url,false,true).isEmpty())ensureOverlay();
             }
-            QJsonArray actions{QJsonObject{{"key","save"},{"label",QStringLiteral("Сохранить")}},QJsonObject{{"key","add"},{"label",QStringLiteral("Сохранить и добавить на сцены…")}}};
-            QJsonObject card{{"title",QStringLiteral("Glass Chat • Общие настройки чатов, добавленных отсюда")},{"fields",rows},{"actions",actions}};
+            QJsonArray actions{QJsonObject{{"key","save"},{"label",QStringLiteral("Сохранить")}},QJsonObject{{"key","add"},{"label",QStringLiteral("На сцены • нативный чат…")}},QJsonObject{{"key","web"},{"label",QStringLiteral("На сцены • веб-версия…")}}};
+            QJsonObject card{{"title",QStringLiteral("KR4V3R Chat • Общие настройки канала. Эмоуты 7TV и аватарки доступны в веб-версии.")},{"fields",rows},{"actions",actions}};
             receive->setData(QJsonDocument(QJsonObject{{"cards",QJsonArray{card}}}).toJson(QJsonDocument::Compact));
             QTimer::singleShot(0,receive,[receive](){receive->trigger();});
             return;

@@ -18,6 +18,19 @@ if(qEnvironmentVariable("KR4V3R_UI_CHECK")=="1"){
             StudioEngine::serviceCards("shout",{}).size()==2&&StudioEngine::serviceCards("category",{}).size()==1&&
             StudioEngine::serviceCards("donate",QJsonObject{{"goals",QJsonArray{QJsonObject{{"goalId","a b"}}}}}).at(0).toObject().value("link").toString().endsWith("a%20b"))
             blog(LOG_INFO,"Studio native service forms verified");
+        {
+            StudioChat::Buffer mock;
+            mock.prefs=QJsonObject{{"channel","demo"}};
+            mock.parse("@id=a :reader!u PRIVMSG #demo :Hello");
+            mock.parse("@id=b :nightbot!u PRIVMSG #demo :Bot");
+            mock.parse("@id=c;custom-reward-id=reward :viewer!u PRIVMSG #demo :Reward");
+            mock.parse("@id=d;source-room-id=1;room-id=2 :viewer!u PRIVMSG #demo :Shared");
+            const bool filtered=mock.messages.size()==1&&mock.messages.first().text=="Hello";
+            mock.parse("@target-msg-id=a :server CLEARMSG #demo :Hello");
+            OBSSourceAutoRelease chatTest=obs_source_create_private("kr4v3r_chat","Native chat test",nullptr);
+            if(chatTest&&obs_source_get_width(chatTest)==420&&mock.messages.isEmpty()&&filtered)
+                blog(LOG_INFO,"Studio native chat source and moderation verified");
+        }
         QTemporaryDir temp;
         if(temp.isValid()){
             StudioEngine::StudioCounters sample(temp.path());

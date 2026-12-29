@@ -96,7 +96,8 @@ auto studioOverlay=[this,reloadStudio,pickStudioScenes](QUrl link,bool wide=fals
     if(targets.empty())return {};
     auto &scene=targets.front();
     const bool nativeRecord=!recordId.isEmpty()&&link.port()==3000&&(route=="/timer.html"||route=="/goal.html");
-    const QByteArray sourceType=nativeRecord?(route=="/timer.html"?"kr4v3r_timer":"kr4v3r_goal"):"browser_source";
+    const bool nativeMessages=recordId=="studio_chat"&&route=="/glass/index.html";
+    const QByteArray sourceType=nativeMessages?"kr4v3r_chat":nativeRecord?(route=="/timer.html"?"kr4v3r_timer":"kr4v3r_goal"):"browser_source";
     struct OverlayLookup {QUrl url;obs_scene_t *scene;QString match;QByteArray type;QString record;};
     OverlayLookup lookup{link,scene,{},sourceType,recordId};
     obs_enum_sources([](void *data,obs_source_t *src){
@@ -127,7 +128,7 @@ auto studioOverlay=[this,reloadStudio,pickStudioScenes](QUrl link,bool wide=fals
         }
     }
     OBSDataAutoRelease settings=obs_data_create();
-    if(nativeRecord)obs_data_set_string(settings,"record",recordId.toUtf8().constData());
+    if(nativeRecord||nativeMessages)obs_data_set_string(settings,"record",recordId.toUtf8().constData());
     else obs_data_set_string(settings,"url",link.toEncoded().constData());
     obs_data_set_int(settings,"width",w);
     obs_data_set_int(settings,"height",h);
