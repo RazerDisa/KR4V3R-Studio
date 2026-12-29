@@ -1,0 +1,26 @@
+name: KR4V3R Link Windows
+on:
+  workflow_dispatch:
+  push:
+    paths: ['native/GameLink.cs', 'native/build-link.ps1', '.github/workflows/link.yml']
+permissions:
+  contents: read
+jobs:
+  link:
+    runs-on: windows-2022
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: ./native/build-link.ps1
+        shell: pwsh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KR4V3R-Link-Windows-x64
+          path: package/Link/
+      - name: Identify official DistroAV portable package
+        shell: pwsh
+        run: |
+          $release = Invoke-RestMethod https://api.github.com/repos/DistroAV/DistroAV/releases/tags/6.2.2
+          $release.assets | Where-Object name -match 'windows' | ForEach-Object { Write-Host $_.name $_.digest }
