@@ -97,6 +97,19 @@ auto openNativeSection=[this,openPage,studioOverlay](QProcess *worker,QString ke
             QTimer::singleShot(0,receive,[receive](){receive->trigger();});
             return;
         }
+        if(key=="shout"&&op=="send"){
+            auto login=fields.value("login").toString().trimmed().toLower().remove(QRegularExpression("^@"));
+            if(!QRegularExpression("^[a-z0-9_]{1,25}$").match(login).hasMatch()){
+                status->setText(QStringLiteral("Укажи логин Twitch без ссылки"));return;
+            }
+            fields["login"]=login;
+        }
+        if(key=="tts"&&op=="say"&&fields.value("text").toString().trimmed().isEmpty()){
+            status->setText(QStringLiteral("Введи фразу для озвучки"));return;
+        }
+        if(key=="donate"&&op=="save"&&(fields.value("title").toString().trimmed().isEmpty()||fields.value("target").toDouble()<=0)){
+            status->setText(QStringLiteral("Укажи название и сумму сбора больше нуля"));return;
+        }
         QJsonObject req{{"page",key},{"op",op},{"id",id},{"fields",fields}};
         status->setText(QStringLiteral("Загрузка…"));
         scroll->setEnabled(false);reload->setEnabled(false);
@@ -111,7 +124,7 @@ auto openNativeSection=[this,openPage,studioOverlay](QProcess *worker,QString ke
         const auto data=QJsonDocument::fromJson(receive->data().toByteArray()).object();
         reload->setEnabled(true);scroll->setEnabled(true);
         if(data.contains("error")){status->setText(data.value("error").toString());return;}
-        const auto cards=data.value("cards").toArray();
+        const auto cards=data.contains("state")?StudioEngine::serviceCards(key,data.value("state").toObject()):data.value("cards").toArray();
         status->setText((key=="timers"||key=="goals")&&!data.value("cards").toArray().isEmpty()?QStringLiteral("Локально • Studio"):key=="glass"?QStringLiteral("Glass Chat • Qt"):cards.isEmpty()?QStringLiteral("Настройте действия в расширенных настройках"):QStringLiteral("●  Подключено"));
         const int offset=scroll->verticalScrollBar()->value();
         auto *content=new QWidget;
@@ -167,7 +180,7 @@ auto openNativeSection=[this,openPage,studioOverlay](QProcess *worker,QString ke
                     widget=input;
                 }else if(v.isDouble()){
                     auto *input=new QDoubleSpinBox(frame);input->setRange(k=="value"?-1.e9:0,1.e9);
-                    if(key=="glass")input->setRange(field.value("min").toInt(),field.value("max").toInt());
+                    if(field.contains("max"))input->setRange(field.value("min").toInt(),field.value("max").toInt());
                     input->setDecimals(k=="minutes"||k=="target"||k=="value"?2:0);input->setValue(v.toDouble());
                     connect(input,&QDoubleSpinBox::valueChanged,frame,[values,k](double num){values->insert(k,num);});
                     widget=input;

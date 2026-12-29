@@ -346,10 +346,7 @@ auto configureMusic=[providerBox,panel,openPage,scrollStudio]() {
     });
 };
 connect(musicOptions,&QPushButton::clicked,pageHost,configureMusic);
-auto *musicKey=nav(5,QStringLiteral("Музыка"),QStringLiteral("Музыка и заказы"),[this,configureMusic,providerBox,musicTitles,openMusicPanelStudio](){
-    if(extraBrowserDockNames.contains(musicTitles.at(providerBox->currentIndex())))openMusicPanelStudio();
-    else configureMusic();
-});
+auto *musicKey=nav(5,QStringLiteral("Музыка"),QStringLiteral("Музыка и заказы"),configureMusic);
 #endif
 auto *statsKey=nav(6,QStringLiteral("Статистика"),QStringLiteral("Статистика"),[this,openPage]() {openPage(statsDock);});
 Q_UNUSED(statsKey);

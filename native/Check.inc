@@ -12,6 +12,12 @@ if(qEnvironmentVariable("KR4V3R_UI_CHECK")=="1"){
             sampleMoment["live"]=false;
             if(!StudioEngine::momentDecision(sampleMoment).contains("fire"))blog(LOG_INFO,"Studio native clip gating verified");
         }
+        const auto speechCards=StudioEngine::serviceCards("tts",QJsonObject{{"voices",QJsonArray{"voice"}}});
+        if(speechCards.size()==3&&speechCards.at(0).toObject().value("link")=="http://127.0.0.1:3000/player"&&
+            StudioEngine::serviceCards("clips",{}).at(0).toObject().value("fields").toArray().size()==9&&
+            StudioEngine::serviceCards("shout",{}).size()==2&&StudioEngine::serviceCards("category",{}).size()==1&&
+            StudioEngine::serviceCards("donate",QJsonObject{{"goals",QJsonArray{QJsonObject{{"goalId","a b"}}}}}).at(0).toObject().value("link").toString().endsWith("a%20b"))
+            blog(LOG_INFO,"Studio native service forms verified");
         QTemporaryDir temp;
         if(temp.isValid()){
             StudioEngine::StudioCounters sample(temp.path());

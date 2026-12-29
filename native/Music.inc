@@ -42,6 +42,50 @@ auto openMusicPanelStudio = [this,openStudioDock,providerBox,musicTitles]() {
     }
     openStudioDock(title,url.toString());
 };
+auto *musicMix=new QFrame(body);
+auto *musicGrid=new QGridLayout(musicMix);
+layoutStudio->addWidget(musicMix);
+auto musicSource=[this,providerBox]()->obs_source_t *{
+    if(providerBox->currentIndex()!=0)return nullptr;
+    auto idx=extraBrowserDockNames.indexOf(QStringLiteral("KR4V3R Music"));
+    if(idx<0||idx>=extraBrowserDockTargets.size())return nullptr;
+    auto *src=obs_get_source_by_name("KR4V3R Music Player");
+    if(!src)return nullptr;
+    OBSDataAutoRelease cfg=obs_source_get_settings(src);
+    const QUrl target(QString::fromUtf8(obs_data_get_string(cfg,"url")));
+    const QUrl origin(extraBrowserDockTargets.at(idx));
+    if(QByteArray(obs_source_get_unversioned_id(src))=="browser_source"&&target.scheme()=="https"&&target.host()==origin.host()&&target.port(443)==origin.port(443)&&target.path()=="/overlay.html"&&QUrlQuery(target).queryItemValue("sound")=="1"&&obs_data_get_bool(cfg,"reroute_audio"))return src;
+    obs_source_release(src);return nullptr;
+};
+auto *musicPulse=new QTimer(musicMix);
+const QStringList musicRoutes{QStringLiteral("Я слышу"),QStringLiteral("Зрители"),QStringLiteral("Запись")};
+for(int bus=0;bus<3;++bus){
+    auto *level=new QSlider(Qt::Horizontal,musicMix);
+    level->setRange(0,100);
+    level->setAccessibleName(musicRoutes.at(bus));
+    auto *readout=new QLabel(musicMix);
+    musicGrid->addWidget(new QLabel(musicRoutes.at(bus),musicMix),bus,0);
+    musicGrid->addWidget(level,bus,1);
+    musicGrid->addWidget(readout,bus,2);
+    connect(level,&QSlider::valueChanged,musicMix,[this,musicSource,bus,readout](int value){
+        OBSSourceAutoRelease src=musicSource();
+        if(!src)return;
+        studio_set_gain(src,bus,value);
+        readout->setText(QString::number(value)+"%");
+        SaveProject();
+    });
+    connect(musicPulse,&QTimer::timeout,musicMix,[level,readout,bus,musicSource,providerBox,musicMix](){
+        if(!providerBox->isVisible()||level->isSliderDown())return;
+        OBSSourceAutoRelease src=musicSource();
+        musicMix->setVisible(!!src);
+        if(!src)return;
+        const QSignalBlocker block(level);
+        level->setValue(studio_get_gain(src,bus));
+        readout->setText(QString::number(level->value())+"%");
+    });
+}
+musicMix->hide();
+musicPulse->start(750);
 addStudioButton(QStringLiteral("Открыть панель музыки"),openMusicPanelStudio);
 auto *reloadMusic=new QPushButton(QStringLiteral("Перезагрузить панель"),body);
 reloadMusic->setToolTip(QStringLiteral("Загрузить текущую версию с сервера. Воспроизведение внутри этой панели может прерваться."));

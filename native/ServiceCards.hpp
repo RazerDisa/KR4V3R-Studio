@@ -1,0 +1,83 @@
+// The integration layer sends data only. Controls and allowed ranges live in Qt.
+static QJsonArray serviceCards(const QString &page,const QJsonObject &state)
+{
+    QJsonArray cards,fields;
+    const auto settings=state.value("settings").toObject();
+    auto action=[](QString key,QString label){return QJsonObject{{"key",key},{"label",label}};};
+    auto field=[&](QString key,QString label,QJsonValue val){
+        auto obj=action(key,label);obj["value"]=val;return obj;
+    };
+    auto setting=[&](QString key,QString label,int low=0,int high=0){
+        auto obj=field(key,label,settings.value(key));
+        if(high){obj["min"]=low;obj["max"]=high;}
+        return obj;
+    };
+    auto card=[&](QString title,QJsonArray inputs,QJsonArray actions,QString id={},QString link={}){
+        QJsonObject obj{{"title",title},{"fields",inputs},{"actions",actions},{"id",id}};
+        if(!link.isEmpty())obj["link"]=link;
+        cards.append(obj);
+    };
+    const auto save=action("save",QStringLiteral("Сохранить"));
+    if(page=="category"){
+        fields.append(setting("enabled",QStringLiteral("Автосмена категории")));
+        fields.append(setting("onlyLive",QStringLiteral("Только в эфире")));
+        fields.append(setting("gameSeconds",QStringLiteral("Задержка игры, с"),0,1800));
+        fields.append(setting("desktopSeconds",QStringLiteral("До «Общения», с"),0,1800));
+        fields.append(setting("useProcesses",QStringLiteral("Учитывать процессы")));
+        fields.append(setting("announce",QStringLiteral("Объявлять в чате")));
+        fields.append(setting("announceText",QStringLiteral("Текст сообщения")));
+        auto title=state.value("title").toString();
+        card(title.isEmpty()?QStringLiteral("Категория Twitch"):title,fields,{save,action("check",QStringLiteral("Проверить")),action("undo",QStringLiteral("Отменить смену"))});
+    }else if(page=="shout"){
+        fields.append(setting("autoRaid",QStringLiteral("После рейда")));
+        fields.append(setting("announce",QStringLiteral("Писать в чат")));
+        fields.append(setting("command",QStringLiteral("Команда")));
+        fields.append(setting("text",QStringLiteral("Текст сообщения")));
+        card(QStringLiteral("Рекомендовать канал"),{field("login",QStringLiteral("Логин Twitch"),"")},{action("send",QStringLiteral("Отправить"))});
+        card(QStringLiteral("Автоматические шаут-ауты"),fields,{save});
+    }else if(page=="clips"){
+        fields.append(setting("enabled",QStringLiteral("Автомоменты")));
+        fields.append(setting("clip",QStringLiteral("Публиковать клипы Twitch")));
+        fields.append(setting("clipDuration",QStringLiteral("Длина клипа, с"),5,60));
+        fields.append(setting("marker",QStringLiteral("Добавлять маркер")));
+        fields.append(setting("replay",QStringLiteral("Сохранять повтор")));
+        fields.append(setting("useMic",QStringLiteral("Учитывать микрофон")));
+        fields.append(setting("sensitivity",QStringLiteral("Чувствительность 1–10"),1,10));
+        fields.append(setting("cooldown",QStringLiteral("Интервал, с"),20,3600));
+        fields.append(setting("maxPerStream",QStringLiteral("Лимит за эфир"),1,500));
+        card(QStringLiteral("Автоклипы и моменты"),fields,{save});
+    }else if(page=="tts"){
+        fields.append(setting("enabled",QStringLiteral("Озвучивать сообщения")));
+        fields.append(setting("volume",QStringLiteral("Громкость, %"),0,100));
+        fields.append(setting("prefix",QStringLiteral("Префикс")));
+        fields.append(setting("voiceCommand",QStringLiteral("Команда голоса")));
+        fields.append(setting("maxDuration",QStringLiteral("Длительность, с")));
+        const auto queue=state.value("queue").toInt(),players=state.value("players").toInt();
+        card(QStringLiteral("Очередь · %1    Плееры · %2").arg(queue).arg(players),{},
+            {action("togglePause",state.value("paused").toBool()?QStringLiteral("Продолжить"):QStringLiteral("Пауза")),
+             action("skip",QStringLiteral("Пропустить")),action("clear",QStringLiteral("Очистить"))},{},"http://127.0.0.1:3000/player");
+        auto voice=setting("defaultVoice",QStringLiteral("Голос"));
+        QJsonObject voices;
+        for(const auto item:state.value("voices").toArray())voices.insert(item.toString(),item);
+        voice["options"]=voices;
+        fields.append(voice);
+        card(QStringLiteral("Озвучка чата"),fields,{save});
+        voice["key"]="voiceId";
+        card(QStringLiteral("Проверка в эфире"),{field("text",QStringLiteral("Фраза"),""),voice},{action("say",QStringLiteral("В очередь"))});
+    }else if(page=="deck"){
+        for(auto item:state.value("macros").toArray()){
+            auto m=item.toObject();
+            card(m.value("name").toString(),{},{action("run",QStringLiteral("Выполнить"))},m.value("id").toString());
+        }
+    }else if(page=="donate"){
+        for(auto item:state.value("goals").toArray()){
+            const auto goal=item.toObject();
+            const auto id=goal.value("goalId").toString();
+            const auto title=goal.value("title").toString();
+            const auto header=QStringLiteral("%1   ·   %2 / %3 %4").arg(title,goal.value("total").toVariant().toString(),goal.value("target").toVariant().toString(),goal.value("currency").toString());
+            card(header,{field("title",QStringLiteral("Название"),title),field("target",QStringLiteral("План"),goal.value("target"))},{save},id,
+                "http://localhost:3777/overlay?goal="+QString::fromLatin1(QUrl::toPercentEncoding(id)));
+        }
+    }
+    return cards;
+}
