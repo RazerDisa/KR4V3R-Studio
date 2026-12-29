@@ -10,8 +10,8 @@ auto showPacSetting = [proxyInfo]() {
         (next == current ? QString() : QStringLiteral(" • нужен перезапуск")));
 };
 showPacSetting();
-layoutStudio->addWidget(proxyInfo);
-addStudioButton(QStringLiteral("Настроить прокси YouTube"), [this,showPacSetting]() {
+musicLayout->addWidget(proxyInfo);
+addMusicButton(QStringLiteral("Настроить прокси YouTube"), [this,showPacSetting]() {
     auto *cfg = App()->GetUserConfig();
     const auto *rawPac = config_get_string(cfg,"Studio","MusicPAC");
     QString current = QString::fromUtf8(rawPac ? rawPac : "");

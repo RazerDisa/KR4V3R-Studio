@@ -345,12 +345,11 @@ nav(17,QStringLiteral("Цели и счётчики"),QStringLiteral("Цели �
 nav(18,QStringLiteral("Автокатегория"),QStringLiteral("Автосмена категории Twitch"),[localPanel](){localPanel(false,true);});
 nav(11,QStringLiteral("TTS и алерты"),QStringLiteral("Озвучка, алерты и награды"),[localPanel](){localPanel(false);});
 nav(4,QStringLiteral("Сборы"),QStringLiteral("Сборы Donate Goal"),[localPanel](){localPanel(true);});
-auto configureMusic=[providerBox,panel,openPage,scrollStudio]() {
-    openPage(panel);
-    QTimer::singleShot(0,providerBox,[scrollStudio,providerBox](){
-        scrollStudio->verticalScrollBar()->setValue(qMax(0,providerBox->y()-62));
-        providerBox->setFocus();
-    });
+auto configureMusic=[musicDock,openPage,submitMusic]() {
+    if(musicDock->isFloating()&&musicDock->isVisible()){
+        musicDock->raise();musicDock->activateWindow();
+    }else openPage(musicDock);
+    submitMusic("state");
 };
 connect(musicOptions,&QPushButton::clicked,pageHost,configureMusic);
 auto *musicKey=nav(5,QStringLiteral("Музыка"),QStringLiteral("Музыка и заказы"),configureMusic);
@@ -416,9 +415,9 @@ if (!prefs->value("workspace/layout21",false).toBool()) {
 // CI launches a clean portable profile and collects a single window-only layout check.
 if (qEnvironmentVariable("KR4V3R_UI_CHECK") == "1") {
 #ifdef BROWSER_AVAILABLE
-    QTimer::singleShot(10000,this,[this,musicKey,providerBox,scrollStudio]() {
+    QTimer::singleShot(10000,this,[this,musicKey,providerBox]() {
         musicKey->click();
-        scrollStudio->verticalScrollBar()->setValue(qMax(0,providerBox->y()-62));
+
         QTimer::singleShot(500,this,[this,providerBox]() {
             if (providerBox->isVisible() && providerBox->count()==4)
                 grab().save(QStringLiteral("studio-music.png"));

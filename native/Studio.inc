@@ -231,7 +231,7 @@ auto addStudioSource = [this, pickStudioScenes, reloadStudio, inputsStudio, prov
 };
 addStudioButton(QStringLiteral("+ Сбор на сцену"), [studioOverlay]() { studioOverlay(QUrl("http://localhost:3777/overlay")); });
 auto *playerBtn = new QPushButton(QStringLiteral("Добавить или сменить плеер"),body);
-layoutStudio->insertWidget(layoutStudio->indexOf(providerHint)+2,playerBtn);
+musicLayout->addWidget(playerBtn);
 connect(playerBtn,&QPushButton::clicked,body,[addStudioSource]() {addStudioSource(true,false);});
 addStudioButton(QStringLiteral("+ Озвучка и алерты на сцену"), [studioOverlay]() { studioOverlay(QUrl("http://127.0.0.1:3000/player")); });
 // MUSIC_ACTIONS
