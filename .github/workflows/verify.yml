@@ -22,7 +22,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: ${{ inputs.build || '52501442786' }}
+          run-id: ${{ inputs.build || '52504149645' }}
           name: KR4V3R-Studio-Setup
           path: setup
       - name: Verify checksum and install in temporary directory
@@ -200,7 +200,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: ${{ inputs.build || '52501442786' }}
+          run-id: ${{ inputs.build || '52504149645' }}
           name: Studio-Modules
           path: modules
       - name: Test installed updates and startup recovery
@@ -258,6 +258,35 @@ jobs:
 
       - name: Verify native startup after import and rollback
         run: python tests/windows-import.py
+
+      - name: Run installed Studio with Chromium and Node workers disabled
+        shell: pwsh
+        run: |
+          $app = "$env:RUNNER_TEMP/Studio"
+          cd "$app/bin/64bit"
+          $env:KR4V3R_NATIVE_ONLY = '1'
+          $env:KR4V3R_UI_CHECK = '1'
+          $env:APPDATA = "$env:RUNNER_TEMP/sample-obs"
+          $start = Get-Date
+          $p = Start-Process .\obs64.exe -ArgumentList '--portable --disable-updater --disable-shutdown-check' -PassThru
+          try {
+            for ($n=0; $n -lt 40; ++$n) {
+              Start-Sleep 1
+              $p.Refresh()
+              if ($p.HasExited) {throw 'Native-only process ended unexpectedly'}
+              $log = Get-ChildItem "$app/config/obs-studio/logs" -Filter '*.txt' | Where-Object LastWriteTime -ge $start | Sort-Object LastWriteTime | Select-Object -Last 1
+              if ($log -and (Select-String -Path $log.FullName -SimpleMatch 'Studio native-only startup verified')) {break}
+            }
+            if (!$log) {throw 'Missing native-only startup log'}
+            Get-Content $log.FullName -Tail 40
+            foreach ($needle in 'Studio native-only startup verified','Studio native timer and goal textures verified','Studio native counter actions verified') {
+              if (!(Select-String -Path $log.FullName -SimpleMatch $needle)) {throw "Missing check: $needle"}
+            }
+            if ($p.Modules | Where-Object { $_.ModuleName -in 'obs-browser.dll','libcef.dll' }) {throw 'Browser runtime loaded'}
+            if (Get-CimInstance Win32_Process -Filter "ParentProcessId = $($p.Id)" | Where-Object { $_.Name -in 'node.exe','obs-browser-page.exe' }) {throw 'Web worker is running'}
+          } finally {
+            if (!$p.HasExited) { $p.Kill(); $p.WaitForExit() }
+          }
 
       - name: Install original 0.8.11 as upgrade baseline in a separate folder
         shell: pwsh
