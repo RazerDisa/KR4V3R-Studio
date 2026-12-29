@@ -188,6 +188,10 @@
   function applyIncoming(obj) {
     const next = Object.assign({}, GC.DEFAULTS, GC.sanitize(obj));
     next.channel = GC.normalizeChannel(next.channel) || URL_CHANNEL;
+    if (params.get('studio') === '1') {
+      const pinned = GC.load();
+      for (const key of Object.keys(GC.DEFAULTS)) if (params.has(key)) next[key] = pinned[key];
+    }
     S = next;
     applySettings();
   }

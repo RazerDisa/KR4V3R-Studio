@@ -49,7 +49,7 @@ auto pickStudioScenes=[this](const QString &title,bool all=false){
 };
 // Resolve the current scene at click time. Keep the same source, gains and
 // user-defined transform when a browser overlay already exists.
-auto studioOverlay=[this,reloadStudio,pickStudioScenes](QUrl link,bool wide=false)->QString {
+auto studioOverlay=[this,reloadStudio,pickStudioScenes](QUrl link,bool wide=false,bool nativeChat=false)->QString {
     const auto host=link.host();
     if(!link.isValid()||link.scheme()!="http"||!link.userInfo().isEmpty()||link.hasFragment()||
        (host!="localhost"&&host!="127.0.0.1"))return {};
@@ -71,7 +71,7 @@ auto studioOverlay=[this,reloadStudio,pickStudioScenes](QUrl link,bool wide=fals
                 if(label.isEmpty()||label.size()>250)return {};
                 base=(timer?QStringLiteral("Таймер • "):QStringLiteral("Цель • "))+label.left(90);
             }
-        }else if(!params.isEmpty())return {};
+        }else if(!params.isEmpty()&&!(nativeChat&&route=="/glass/index.html"))return {};
         else if(route=="/glass/index.html"){base="Glass Chat";w=420;h=720;}
         else if(speech){base="Stream Panel TTS";w=1920;h=1080;}
         else if(route=="/poll.html"){base=QStringLiteral("Опросы и прогнозы");w=wide?1150:600;h=wide?320:500;}

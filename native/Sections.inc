@@ -28,28 +28,82 @@ auto openNativeSection=[this,openPage,studioOverlay](QProcess *worker,QString ke
     dock->setWidget(surface);
     AddDockWidget(dock,Qt::RightDockWidgetArea);
     dock->hide();
-    auto request=[key,worker,status,scroll,reload](QString op,QString id,QJsonObject fields){
-        if(!worker->property("ready").toBool()||worker->state()!=QProcess::Running){
+    auto *receive=new QAction(worker);
+    receive->setObjectName("NativeReply_"+key);
+    auto request=[studioOverlay,receive,key,worker,status,scroll,reload](QString op,QString id,QJsonObject fields){
+        if((key!="glass"||op=="add")&&(!worker->property("ready").toBool()||worker->state()!=QProcess::Running)){
             status->setText(QStringLiteral("Сервис остановлен. Откройте раздел снова."));return;
+        }
+        if(key=="glass"){
+            QSettings prefs(QCoreApplication::applicationDirPath()+"/../../config/studio-glass.ini",QSettings::IniFormat);
+            const QJsonObject themes{{"clover",QStringLiteral("Клевер")},{"glass",QStringLiteral("Стекло")},{"aurora",QStringLiteral("Северное сияние")},{"manga",QStringLiteral("Манга")},{"console",QStringLiteral("Терминал")},{"sakura",QStringLiteral("Сакура")},{"lunar",QStringLiteral("Лунное золото")},{"arcade",QStringLiteral("Аркада")},{"paper",QStringLiteral("Блокнот")},{"ember",QStringLiteral("Пламя")},{"ocean",QStringLiteral("Океан")},{"minimal",QStringLiteral("Минимализм")},{"berry",QStringLiteral("Ягодный джем")},{"cyber",QStringLiteral("Киберпанк")},{"broadcast",QStringLiteral("Спорт")}};
+            auto saved=QJsonDocument::fromJson(prefs.value("chat").toByteArray()).object();
+            QJsonArray rows;
+            QUrl url("http://127.0.0.1:3000/glass/index.html");
+            QUrlQuery query;
+            query.addQueryItem("studio","1");
+            auto field=[&](QString k,QString label,QJsonValue def,int low=0,int high=0){
+                auto val=op.isEmpty()?saved.value(k):fields.value(k);
+                if(val.type()!=def.type())val=def;
+                if(val.isDouble())val=qBound(low,val.toInt(),high);
+                if(k=="theme"&&!themes.contains(val.toString()))val=def;
+                if(k=="channel")val=val.toString().trimmed().toLower().remove(QRegularExpression("^#"));
+                saved.insert(k,val);
+                rows.append(QJsonObject{{"key",k},{"label",label},{"value",val},{"min",low},{"max",high},{"options",k=="theme"?themes:QJsonObject{}}});
+                query.addQueryItem(k,val.toVariant().toString());
+            };
+            field("channel",QStringLiteral("Канал Twitch без ссылки"),QString());
+            field("theme",QStringLiteral("Тема"),QStringLiteral("clover"));
+            field("fontSize",QStringLiteral("Размер шрифта, %"),100,40,300);
+            field("maxMessages",QStringLiteral("Сообщений (0 — авто)"),0,0,100);
+            field("lifetime",QStringLiteral("Время показа, с (0 — постоянно)"),30,0,3600);
+            field("showAvatars",QStringLiteral("Аватарки"),true);
+            field("showTime",QStringLiteral("Время сообщения"),false);
+            field("hideBots",QStringLiteral("Скрывать известных ботов"),true);
+            url.setQuery(query);
+            if(!op.isEmpty()){
+                if(!QRegularExpression("^[a-z0-9_]{1,25}$").match(saved.value("channel").toString()).hasMatch()){
+                    status->setText(QStringLiteral("Укажи логин Twitch латиницей, без ссылки"));return;
+                }
+                prefs.setValue("chat",QJsonDocument(saved).toJson(QJsonDocument::Compact));
+                prefs.sync();
+                if(prefs.status()!=QSettings::NoError){status->setText(QStringLiteral("Ошибка записи настроек чата"));return;}
+                obs_enum_sources([](void *ptr,obs_source_t *src){
+                    if(QByteArray(obs_source_get_unversioned_id(src))!="browser_source")return true;
+                    OBSDataAutoRelease cfg=obs_source_get_settings(src);
+                    QUrl old(QString::fromUtf8(obs_data_get_string(cfg,"url")));
+                    const auto &next=*static_cast<QUrl *>(ptr);
+                    if(old.matches(next,QUrl::RemoveQuery)&&QUrlQuery(old).queryItemValue("studio")=="1"&&old!=next){
+                        OBSDataAutoRelease patch=obs_data_create();
+                        obs_data_set_string(patch,"url",next.toEncoded().constData());
+                        obs_source_update(src,patch);
+                    }
+                    return true;
+                },&url);
+                if(op=="add")studioOverlay(url,false,true);
+            }
+            QJsonArray actions{QJsonObject{{"key","save"},{"label",QStringLiteral("Сохранить")}},QJsonObject{{"key","add"},{"label",QStringLiteral("Сохранить и добавить на сцены…")}}};
+            QJsonObject card{{"title",QStringLiteral("Glass Chat • Общие настройки чатов, добавленных отсюда")},{"fields",rows},{"actions",actions}};
+            receive->setData(QJsonDocument(QJsonObject{{"cards",QJsonArray{card}}}).toJson(QJsonDocument::Compact));
+            QTimer::singleShot(0,receive,[receive](){receive->trigger();});
+            return;
         }
         QJsonObject req{{"page",key},{"op",op},{"id",id},{"fields",fields}};
         status->setText(QStringLiteral("Загрузка…"));
         scroll->setEnabled(false);reload->setEnabled(false);
         worker->write(QByteArray("SECTION ")+QJsonDocument(req).toJson(QJsonDocument::Compact)+'\n');
     };
-    connect(worker,&QProcess::finished,dock,[scroll,reload,status](int,QProcess::ExitStatus){
+    if(key!="glass")connect(worker,&QProcess::finished,dock,[scroll,reload,status](int,QProcess::ExitStatus){
         scroll->setEnabled(false);reload->setEnabled(true);status->setText(QStringLiteral("Сервис остановлен"));
     });
     connect(reload,&QPushButton::clicked,dock,[request](){request({},{},{});});
     connect(more,&QPushButton::clicked,dock,[advanced](){advanced();});
-    auto *receive=new QAction(worker);
-    receive->setObjectName("NativeReply_"+key);
     connect(receive,&QAction::triggered,dock,[=](){
         const auto data=QJsonDocument::fromJson(receive->data().toByteArray()).object();
         reload->setEnabled(true);scroll->setEnabled(true);
         if(data.contains("error")){status->setText(data.value("error").toString());return;}
         const auto cards=data.value("cards").toArray();
-        status->setText(cards.isEmpty()?QStringLiteral("Настройте действия в расширенных настройках"):QStringLiteral("●  Подключено"));
+        status->setText(key=="glass"?QStringLiteral("Glass Chat • Qt"):cards.isEmpty()?QStringLiteral("Настройте действия в расширенных настройках"):QStringLiteral("●  Подключено"));
         const int offset=scroll->verticalScrollBar()->value();
         auto *content=new QWidget;
         auto *stack=new QVBoxLayout(content);
@@ -104,6 +158,7 @@ auto openNativeSection=[this,openPage,studioOverlay](QProcess *worker,QString ke
                     widget=input;
                 }else if(v.isDouble()){
                     auto *input=new QDoubleSpinBox(frame);input->setRange(k=="value"?-1.e9:0,1.e9);
+                    if(key=="glass")input->setRange(field.value("min").toInt(),field.value("max").toInt());
                     input->setDecimals(k=="minutes"||k=="target"||k=="value"?2:0);input->setValue(v.toDouble());
                     connect(input,&QDoubleSpinBox::valueChanged,frame,[values,k](double num){values->insert(k,num);});
                     widget=input;

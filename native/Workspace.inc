@@ -302,11 +302,14 @@ auto localPanel=[openNativeSection,showEmbedded,body,openStudioDock,openPage,pan
         else openStudioDock(QStringLiteral("Stream Panel TTS"),QStringLiteral("http://127.0.0.1:3000/tts/"));
     };
     auto open=[advanced,worker,openNativeSection,card,category,donate,caption](){
-        if(card=="glass"){advanced();return;}
         const QString key=donate?"donate":category?"category":card.isEmpty()?QStringLiteral("tts"):card;
         const QString title=!caption.isEmpty()?caption:category?QStringLiteral("Автокатегория Twitch"):donate?QStringLiteral("Сборы"):QStringLiteral("Озвучка и алерты");
         openNativeSection(worker,key,title,advanced);
     };
+    if(card=="glass"){
+        if(worker->state()==QProcess::NotRunning)start->click();
+        open();return;
+    }
     if(worker->state()==QProcess::Running&&worker->property("ready").toBool()){open();return;}
     showEmbedded(nullptr,!caption.isEmpty()?caption:category?QStringLiteral("Автокатегория Twitch"):donate?QStringLiteral("Сборы"):QStringLiteral("Озвучка и алерты"));
     if(worker->state()==QProcess::NotRunning)start->click();

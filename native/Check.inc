@@ -134,6 +134,16 @@ if(qEnvironmentVariable("KR4V3R_UI_CHECK")=="1"){
                 homeKey->click();
             });
         });
+        QTimer::singleShot(17500,this,[this,localPanel,homeKey,pageHost](){
+            localPanel(false,false,"glass",QStringLiteral("Glass Chat"));
+            QTimer::singleShot(600,this,[this,homeKey,pageHost](){
+                auto *chatDock=pageHost->findChild<QDockWidget *>("NativeSection_glass");
+                auto *themesBox=chatDock?chatDock->findChild<QComboBox *>("Field_theme"):nullptr;
+                if(themesBox&&themesBox->isVisible()&&themesBox->count()==15&&!extraBrowserDockNames.contains(QStringLiteral("Glass Chat")))
+                    blog(LOG_INFO,"Studio native chat themes verified");
+                homeKey->click();
+            });
+        });
         QTimer::singleShot(33600,this,[this,openStudioDock,pageHost,webStack,homeKey](){
             openStudioDock(QStringLiteral("Stream Panel TTS"),QStringLiteral("http://127.0.0.1:3000/tts/"));
             const auto idx=extraBrowserDockNames.indexOf(QStringLiteral("Stream Panel TTS"));
