@@ -51,6 +51,7 @@ foreach ($name in @('panel','donate')) {
 }
 
 & ./native/voice.ps1
+Copy-Item native/install-silero.py package/services/
 & "$root/voice/python.exe" -I tests/native-tools.py $root
 if ($LASTEXITCODE) {throw "Offline import and update tests failed"}
 if (!(Test-Path "$root/voice/pythonw.exe")) { throw "Missing windowless updater" }

@@ -1,0 +1,27 @@
+name: Verify standalone Silero installer
+on:
+  workflow_dispatch:
+  push:
+    paths: ['native/install-silero.py', 'native/Install-Silero.cmd', 'native/silero-worker.py', '.github/workflows/voices.yml']
+permissions:
+  contents: read
+jobs:
+  voices:
+    runs-on: windows-2022
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          New-Item -ItemType Directory -Force services/voice,services/panel/lib/tts
+          curl.exe -fsSL --retry 3 https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip -o python.zip
+          if ((Get-FileHash python.zip).Hash -ne '4ACBED6DD1C744B0376E3B1CF57CE906F9DC9E95E68824584C8099A63025A3C3') {throw 'Python hash mismatch'}
+          Expand-Archive python.zip -DestinationPath services/voice
+          Copy-Item native/silero-worker.py services/panel/lib/tts/
+          Copy-Item native/install-silero.py services/
+          Copy-Item native/Install-Silero.cmd .
+          ./Install-Silero.cmd
+          if ($LASTEXITCODE) {throw 'Speech validation failed'}
