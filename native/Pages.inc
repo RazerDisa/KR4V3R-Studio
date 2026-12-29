@@ -40,6 +40,16 @@ floatPage->setText(QStringLiteral("Открыть док-панель  ↗"));
 floatPage->setObjectName("StudioOpenDock");
 auto *pages=new QSplitter(Qt::Horizontal,pageHost);
 pageLayout->addWidget(pages,1);
+auto *webStack=new QStackedWidget(pageHost);
+webStack->setObjectName("StudioEmbeddedPages");
+auto *waiting=new QLabel(QStringLiteral("Загрузка…"),webStack);
+waiting->setAlignment(Qt::AlignCenter);
+webStack->addWidget(waiting);
+webStack->hide();
+pageLayout->addWidget(webStack,1);
+auto *musicOptions=new QPushButton(QStringLiteral("Настройки музыки"));
+pageTop->insertWidget(3,musicOptions);
+musicOptions->hide();
 auto *pageTimer=new QTimer(pageHost);
 auto positionPage=[this,pageHost,rail,headBar]() {
     const int left=rail->geometry().right()+1, top=headBar->geometry().bottom()+1;
@@ -59,7 +69,8 @@ struct BorrowedStudioDock {
     QRect geometry;
 };
 auto borrowed=std::make_shared<std::vector<BorrowedStudioDock>>();
-auto closePage=[this,pageHost,pageTimer,borrowed]() {
+auto closePage=[this,pageHost,pageTimer,borrowed,webStack,pages,floatPage,musicOptions]() {
+    webStack->hide();pages->setVisible(false);floatPage->setEnabled(true);musicOptions->hide();
     pageTimer->stop();
     pageHost->hide();
     if(pageHost->property("restoreLiveMixer").toBool()){
@@ -101,6 +112,7 @@ auto showPage=[this,borrowed,pages,pageHost,positionPage,closePage,pageTimer,pag
         pageHost->setProperty("restoreLiveMixer",true);
         liveContent->hide();
     }
+    pages->show();
     positionPage();
     pageHost->show();pageHost->raise();
     pageTimer->start(125);
@@ -117,12 +129,55 @@ connect(voicePage,&QPushButton::clicked,pageHost,[openPage,panel,body,scrollStud
         }
     });
 });
+auto showEmbedded=[this,pageHost,webStack,waiting,pages,borrowed,closePage,positionPage,pageTimer,pageName,voicePage,floatPage,musicOptions](QDockWidget *dock,QString title){
+    if(!borrowed->empty())closePage();
+    pages->hide();
+    pageName->setText(title);
+    voicePage->setVisible(title==QStringLiteral("Автоклипы"));
+    musicOptions->setVisible(dock&&dock->property("studioMusic").toBool());
+    floatPage->setEnabled(dock!=nullptr);
+    if(dock&&webStack->indexOf(dock)<0){
+        dock->hide();
+        removeDockWidget(dock);
+        dock->setParent(webStack,Qt::Widget);
+        auto *blank=new QWidget(dock);
+        blank->setFixedHeight(0);
+        dock->setTitleBarWidget(blank);
+        dock->toggleViewAction()->setVisible(false);
+        webStack->addWidget(dock);
+    }
+    webStack->setCurrentWidget(dock?static_cast<QWidget *>(dock):waiting);
+    webStack->show();
+    auto *liveContent=ui->mixerDock->widget();
+    if(liveContent&&!ui->mixerDock->isFloating()&&!liveContent->isHidden()){
+        pageHost->setProperty("restoreLiveMixer",true);
+        liveContent->hide();
+    }
+    positionPage();
+    pageHost->show();pageHost->raise();
+    pageTimer->start(125);
+};
+auto releaseEmbedded=[this,webStack](QDockWidget *dock){
+    dock->hide();
+    webStack->removeWidget(dock);
+    auto *blank=dock->titleBarWidget();
+    dock->setTitleBarWidget(nullptr);
+    if(blank)blank->deleteLater();
+    dock->toggleViewAction()->setVisible(true);
+    dock->setParent(this,Qt::Widget);
+    addDockWidget(Qt::RightDockWidgetArea,dock);
+    dock->hide();
+};
 auto epoch=std::make_shared<unsigned>();
-connect(railGroup,&QButtonGroup::buttonPressed,pageHost,[closePage,epoch](QAbstractButton *){++*epoch;closePage();});
+connect(railGroup,&QButtonGroup::buttonPressed,pageHost,[closePage,epoch,webStack](QAbstractButton *key){++*epoch;if(!key->property("studioInline").toBool()||webStack->isHidden())closePage();});
 connect(backPage,&QPushButton::clicked,pageHost,[homeKey](){homeKey->click();});
-connect(floatPage,&QPushButton::clicked,pageHost,[this,closePage,borrowed,homeKey,epoch](){
-    if(borrowed->empty())return;
-    auto target=borrowed->front().dock;
+connect(floatPage,&QPushButton::clicked,pageHost,[this,closePage,borrowed,homeKey,epoch,webStack,releaseEmbedded](){
+    QPointer<QDockWidget> target;
+    if(!webStack->isHidden()){
+        target=qobject_cast<QDockWidget *>(webStack->currentWidget());
+        if(target)releaseEmbedded(target);
+    }else if(!borrowed->empty())target=borrowed->front().dock;
+    if(!target)return;
     ++*epoch;
     closePage();homeKey->setChecked(true);
     if(!target)return;
@@ -142,9 +197,21 @@ mixKey->setObjectName("StudioMixerKey");
 auto *deckKey=nav(3,QStringLiteral("Пульт"),QStringLiteral("Пульт и макросы"),[openPage,deck](){openPage(deck);});
 deckKey->setObjectName("StudioDeckKey");
 #ifdef BROWSER_AVAILABLE
-*studioWebPage=openPage;
+*studioWebPage=[showEmbedded,musicTitles](QDockWidget *dock){
+    if(!dock)return;
+    const auto title=dock->windowTitle();
+    dock->setProperty("studioMusic",musicTitles.contains(title));
+    showEmbedded(dock,title);
+};
 #endif
 auto *studioWindows=new StudioDockPolicy(this);
-studioWindows->beforeClose=closePage;
+studioWindows->beforeClose=[closePage,releaseEmbedded,webStack](){
+    closePage();
+    while(webStack->count()>1){
+        auto *dock=qobject_cast<QDockWidget *>(webStack->widget(1));
+        if(!dock)break;
+        releaseEmbedded(dock);
+    }
+};
 studioWindows->relayout=[pageHost,positionPage](){if(pageHost->isVisible())positionPage();};
 installEventFilter(studioWindows);

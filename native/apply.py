@@ -182,6 +182,10 @@ edit(stream,'outputHandler->StartStreaming(service)', 'outputHandler->StartStrea
 edit(stream,'outputHandler->SetupStreaming(service,', 'outputHandler->SetupStreaming(destination,')
 edit(stream,'auto action = (auth && auth->external())', 'auto action = (!StudioTwitchSlot().isEmpty() || (auth && auth->external()))')
 
+edit('frontend/widgets/OBSBasic_Docks.cpp','\taddDockWidget(area, dock);','''    if(extraBrowser && property("studioCreateInline").toBool()){
+        dock->hide();
+        dock->setParent(this,Qt::Widget);
+    }else addDockWidget(area,dock);''')
 for path, content in files.items():
     path.write_text(content, encoding="utf-8")
 print("Studio overlay installed", len(files), "files")

@@ -257,6 +257,7 @@ collapse->setFixedHeight(31);rail->addWidget(collapse);
 // STUDIO_THUMBS
 auto nav = [rail,railGroup,studioIcon,sectionButtons](int glyph,const QString &shortName,const QString &label,auto callback) {
     auto *key = new QToolButton(rail);
+    key->setProperty("studioInline",glyph==4||glyph==5||glyph==11||(glyph>=15&&glyph<=20));
     key->setFixedSize(132,40);
     key->setAccessibleName(label);
     key->setToolTip(label);
@@ -287,7 +288,7 @@ homeKey->setChecked(true);
 // STUDIO_PREVIEW
 nav(10,QStringLiteral("Записи"),QStringLiteral("Открыть папку записей"),[this](){ui->actionShow_Recordings->trigger();});
 #ifdef BROWSER_AVAILABLE
-auto localPanel=[body,openStudioDock,openPage,panel,epoch](bool donate,bool category=false,QString card={},QString caption={}){
+auto localPanel=[showEmbedded,body,openStudioDock,openPage,panel,epoch](bool donate,bool category=false,QString card={},QString caption={}){
     const QString service=donate?"donate":"panel";
     auto *worker=body->findChild<QProcess *>("StudioLocal"+service);
     auto *start=body->findChild<QPushButton *>("StudioStart"+service);
@@ -300,6 +301,7 @@ auto localPanel=[body,openStudioDock,openPage,panel,epoch](bool donate,bool cate
         else openStudioDock(QStringLiteral("Stream Panel TTS"),QStringLiteral("http://127.0.0.1:3000/tts/"));
     };
     if(worker->state()==QProcess::Running&&worker->property("ready").toBool()){open();return;}
+    showEmbedded(nullptr,!caption.isEmpty()?caption:category?QStringLiteral("Автокатегория Twitch"):donate?QStringLiteral("Сборы"):QStringLiteral("Озвучка и алерты"));
     if(worker->state()==QProcess::NotRunning)start->click();
     const unsigned ticket=++*epoch;
 
@@ -326,12 +328,17 @@ nav(17,QStringLiteral("Цели и счётчики"),QStringLiteral("Цели �
 nav(18,QStringLiteral("Автокатегория"),QStringLiteral("Автосмена категории Twitch"),[localPanel](){localPanel(false,true);});
 nav(11,QStringLiteral("TTS и алерты"),QStringLiteral("Озвучка, алерты и награды"),[localPanel](){localPanel(false);});
 nav(4,QStringLiteral("Сборы"),QStringLiteral("Сборы Donate Goal"),[localPanel](){localPanel(true);});
-auto *musicKey=nav(5,QStringLiteral("Музыка"),QStringLiteral("Музыка и заказы"),[providerBox,panel,openPage,scrollStudio]() {
+auto configureMusic=[providerBox,panel,openPage,scrollStudio]() {
     openPage(panel);
     QTimer::singleShot(0,providerBox,[scrollStudio,providerBox](){
         scrollStudio->verticalScrollBar()->setValue(qMax(0,providerBox->y()-62));
         providerBox->setFocus();
     });
+};
+connect(musicOptions,&QPushButton::clicked,pageHost,configureMusic);
+auto *musicKey=nav(5,QStringLiteral("Музыка"),QStringLiteral("Музыка и заказы"),[this,configureMusic,providerBox,musicTitles,openMusicPanelStudio](){
+    if(extraBrowserDockNames.contains(musicTitles.at(providerBox->currentIndex())))openMusicPanelStudio();
+    else configureMusic();
 });
 #endif
 auto *statsKey=nav(6,QStringLiteral("Статистика"),QStringLiteral("Статистика"),[this,openPage]() {openPage(statsDock);});

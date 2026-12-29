@@ -114,6 +114,17 @@ if(qEnvironmentVariable("KR4V3R_UI_CHECK")=="1"){
             const auto idx=extraBrowserDockNames.indexOf(QStringLiteral("Stream Panel TTS"));
             if(idx>=0 && pageHost->isAncestorOf(extraBrowserDocks[idx].get()))blog(LOG_INFO,"Studio embedded browser verified");
         });
+        QTimer::singleShot(34100,this,[this,openStudioDock,webStack,pageHost](){
+            const auto idx=extraBrowserDockNames.indexOf(QStringLiteral("Stream Panel TTS"));
+            if(idx<0)return;
+            auto *tts=extraBrowserDocks[idx].get();
+            if(webStack->currentWidget()!=tts||tts->isWindow()||!tts->isVisible())return;
+            openStudioDock(QStringLiteral("Таймеры"),"http://127.0.0.1:3000/#studio-timers");
+            if(tts->parentWidget()!=webStack||tts->isVisible()||!pageHost->isVisible()||webStack->currentWidget()->isWindow())return;
+            openStudioDock(QStringLiteral("Stream Panel TTS"),QString());
+            if(webStack->currentWidget()==tts&&tts->isVisible()&&!tts->isFloating()&&tts->titleBarWidget()&&ui->mixerDock->widget()->isHidden())
+                blog(LOG_INFO,"Studio inline section reuse verified");
+        });
         QTimer::singleShot(35400,this,[homeKey](){homeKey->click();});
 #endif
     }

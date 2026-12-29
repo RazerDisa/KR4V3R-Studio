@@ -123,10 +123,12 @@ auto openStudioDock = [this,studioWebPage](const QString &title, const QString &
     }
     int index=extraBrowserDockNames.indexOf(title);
     if(index<0 && !url.isEmpty()){
+        setProperty("studioCreateInline",!title.startsWith(QStringLiteral("Twitch • ")));
         AddExtraBrowserDock(title,url,QUuid::createUuid().toString(QUuid::Id128),false);
+        setProperty("studioCreateInline",false);
         index=extraBrowserDockNames.indexOf(title);
     }
-    if(index>=0 && index<extraBrowserDocks.size() && *studioWebPage)
+    if(!title.startsWith(QStringLiteral("Twitch • ")) && index>=0 && index<extraBrowserDocks.size() && *studioWebPage)
         (*studioWebPage)(extraBrowserDocks[index].get());
 };
 // MUSIC_PROVIDERS
