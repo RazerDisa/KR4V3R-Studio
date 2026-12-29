@@ -65,9 +65,13 @@ public:
         }
         if(prefix.isEmpty()||!text.startsWith(prefix)||player.output().isEmpty())return;
         const auto now=QDateTime::currentSecsSinceEpoch();
-        if(now-spoken.value(user)<5)return;
+        if(now-spoken.value(user)<qBound(0,speech.value("userCooldown").toInt(5),600))return;
+        const QString phrase=text.mid(prefix.size()).trimmed();
+        if(phrase.isEmpty()||phrase.size()>qBound(1,speech.value("messageLimit").toInt(300),400))return;
+        for(QString blocked:speech.value("excludedUsers").toString().split(',',Qt::SkipEmptyParts))
+            if(blocked.trimmed().remove('@').compare(user,Qt::CaseInsensitive)==0)return;
         spoken[user]=now;
-        player.enqueue(text.mid(prefix.size()),selected.value(user,speech.value("defaultVoice").toString()));
+        player.enqueue(phrase,selected.value(user,speech.value("defaultVoice").toString()));
     }
     void recommend(QString login){
         if(QRegularExpression("^[a-z0-9_]{1,25}$").match(login).hasMatch())call("shout",{{"login",login},{"tag",login}});
@@ -160,7 +164,7 @@ public:
     explicit Automation(QObject *parent):QObject(parent){
         auto &player=StudioSpeech::player();
         player.windowsVoices=StudioSpeech::voices();player.refresh();
-        speech=read("tts",{{"enabled",false},{"volume",80},{"prefix","!!!"},{"voiceCommand","!voice"},{"maxDuration",20},{"defaultVoice",player.available.value(0)}});
+        speech=read("tts",{{"enabled",false},{"volume",80},{"prefix","!!!"},{"voiceCommand","!voice"},{"maxDuration",20},{"userCooldown",5},{"messageLimit",300},{"excludedUsers",""},{"defaultVoice",player.available.value(0)}});
         clips=read("clips",{{"enabled",false},{"clip",true},{"marker",false},{"replay",false},{"sensitivity",5},{"cooldown",90},{"maxPerStream",10},
             {"kinds",QJsonObject{{"hype",true},{"event",true},{"loud",true},{"epic",true},{"funny",true}}}});
         shout=read("shout",{{"command","!so"},{"autoRaid",false},{"announce",false},{"text",QStringLiteral("Загляните к https://twitch.tv/{login}")}});
@@ -216,4 +220,109 @@ public:
     }
 };
 static Automation &automation(){static auto *runtime=new Automation(qApp);return *runtime;}
+}
+
+namespace StudioEngine {
+static QString savedStep(QJsonObject a,bool execute)
+{
+    const QString t=a.value("type").toString(),m=a.value("mode").toString();
+    QJsonObject data;
+    auto run=[&](QByteArray cmd,QJsonObject args=QJsonObject{})->QString{
+        if(!execute)return {};
+        QJsonObject reply;
+        if(!directControl(cmd,args,reply))return QStringLiteral("Нет команды Studio • ")+QString::fromUtf8(cmd);
+        data=reply.value("data").toObject();
+        return reply.value("error").toString();
+    };
+    
+    if(t=="delay")return {};
+    if(t=="scene"||t=="preview")return run(t=="scene"?"SetCurrentProgramScene":"SetCurrentPreviewScene",{{"sceneName",a.value("scene")}});
+    if(t=="transition")return run("TriggerStudioModeTransition");
+    if(t=="source"||t=="filter"){
+        const bool src=t=="source";
+        QJsonObject args{{"sourceName",a.value("source")}};
+        if(src)args["sceneName"]=a.value("scene");else args["filterName"]=a.value("filter");
+        QString err=run(src?"GetSceneItemId":"GetSourceFilter",args);
+        if(!err.isEmpty())return err;
+        if(src)args["sceneItemId"]=data.value("sceneItemId");
+        const QString flag=src?"sceneItemEnabled":"filterEnabled";
+        args[flag]=m=="show"||m=="on"?true:m=="hide"||m=="off"?false:!data.value(flag).toBool();
+        return run(src?"SetSceneItemEnabled":"SetSourceFilterEnabled",args);
+    }
+    QJsonObject args{{"inputName",a.value("input")}};
+    if(t=="mute"){
+        if(m=="mute"||m=="unmute"){args["inputMuted"]=m=="mute";return run("SetInputMute",args);}
+        return run("ToggleInputMute",args);
+    }
+    if(t=="volume"){args["inputVolumeDb"]=qBound(-100.,a.value("db").toVariant().toDouble(),26.);return run("SetInputVolume",args);}
+    if(t=="media"){
+        args["mediaAction"]="OBS_WEBSOCKET_MEDIA_INPUT_ACTION_"+a.value("action").toString("RESTART");
+        return run("TriggerMediaInputAction",args);
+    }
+    if(t=="text"||t=="counter"){
+        QString value=a.value("text").toString();
+        if(t=="counter"){
+            QString err=run("GetInputSettings",args);
+            if(!err.isEmpty())return err;
+            value=data.value("inputSettings").toObject().value("text").toString();
+            const auto match=QRegularExpression("-?[0-9]+(?![\\s\\S]*[0-9])").match(value);
+            double step=a.value("step").toVariant().toDouble();
+            if(match.hasMatch())value.replace(match.capturedStart(),match.capturedLength(),QString::number(step==0?0:match.captured().toDouble()+step));
+            else value+=(value.isEmpty()?QString():QStringLiteral(" "))+QString::number(step);
+        }
+        args["inputSettings"]=QJsonObject{{"text",value}};
+        return run("SetInputSettings",args);
+    }
+    if(t=="record"&&m=="pause")return run("ToggleRecordPause");
+    if(t=="stream"||t=="record"){
+        if(!m.isEmpty()&&m!="start"&&m!="stop"&&m!="toggle")return QStringLiteral("Неизвестный режим • ")+m;
+        return run(QByteArray(m=="start"?"Start":m=="stop"?"Stop":"Toggle")+(t=="stream"?"Stream":"Record"));
+    }
+    if(t=="replay")return run(m=="toggle"?"ToggleReplayBuffer":"SaveReplayBuffer");
+    if(t=="vcam")return run("ToggleVirtualCam");
+    return QStringLiteral("Недоступный шаг • ")+t;
+}
+static void continueSavedSteps(QJsonArray steps,QPointer<QLabel> status){
+    if(!status)return;
+    while(!steps.isEmpty()){
+        const auto step=steps.takeAt(0).toObject();
+        if(step.value("type").toString()=="delay"){
+            const int ms=qBound(0,step.value("ms").toVariant().toInt(),60000);
+            QTimer::singleShot(ms,status.data(),[steps,status](){continueSavedSteps(steps,status);});
+            return;
+        }
+        const auto err=savedStep(step,true);
+        if(!err.isEmpty()){
+            if(status){status->setProperty("macroBusy",false);status->setText(err);}
+            return;
+        }
+        if(!status)return;
+    }
+    status->setProperty("macroBusy",false);
+    status->setText(QStringLiteral("Выполнено"));
+}
+static QJsonObject savedDeck(QString op,QString id,QLabel *status){
+    QFile file(QCoreApplication::applicationDirPath()+"/../../config/studio-services/panel/data/macros.json");
+    auto fail=[](QString err){return QJsonObject{{"error",err}};};
+    if(!file.open(QIODevice::ReadOnly))return fail(QStringLiteral("Сохранённых кнопок Stream Panel нет. Создайте кнопку в Пульте."));
+    const auto doc=QJsonDocument::fromJson(file.readAll());
+    const auto rows=doc.isArray()?doc.array():doc.object().value("macros").toArray();
+    QString notice=QStringLiteral("Кнопки Stream Panel • локально");
+    if(op=="run"){
+        QJsonArray steps;
+        for(auto row:rows)if(!id.isEmpty()&&row.toObject().value("id").toString()==id){steps=row.toObject().value("actions").toArray();break;}
+        if(steps.isEmpty()||steps.size()>100)return fail(QStringLiteral("Проверьте список действий кнопки"));
+        for(auto step:steps){
+            auto err=savedStep(step.toObject(),false);
+            if(!err.isEmpty())return fail(err+QStringLiteral(" • кнопка не запущена"));
+        }
+        if(status->property("macroBusy").toBool())return fail(QStringLiteral("Дождитесь завершения кнопки"));
+        status->setProperty("macroBusy",true);
+        notice=QStringLiteral("Выполняется…");
+        status->setText(notice);
+        continueSavedSteps(steps,status);
+        notice=status->text();
+    }
+    return {{"state",QJsonObject{{"macros",rows}}},{"notice",notice}};
+}
 }

@@ -295,9 +295,6 @@ auto localPanel=[openNativeSection,showEmbedded,body,openStudioDock,openPage,pan
     auto *worker=body->findChild<QProcess *>("StudioLocal"+service);
     auto *start=body->findChild<QPushButton *>("StudioStart"+service);
     if(!worker||!start)return;
-    if(qApp->property("studioNoNode").toBool()&&card=="deck"){
-        QMessageBox::information(body,caption,QStringLiteral("Для этого раздела включите Node.js в настройках и перезапустите Studio."));return;
-    }
     auto advanced=[donate,openStudioDock,category,card,caption,body](){
         if(qApp->property("studioNoBrowser").toBool()||qApp->property("studioNoNode").toBool()){
             QMessageBox::information(body,caption,QStringLiteral("Расширенная веб-панель требует Chromium и локального сервиса."));return;

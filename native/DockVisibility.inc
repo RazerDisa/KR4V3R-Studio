@@ -21,6 +21,16 @@ if (widget) {
                             panelView->executeJavaScript("window.location.reload()");
                         });
                     }
+                    if(!panelView->findChild<QAction *>("kr4PlayerRequest")){
+                        auto *command=new QAction(panelView);
+                        command->setObjectName("kr4PlayerRequest");
+                        QObject::connect(command,&QAction::triggered,panelView,[panelView,command](){
+                            const auto text=command->data().toString();
+                            if(text.isEmpty()||text.size()>5000||QString::fromLatin1(QByteArray::fromBase64(text.toLatin1()).toBase64())!=text)return;
+                            const auto script=QStringLiteral("window.dispatchEvent(new CustomEvent('kr4-player-request',{detail:'%1'}))").arg(text).toUtf8();
+                            panelView->executeJavaScript(script.constData());
+                        });
+                    }
                     auto *levels=panelView->findChild<QAction *>("kr4MusicLevels");
                     if(!levels){
                         levels=new QAction(panelView);

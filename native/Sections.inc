@@ -155,7 +155,7 @@ auto openNativeSection=[this,openPage,studioOverlay](QProcess *worker,QString ke
             status->setText(QStringLiteral("Укажи название и сумму сбора больше нуля"));return;
         }
         if(StudioEngine::standalone()){
-            receive->setData(QJsonDocument(key=="donate"?StudioFunds::funds().section(op,id,fields):StudioEngine::automation().section(key,op,fields)).toJson(QJsonDocument::Compact));
+            receive->setData(QJsonDocument(key=="deck"?StudioEngine::savedDeck(op,id,status):key=="donate"?StudioFunds::funds().section(op,id,fields):StudioEngine::automation().section(key,op,fields)).toJson(QJsonDocument::Compact));
             QTimer::singleShot(0,receive,[receive](){receive->trigger();});
             return;
         }

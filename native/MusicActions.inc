@@ -21,7 +21,7 @@ levelSync->start(850);
 auto *musicBridge = new QAction(qApp);
 musicBridge->setObjectName("kr4MusicBridge");
 connect(body,&QObject::destroyed,musicBridge,&QObject::deleteLater);
-connect(musicBridge,&QAction::triggered,body,[this,studioOverlay,pickStudioScenes,musicPlayerValid,musicBridge,panel,showPacSetting,inputsStudio,scrollStudio,reloadStudio]() {
+connect(musicBridge,&QAction::triggered,body,[this,musicStatus,songList,remoteMusic,studioOverlay,pickStudioScenes,musicPlayerValid,musicBridge,panel,showPacSetting,inputsStudio,scrollStudio,reloadStudio]() {
     const auto args = musicBridge->data().toList();
     if(args.size()!=3)return;
     const auto request=args.at(2).toString();
@@ -60,6 +60,36 @@ connect(musicBridge,&QAction::triggered,body,[this,studioOverlay,pickStudioScene
     if (!trusted(QUrl(args.at(1).toString()))) {
         warn(QStringLiteral("Адрес панели отличается от адреса док-панели. Проверьте домен."));
         return;
+    }
+    if(request.startsWith("playerState|")){
+        auto state=QJsonDocument::fromJson(request.mid(12).toUtf8()).object();
+        if(state.isEmpty())return;
+        if(state.contains("error")){
+            remoteMusic->setProperty("synced",false);
+            musicStatus->setText(state.value("error").toString().left(160));return;
+        }
+        remoteMusic->setProperty("synced",true);
+        remoteMusic->setProperty("track",state.value("uid").toString());
+        remoteMusic->setProperty("channel",state.value("channel").toString());
+        QString currentTitle=state.value("title").toString();
+        if(currentTitle.isEmpty())currentTitle=QStringLiteral("Нет трека");
+        musicStatus->setText(currentTitle+QStringLiteral("   •   В очереди %1").arg(state.value("count").toInt())+"  "+state.value("feedback").toString());
+        auto renameKey=[remoteMusic](QString op,QString label){
+            if(auto *key=remoteMusic->findChild<QPushButton *>("StudioMusic_"+op))key->setText(label);
+        };
+        renameKey("pause",state.value("paused").toBool()?QStringLiteral("Продолжить"):QStringLiteral("Пауза"));
+        renameKey("open",state.value("open").toBool()?QStringLiteral("Закрыть заказы"):QStringLiteral("Открыть заказы"));
+        renameKey("background",state.value("background").toBool()?QStringLiteral("Выключить фон"):QStringLiteral("Включить фон"));
+        const auto selected=songList->currentItem()?songList->currentItem()->data(Qt::UserRole).toString():QString();
+        const int offset=songList->verticalScrollBar()->value();
+        songList->clear();
+        for(auto entry:state.value("items").toArray()){
+            const auto row=entry.toObject();
+            auto *item=new QListWidgetItem(row.value("title").toString()+"  ·  "+row.value("user").toString(),songList);
+            item->setData(Qt::UserRole,row.value("uid").toString());
+            if(!selected.isEmpty()&&row.value("uid").toString()==selected)songList->setCurrentItem(item);
+        }
+        songList->verticalScrollBar()->setValue(offset);return;
     }
     const auto parts = args.at(2).toString().split('|');
     if (parts.size()!=2) return;

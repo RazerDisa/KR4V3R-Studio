@@ -89,6 +89,8 @@ if(qEnvironmentVariable("KR4V3R_UI_CHECK")=="1"){
         }
     }
     if(qEnvironmentVariable("KR4V3R_NATIVE_ONLY")=="1"){
+        if(StudioEngine::savedStep({{"type","source"}},false).isEmpty()&&!StudioEngine::savedStep({{"type","unknown"}},false).isEmpty())
+            blog(LOG_INFO,"Studio native macro preflight verified");
         QTemporaryDir donationFixture;
         if(donationFixture.isValid()){
             const auto tempPath=donationFixture.filePath("funds.json");

@@ -45,13 +45,18 @@ static QJsonArray serviceCards(const QString &page,const QJsonObject &state)
         if(!state.value("native").toBool())fields.append(setting("useMic",QStringLiteral("Учитывать микрофон")));
         fields.append(setting("sensitivity",QStringLiteral("Чувствительность 1–10"),1,10));
         fields.append(setting("cooldown",QStringLiteral("Интервал, с"),20,3600));
-        fields.append(setting("maxPerStream",QStringLiteral("Лимит за эфир"),1,500));
+        fields.append(setting("maxPerStream",QStringLiteral("Лимит за эфир"),1,400));
         card(QStringLiteral("Автоклипы и моменты"),fields,{save});
     }else if(page=="tts"){
         fields.append(setting("enabled",QStringLiteral("Озвучивать сообщения")));
         fields.append(setting("volume",QStringLiteral("Громкость, %"),0,100));
         fields.append(setting("prefix",QStringLiteral("Префикс")));
         fields.append(setting("voiceCommand",QStringLiteral("Команда голоса")));
+        if(state.value("native").toBool()){
+            fields.append(setting("userCooldown",QStringLiteral("Пауза на зрителя, с"),0,600));
+            fields.append(setting("messageLimit",QStringLiteral("Лимит символов"),1,500));
+            fields.append(setting("excludedUsers",QStringLiteral("Игнорировать ники через запятую")));
+        }
         fields.append(setting("maxDuration",QStringLiteral("Длительность, с")));
         const auto queue=state.value("queue").toInt(),players=state.value("players").toInt();
         card(QStringLiteral("Очередь · %1    Плееры · %2").arg(queue).arg(players),{},

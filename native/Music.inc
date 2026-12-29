@@ -102,3 +102,53 @@ connect(reloadMusic,&QPushButton::clicked,body,[this,openMusicPanelStudio](){
     if(!action){QMessageBox::information(this,QStringLiteral("Музыка"),QStringLiteral("Панель ещё не загрузилась."));return;}
     if(QMessageBox::question(this,QStringLiteral("Музыка"),QStringLiteral("Загрузить панель заново? Несохранённые изменения пропадут. Если музыка играет в самой панели, она прервётся."),QMessageBox::Yes|QMessageBox::No,QMessageBox::No)==QMessageBox::Yes)action->trigger();
 });
+
+auto *remoteMusic=new QFrame(body);
+auto *remoteLayout=new QVBoxLayout(remoteMusic);
+auto *musicStatus=new QLabel(QStringLiteral("Откройте панель музыки и войдите в канал. Управление очередью появится здесь."),remoteMusic);
+musicStatus->setTextFormat(Qt::PlainText);musicStatus->setWordWrap(true);
+auto *songList=new QListWidget(remoteMusic);songList->setMinimumHeight(125);
+auto *songQuery=new QLineEdit(remoteMusic);
+songQuery->setPlaceholderText(QStringLiteral("Название, ссылка на трек или плейлист"));
+auto *controlsGrid=new QGridLayout;
+remoteLayout->addWidget(musicStatus);remoteLayout->addWidget(songList);remoteLayout->addWidget(songQuery);remoteLayout->addLayout(controlsGrid);
+layoutStudio->addWidget(remoteMusic);
+auto showRemote=[remoteMusic](int index){remoteMusic->setVisible(index==0&&!qApp->property("studioNoBrowser").toBool());};
+showRemote(providerBox->currentIndex());
+connect(providerBox,&QComboBox::currentIndexChanged,remoteMusic,showRemote);
+auto submitMusic=[this,remoteMusic,musicStatus,songList,songQuery](QString op){
+    const auto index=extraBrowserDockNames.indexOf(QStringLiteral("KR4V3R Music"));
+    if(index<0||index>=extraBrowserDocks.size()||index>=extraBrowserDockTargets.size()){
+        musicStatus->setText(QStringLiteral("Сначала подключите панель KR4V3R Music."));return;
+    }
+    const QUrl origin(extraBrowserDockTargets.at(index));
+    auto *cmd=extraBrowserDocks[index]->findChild<QAction *>("kr4PlayerRequest");
+    if(!cmd||origin.scheme()!="https"){musicStatus->setText(QStringLiteral("Панель не готова. Откройте её и проверьте вход."));return;}
+    if(op!="state"&&!remoteMusic->property("synced").toBool()){musicStatus->setText(QStringLiteral("Нажмите «Обновить очередь»."));return;}
+    if((op=="add"||op=="playlist")&&songQuery->text().trimmed().isEmpty()){songQuery->setFocus();return;}
+    if((op=="remove"||op=="up"||op=="down")&&!songList->currentItem())return;
+    if(op=="remove"&&QMessageBox::question(this,QStringLiteral("Очередь"),QStringLiteral("Убрать выбранный трек из очереди?"))!=QMessageBox::Yes)return;
+    const auto originText=origin.adjusted(QUrl::RemovePath|QUrl::RemoveQuery|QUrl::RemoveFragment|QUrl::RemoveUserInfo).toString();
+    QJsonObject data{{"op",op},{"origin",originText},{"uid",remoteMusic->property("track").toString()},{"channel",remoteMusic->property("channel").toString()},
+        {"item",songList->currentItem()?songList->currentItem()->data(Qt::UserRole).toString():QString()},
+        {"query",op=="add"||op=="playlist"?songQuery->text().trimmed().left(500):QString()}};
+    cmd->setData(QString::fromLatin1(QJsonDocument(data).toJson(QJsonDocument::Compact).toBase64()));
+    cmd->trigger();cmd->setData(QVariant());
+    if(op!="state")musicStatus->setText(QStringLiteral("Ожидание ответа музыкального сервера…"));
+};
+int remoteIndex=0;
+auto musicButton=[&](QString op,QString title){
+    auto *key=new QPushButton(title,remoteMusic);
+    key->setObjectName("StudioMusic_"+op);
+    controlsGrid->addWidget(key,remoteIndex/3,remoteIndex%3);++remoteIndex;
+    connect(key,&QPushButton::clicked,remoteMusic,[op,submitMusic](){submitMusic(op);});
+};
+musicButton("state",QStringLiteral("Обновить очередь"));musicButton("pause",QStringLiteral("Пауза"));musicButton("skip",QStringLiteral("Пропустить"));
+musicButton("up",QStringLiteral("Выше"));musicButton("down",QStringLiteral("Ниже"));musicButton("remove",QStringLiteral("Убрать"));
+musicButton("like",QStringLiteral("В избранное"));musicButton("open",QStringLiteral("Заказы"));musicButton("undo",QStringLiteral("Отменить пропуск"));
+musicButton("add",QStringLiteral("Добавить в очередь"));musicButton("playlist",QStringLiteral("Добавить плейлист"));musicButton("background",QStringLiteral("Фон"));
+auto *musicRefresh=new QTimer(remoteMusic);
+connect(musicRefresh,&QTimer::timeout,remoteMusic,[remoteMusic,submitMusic](){
+    if(remoteMusic->isVisible()&&remoteMusic->visibleRegion().isEmpty()==false)submitMusic("state");
+});
+musicRefresh->start(7000);

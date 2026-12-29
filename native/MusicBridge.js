@@ -41,6 +41,53 @@
   if (location.protocol !== 'https:' || byId('studio-tools') ||
       !byId('tab-player')?.firstElementChild || !document.querySelector('main .tabs') ||
       !(byId('player-url') || byId('overlay-url')) || window!==window.top) return;
+  // Keep the session in the authenticated origin. Exchange only fixed player commands.
+  let pendingStudioRequest = false;
+  window.addEventListener('kr4-player-request', async e => {
+    if (pendingStudioRequest || typeof e.detail !== 'string') return;
+    let cmd;
+    try { cmd=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(e.detail),c=>c.charCodeAt(0)))); }
+    catch { return; }
+    if (cmd.origin!==location.origin || window!==window.top) return;
+    const ch=new URLSearchParams(location.search).get('ch') || '';
+    const suffix=ch?'?ch='+encodeURIComponent(ch):'';
+    const call=async (route,body)=>{
+      const res=await fetch('/api/'+route+suffix,{redirect:'error',credentials:'same-origin',signal:AbortSignal.timeout(10000),
+        ...(body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{cache:'no-store'})});
+      if(!res.ok)throw Error('HTTP '+res.status);
+      const data=await res.json();
+      if(data.error||data.ok===false)throw Error(data.message||data.error||'Действие недоступно');
+      return data;
+    };
+    const report=obj=>window.confirm('KR4STUDIO/playerState|'+JSON.stringify(obj).slice(0,3950));
+    const label=item=>[item?.track?.artist,item?.track?.title||item?.track?.name].filter(Boolean).join(' — ').slice(0,80);
+    pendingStudioRequest=true;
+    try {
+      const current=await call('state');
+      if(cmd.op!=='state' && (cmd.channel!==ch || cmd.uid!==(current.current?.uid||'')))throw Error('Трек или канал изменился. Обновите очередь.');
+      let feedback='';
+      switch(cmd.op){
+        case 'state': break;
+        case 'pause': await call('pause',{paused:!current.paused});break;
+        case 'skip':case 'like':if(!cmd.uid)throw Error('Нет текущего трека');await call(cmd.op,{uid:cmd.uid});break;
+        case 'undo':await call('undo',{});break;
+        case 'open':await call('open',{open:!current.open});break;
+        case 'background':await call('background/toggle',{on:!current.backgroundOn});break;
+        case 'add':feedback=(await call('add',{query:cmd.query})).message||'';break;
+        case 'playlist':await call('background/add',{url:cmd.query});break;
+        case 'up':case 'down':case 'remove':
+          if(!current.items.some(x=>x.uid===cmd.item))throw Error('Трек уже покинул очередь');
+          await call((cmd.op==='remove'?'remove/':'move/')+encodeURIComponent(cmd.item),{delta:cmd.op==='up'?-1:1});break;
+        default:return;
+      }
+      const st=cmd.op==='state'?current:await call('state');
+      const payload={channel:ch.slice(0,50),uid:st.current?.uid||'',title:label(st.current),paused:!!st.paused,open:!!st.open,background:!!st.backgroundOn,
+        items:(st.items||[]).slice(0,15).map(x=>({uid:x.uid,title:label(x),user:String(x.requestedBy||'').slice(0,25)})),count:st.items?.length||0,feedback:String(feedback).slice(0,150)};
+      while(JSON.stringify(payload).length>3800&&payload.items.length)payload.items.pop();
+      report(payload);
+    }catch(error){report({error:String(error.message||'Проверьте вход в музыкальную панель').slice(0,150)});}
+    finally{pendingStudioRequest=false;}
+  });
   const style = document.createElement('style');
   style.textContent = `
     html.kr4-paused :is(#queue,#history,.tabs,.topbar,.now,#studio-tools){content-visibility:hidden}
