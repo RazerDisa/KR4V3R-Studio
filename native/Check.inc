@@ -84,6 +84,20 @@ if(qEnvironmentVariable("KR4V3R_UI_CHECK")=="1"){
         }
     }
     if(qEnvironmentVariable("KR4V3R_NATIVE_ONLY")=="1"){
+        QTemporaryDir donationFixture;
+        if(donationFixture.isValid()){
+            const auto tempPath=donationFixture.filePath("funds.json");
+            OBSDataAutoRelease data=obs_data_create();
+            obs_data_set_string(data,"record","main");
+            OBSSourceAutoRelease donationSource=obs_source_create_private("kr4v3r_donations","Test donations",data);
+            StudioFunds::Funds sampleFund(tempPath);
+            sampleFund.section("manual","main",{{"amount",125.5}});
+            StudioFunds::Funds reopened(tempPath);
+            const auto rows=reopened.section("",{},{}).value("state").toObject().value("goals").toArray();
+            if(donationSource&&obs_source_get_width(donationSource)==800&&rows.size()==1&&rows.at(0).toObject().value("total").toDouble()==125.5)
+                blog(LOG_INFO,"Studio native donation source and manual entry verified");
+            StudioNative::feed().publish("funds",{{"rows",StudioFunds::funds().section("",{},{}).value("state").toObject().value("goals")}});
+        }
         auto &runtime=StudioEngine::automation();
         OBSSourceAutoRelease audioTest=obs_source_create_private("kr4v3r_tts","Speech test",nullptr);
         if(audioTest&&(obs_source_get_output_flags(audioTest)&OBS_SOURCE_AUDIO)&&

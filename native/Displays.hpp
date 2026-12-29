@@ -2,12 +2,12 @@
 namespace StudioNative {
 struct Feed {
     QMutex mutex;
-    QHash<QString,QJsonObject> timers,goals;
+    QHash<QString,QJsonObject> timers,goals,funds;
     QHash<QString,qint64> finished;
     void publish(const QString &page,const QJsonObject &msg){
         if(!msg.contains("rows"))return;
         QMutexLocker lock(&mutex);
-        auto &map=page=="timers"?timers:goals;
+        auto &map=page=="timers"?timers:page=="funds"?funds:goals;
         map.clear();
         for(auto entry:msg.value("rows").toArray()){
             const auto row=entry.toObject();
@@ -25,7 +25,7 @@ struct Feed {
 };
 static Feed &feed(){static Feed bus;return bus;}
 struct Display {
-    bool timer=false;
+    bool timer=false,fund=false;
     QString id;
     QColor accent;
     int opacity=85;
@@ -50,8 +50,8 @@ struct Display {
         qint64 stamp=0;
         {
             QMutexLocker lock(&bus.mutex);
-            row=(timer?bus.timers:bus.goals).value(id);
-            if(!timer)stamp=bus.finished.value(id);
+            row=(timer?bus.timers:fund?bus.funds:bus.goals).value(id);
+            if(!timer&&!fund)stamp=bus.finished.value(id);
         }
         visible=false;
         if(row.isEmpty())return;
@@ -71,7 +71,7 @@ struct Display {
                 fraction=n/target;
                 value+=" / "+QString::number(target,'g',12);
                 complete=n>=target;
-                if(complete&&hide){
+                if(complete&&hide&&!fund){
                     const auto age=qMax<qint64>(0,now-stamp);
                     if(!stamp||age>=3000)return;
                     next=now+33;
@@ -81,6 +81,7 @@ struct Display {
                 if(complete)label=QStringLiteral("✓  Цель выполнена  •  ")+label;
             }
         }
+        if(fund)value+=" "+row.value("currency").toString();
         const int length=qRound(qBound(0.,fraction,1.)*736.);
         const auto signature=label+'\n'+value+'\n'+QString::number(length)+'/'+QString::number(fade);
         if(texture&&previous==signature){visible=true;return;}
@@ -115,13 +116,14 @@ struct Display {
     }
 };
 static void registerDisplays(){
-    for(bool timer:{true,false}){
+    for(int mode=0;mode<3;++mode){
+        const bool timer=mode==0;
         obs_source_info info{};
-        info.id=timer?"kr4v3r_timer":"kr4v3r_goal";
+        info.id=mode==2?"kr4v3r_donations":timer?"kr4v3r_timer":"kr4v3r_goal";
         info.type=OBS_SOURCE_TYPE_INPUT;
         info.output_flags=OBS_SOURCE_VIDEO;
         info.icon_type=OBS_ICON_TYPE_TEXT;
-        info.get_name=timer?+[](void *)->const char *{return "KR4V3R Timer";}:
+        info.get_name=mode==2?+[](void *)->const char *{return "KR4V3R Donations";}:timer?+[](void *)->const char *{return "KR4V3R Timer";}:
                             +[](void *)->const char *{return "KR4V3R Goals";};
         info.get_defaults=[](obs_data_t *cfg){
             obs_data_set_default_int(cfg,"accent",0xffc7ed51LL);
@@ -131,6 +133,7 @@ static void registerDisplays(){
         info.create=[](obs_data_t *cfg,obs_source_t *src)->void *{
             auto *d=new Display;
             d->timer=QByteArray(obs_source_get_unversioned_id(src))=="kr4v3r_timer";
+            d->fund=QByteArray(obs_source_get_unversioned_id(src))=="kr4v3r_donations";
             d->configure(cfg);return d;
         };
         info.destroy=[](void *ptr){
@@ -148,12 +151,12 @@ static void registerDisplays(){
             obs_property_list_add_string(list,QStringLiteral("Выберите запись").toUtf8().constData(),"");
             auto &bus=feed();
             QMutexLocker lock(&bus.mutex);
-            const auto &rows=d&&d->timer?bus.timers:bus.goals;
+            const auto &rows=d&&d->timer?bus.timers:d&&d->fund?bus.funds:bus.goals;
             for(auto it=rows.cbegin();it!=rows.cend();++it)
                 obs_property_list_add_string(list,it.value().value("name").toString().toUtf8().constData(),it.key().toUtf8().constData());
             obs_properties_add_color(props,"accent",QStringLiteral("Цвет шкалы и значения").toUtf8().constData());
             obs_properties_add_int_slider(props,"opacity",QStringLiteral("Непрозрачность фона, %").toUtf8().constData(),0,100,1);
-            if(d&&!d->timer)obs_properties_add_bool(props,"hide_finished",QStringLiteral("Скрывать после анимации выполнения").toUtf8().constData());
+            if(d&&!d->timer&&!d->fund)obs_properties_add_bool(props,"hide_finished",QStringLiteral("Скрывать после анимации выполнения").toUtf8().constData());
             return props;
         };
         info.video_render=[](void *ptr,gs_effect_t *){

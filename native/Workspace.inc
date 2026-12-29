@@ -295,7 +295,7 @@ auto localPanel=[openNativeSection,showEmbedded,body,openStudioDock,openPage,pan
     auto *worker=body->findChild<QProcess *>("StudioLocal"+service);
     auto *start=body->findChild<QPushButton *>("StudioStart"+service);
     if(!worker||!start)return;
-    if(qApp->property("studioNoNode").toBool()&&(donate||card=="deck")){
+    if(qApp->property("studioNoNode").toBool()&&card=="deck"){
         QMessageBox::information(body,caption,QStringLiteral("Для этого раздела включите Node.js в настройках и перезапустите Studio."));return;
     }
     auto advanced=[donate,openStudioDock,category,card,caption,body](){

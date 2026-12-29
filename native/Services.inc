@@ -2,6 +2,7 @@ studioSection(QStringLiteral("Локальные сервисы"));
 auto *servicesStudio = new QGridLayout;
 layoutStudio->addLayout(servicesStudio);
 if(StudioEngine::standalone()){
+    StudioFunds::funds();
     auto *authButton=new QPushButton(QStringLiteral("Подключить Twitch для автоматизации"),body);
     auto *authHint=new QLabel(QStringLiteral("Отдельный доступ для событий канала, клипов и категории"),body);
     authHint->setWordWrap(true);authHint->setTextFormat(Qt::PlainText);

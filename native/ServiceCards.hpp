@@ -76,7 +76,13 @@ static QJsonArray serviceCards(const QString &page,const QJsonObject &state)
             const auto id=goal.value("goalId").toString();
             const auto title=goal.value("title").toString();
             const auto header=QStringLiteral("%1   ·   %2 / %3 %4").arg(title,goal.value("total").toVariant().toString(),goal.value("target").toVariant().toString(),goal.value("currency").toString());
-            card(header,{field("title",QStringLiteral("Название"),title),field("target",QStringLiteral("План"),goal.value("target"))},{save},id,
+            QJsonArray rows{field("title",QStringLiteral("Название"),title),field("target",QStringLiteral("План"),goal.value("target"))};
+            QJsonArray buttons{save};
+            if(state.value("native").toBool()){
+                rows.append(field("amount",QStringLiteral("Ручной взнос"),0));
+                buttons.append(action("manual",QStringLiteral("Зачислить взнос")));
+            }
+            card(header,rows,buttons,id,
                 "http://localhost:3777/overlay?goal="+QString::fromLatin1(QUrl::toPercentEncoding(id)));
         }
     }

@@ -22,6 +22,22 @@ auto openNativeSection=[this,openPage,studioOverlay](QProcess *worker,QString ke
     if(StudioEngine::standalone()&&key!="glass")more->hide();
     bar->addWidget(status,1);bar->addWidget(reload);bar->addWidget(more);
     layout->addLayout(bar);
+    if(StudioEngine::standalone()&&key!="glass"&&key!="donate"&&key!="timers"){
+        auto &runtime=StudioEngine::automation();
+        auto *accountRow=new QHBoxLayout;
+        auto *linkButton=new QPushButton(surface);
+        auto *connection=new QLabel(surface);
+        connection->setTextFormat(Qt::PlainText);connection->setWordWrap(true);
+        accountRow->addWidget(connection,1);accountRow->addWidget(linkButton);layout->addLayout(accountRow);
+        auto refreshAccount=[connection,linkButton](){
+            auto &client=StudioEngine::automation();
+            if(client.auth)linkButton->setText(client.auth->text());
+            if(client.hint)connection->setText(client.hint->text());
+        };
+        connect(linkButton,&QPushButton::clicked,surface,[](){auto &client=StudioEngine::automation();if(client.auth)client.auth->click();});
+        connect(&runtime.tick,&QTimer::timeout,surface,refreshAccount);
+        refreshAccount();
+    }
     auto *scroll=new QScrollArea(surface);
     scroll->setWidgetResizable(true);
     scroll->setFrameShape(QFrame::NoFrame);
@@ -115,7 +131,7 @@ auto openNativeSection=[this,openPage,studioOverlay](QProcess *worker,QString ke
             status->setText(QStringLiteral("Укажи название и сумму сбора больше нуля"));return;
         }
         if(StudioEngine::standalone()){
-            receive->setData(QJsonDocument(StudioEngine::automation().section(key,op,fields)).toJson(QJsonDocument::Compact));
+            receive->setData(QJsonDocument(key=="donate"?StudioFunds::funds().section(op,id,fields):StudioEngine::automation().section(key,op,fields)).toJson(QJsonDocument::Compact));
             QTimer::singleShot(0,receive,[receive](){receive->trigger();});
             return;
         }
@@ -191,7 +207,7 @@ auto openNativeSection=[this,openPage,studioOverlay](QProcess *worker,QString ke
                 }else if(v.isDouble()){
                     auto *input=new QDoubleSpinBox(frame);input->setRange(k=="value"?-1.e9:0,1.e9);
                     if(field.contains("max"))input->setRange(field.value("min").toInt(),field.value("max").toInt());
-                    input->setDecimals(k=="minutes"||k=="target"||k=="value"?2:0);input->setValue(v.toDouble());
+                    input->setDecimals(k=="amount"||k=="minutes"||k=="target"||k=="value"?2:0);input->setValue(v.toDouble());
                     connect(input,&QDoubleSpinBox::valueChanged,frame,[values,k](double num){values->insert(k,num);});
                     widget=input;
                 }else{
@@ -209,7 +225,7 @@ auto openNativeSection=[this,openPage,studioOverlay](QProcess *worker,QString ke
                 auto act=entry.toObject();
                 auto op=act.value("key").toString();
                 auto *btn=new QPushButton(act.value("label").toString(),frame);
-                const bool confirm=op=="remove"||op=="delete"||op=="clear"||op=="reset";
+                const bool confirm=op=="manual"||op=="remove"||op=="delete"||op=="clear"||op=="reset";
                 if(confirm)btn->setObjectName("NativeRemove");
                 else if(!i)btn->setObjectName("NativePrimary");
                 actions->addWidget(btn,i/3,i%3);++i;
@@ -222,7 +238,7 @@ auto openNativeSection=[this,openPage,studioOverlay](QProcess *worker,QString ke
                 auto *add=new QPushButton(QStringLiteral("＋ На сцены…"),frame);
                 actions->addWidget(add,i/3,i%3);
                 connect(add,&QPushButton::clicked,frame,[studioOverlay,card,key,id](){
-                    studioOverlay(QUrl(card.value("link").toString()),false,false,(key=="timers"||key=="goals")?id:(key=="tts"&&StudioEngine::standalone()?QStringLiteral("speech"):QString()));
+                    studioOverlay(QUrl(card.value("link").toString()),false,false,(key=="timers"||key=="goals"||(key=="donate"&&StudioEngine::standalone()))?id:(key=="tts"&&StudioEngine::standalone()?QStringLiteral("speech"):QString()));
                 });
             }
             stack->addWidget(frame);

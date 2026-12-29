@@ -26,6 +26,7 @@ if (!$ws) { throw 'Missing WebSocket wheel' }
 curl.exe -fsSL --retry 3 $ws.url -o websocket.zip
 if ((Get-FileHash websocket.zip).Hash -ne $ws.digests.sha256) {throw 'Invalid WebSocket wheel'}
 Expand-Archive websocket.zip -DestinationPath $voice.FullName
+Copy-Item native/twitch-broadcast.py package/services/
 Copy-Item native/automation.py package/services/
 & "$($voice.FullName)/python.exe" -I package/services/automation.py test
 if ($LASTEXITCODE) {throw 'EventSub offline smoke test failed'}
