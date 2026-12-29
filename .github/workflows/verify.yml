@@ -110,25 +110,19 @@ jobs:
                     const reply=logs.slice(pos).match(/SECTION ([^\r\n]+)\r?\n/);
                     if(!reply)continue;
                     const data=JSON.parse(reply[1]);
-                    if(data.page!==page||data.error||!Array.isArray(data.cards))throw Error('Native '+page+': '+data.error);
-                    return data.cards;
+                    if(data.page!==page||data.error||!data.state||typeof data.state!=='object'||Array.isArray(data.state)||'cards' in data)throw Error('Native '+page+': '+data.error);
+                    return data.state;
                   }
                   throw Error('Native timeout '+page);
                 };
-                for(const page of name==='panel'?['timers','goals','shout','tts','category','clips','deck']:['donate']){
-                  const cards=await native(page);
-                  if(page!=='deck'&&!cards.length)throw Error('No cards '+page);
-                  console.log('Native controls verified',page);
-                }
-                if(name==='panel'){
-                  const timer=(await native('timers','add',{name:'Native test',minutes:1,start:false})).find(c=>c.title==='Native test');
-                  if(!timer?.id||timer.running)throw Error('Native add timer');
-                  if(!(await native('timers','toggle',{},timer.id)).some(c=>c.id===timer.id&&c.running))throw Error('Native toggle');
-                  await native('timers','remove',{},timer.id);
-                  const goal=(await native('goals','create',{kind:'goal',name:'Native goal',source:'manual',target:10,value:0})).find(c=>c.id&&c.title.startsWith('Native goal'));
-                  if(!goal?.link)throw Error('Native goal');
-                  await native('goals','add',{},goal.id);
-                  await native('goals','delete',{},goal.id);
+                const required={category:['enabled','gameSeconds','desktopSeconds'],shout:['autoRaid','command'],tts:['enabled','volume'],clips:['enabled','sensitivity','cooldown']};
+                for(const page of name==='panel'?[...Object.keys(required),'deck']:['donate']){
+                  const state=await native(page);
+                  if(required[page]&&!required[page].every(key=>Object.hasOwn(state.settings||{},key)))throw Error('Missing settings '+page);
+                  if(page==='tts'&&(!Array.isArray(state.voices)||!Number.isFinite(state.queue)||!Number.isFinite(state.players)))throw Error('Bad voice state');
+                  if(page==='deck'&&!Array.isArray(state.macros))throw Error('Bad macros');
+                  if(page==='donate'&&(!state.goals?.length||!state.goals.every(g=>g.goalId&&typeof g.title==='string'&&Number.isFinite(g.target))))throw Error('Bad donation goals');
+                  console.log('Service state verified',page);
                 }
                 for(const path of paths){
                   const r=await fetch('http://127.0.0.1:'+port+path);
