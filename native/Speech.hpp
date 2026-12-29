@@ -1,4 +1,5 @@
 #include <sapi.h>
+#include <QtEndian>
 #include <wrl/client.h>
 #include <QThreadPool>
 #include <QQueue>
@@ -50,7 +51,54 @@ static QByteArray pcm(const QString &text,const QString &voice,int seconds,int v
     if(FAILED(memory->Read(result.data(),ULONG(result.size()),&n)))return {};
     result.resize(n-n%2);return result;
 }
+static const QMap<QString,QString> &silero(){
+    static const QMap<QString,QString> ids{
+        {QStringLiteral("Айдар"),"aidar"},{QStringLiteral("Бая"),"baya"},{QStringLiteral("Ксения"),"kseniya"},
+        {QStringLiteral("Ксения 2"),"xenia"},{QStringLiteral("Евгений"),"eugene"}};
+    return ids;
+}
+static QString modelDir(){return qEnvironmentVariable("LOCALAPPDATA")+"/KR4V3R-Silero/";}
+static QString workerPath(){return QCoreApplication::applicationDirPath()+"/../../services/panel/lib/tts/silero-worker.py";}
+static bool modelInstalled(){
+    return QFileInfo::exists(modelDir()+"Scripts/python.exe")&&QFileInfo::exists(modelDir()+"v4_ru.pt")&&QFileInfo::exists(workerPath());
+}
+static QByteArray decodeSpeech(const QByteArray &wave,int seconds,int volume){
+    if(wave.size()<46||!wave.startsWith("RIFF")||wave.mid(8,8)!="WAVEfmt "||wave.mid(36,4)!="data"||
+       qFromLittleEndian<quint32>(wave.constData()+24)!=24000||qFromLittleEndian<quint16>(wave.constData()+22)!=1||
+       qFromLittleEndian<quint16>(wave.constData()+34)!=16||qFromLittleEndian<quint16>(wave.constData()+20)!=1)return {};
+    const auto length=qFromLittleEndian<quint32>(wave.constData()+40);
+    if(length>quint32(wave.size()-44)||length%2)return {};
+    auto bytes=wave.mid(44,qMin(length,quint32(qBound(1,seconds,120)*48000)));
+    auto *data=bytes.data();
+    for(qsizetype i=0;i<bytes.size();i+=2)
+        qToLittleEndian<qint16>(qint16(int(qFromLittleEndian<qint16>(data+i))*qBound(0,volume,100)/100),data+i);
+    return bytes;
+}
 struct Player {
+    QProcess neural;
+    QTimer watchdog,idle;
+    int submitted=-1;
+    QStringList windowsVoices;
+    void refresh(){
+        available=windowsVoices;
+        if(modelInstalled())available.append(silero().keys());
+    }
+    void failed(){
+        watchdog.stop();
+        if(submitted<0)return;
+        if(submitted==epoch)error=QStringLiteral("Silero не ответил. Проверьте установку модели.");
+        submitted=-1;busy=false;
+    }
+    void synthesize(const QPair<QString,QString> &job){
+        idle.stop();
+        if(!modelInstalled()){busy=false;error=QStringLiteral("Установите голоса Silero");return;}
+        submitted=epoch;
+        watchdog.start(60000);
+        if(neural.state()==QProcess::NotRunning)
+            neural.start(modelDir()+"Scripts/python.exe",QStringList{"-I","-u",workerPath()});
+        const QJsonObject req{{"text",job.first},{"voice",silero().value(job.second)}};
+        if(neural.write(QJsonDocument(req).toJson(QJsonDocument::Compact)+'\n')<0)failed();
+    }
     QQueue<QPair<QString,QString>> queue;
     QByteArray samples;
     QStringList available;
@@ -85,6 +133,7 @@ struct Player {
         if(samples.isEmpty()){
             busy=true;
             const auto job=queue.dequeue();
+            if(silero().contains(job.second)){synthesize(job);return;}
             QThreadPool::globalInstance()->start([this,job,duration=limit,vol=volume,ticket=epoch](){
                 const auto data=pcm(job.first,job.second,duration,vol);
                 QMetaObject::invokeMethod(&clock,[this,ticket,data](){
@@ -110,7 +159,28 @@ struct Player {
         offset+=int(out.frames)*2;
         if(offset>=samples.size()){samples.clear();offset=0;}
     }
-    Player(){clock.setTimerType(Qt::PreciseTimer);QObject::connect(&clock,&QTimer::timeout,&clock,[this](){tick();});}
+    Player(){
+        watchdog.setSingleShot(true);idle.setSingleShot(true);
+        neural.setStandardErrorFile(QProcess::nullDevice());
+        QObject::connect(&idle,&QTimer::timeout,&clock,[this](){if(submitted<0)neural.kill();});
+        QObject::connect(&watchdog,&QTimer::timeout,&clock,[this](){neural.kill();failed();});
+        QObject::connect(&neural,&QProcess::errorOccurred,&clock,[this](QProcess::ProcessError){failed();});
+        QObject::connect(&neural,&QProcess::finished,&clock,[this](int,QProcess::ExitStatus){failed();});
+        QObject::connect(&neural,&QProcess::readyReadStandardOutput,&clock,[this](){
+            while(neural.canReadLine()){
+                auto line=neural.readLine().trimmed();
+                if(submitted<0)continue;
+                watchdog.stop();idle.start(180000);
+                if(submitted==epoch){
+                    samples=decodeSpeech(QByteArray::fromBase64(line),limit,volume);
+                    error=samples.isEmpty()?QStringLiteral("Silero не смог озвучить фразу"):QString();
+                    offset=0;timestamp=0;
+                }
+                submitted=-1;busy=false;
+            }
+        });
+        QObject::connect(qApp,&QCoreApplication::aboutToQuit,&clock,[this](){neural.kill();});
+        clock.setTimerType(Qt::PreciseTimer);QObject::connect(&clock,&QTimer::timeout,&clock,[this](){tick();});}
 };
 static Player &player(){static Player instance;return instance;}
 static void install(){

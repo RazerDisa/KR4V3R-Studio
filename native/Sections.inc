@@ -22,6 +22,29 @@ auto openNativeSection=[this,openPage,studioOverlay](QProcess *worker,QString ke
     if(StudioEngine::standalone()&&key!="glass")more->hide();
     bar->addWidget(status,1);bar->addWidget(reload);bar->addWidget(more);
     layout->addLayout(bar);
+    if(key=="tts"&&StudioEngine::standalone()){
+        auto *library=new QPushButton(QStringLiteral("Библиотека голосов • Windows и Silero"),surface);
+        layout->addWidget(library);
+        connect(library,&QPushButton::clicked,surface,[surface](){
+            auto &speechPlayer=StudioSpeech::player();speechPlayer.refresh();
+            const auto code=StudioEngine::automation().speech.value("voiceCommand").toString();
+            QStringList entries;
+            for(const auto &voice:speechPlayer.available)entries<<code+" "+voice;
+            QDialog dialog(surface);dialog.setWindowTitle(QStringLiteral("Голоса TTS"));
+            auto *stack=new QVBoxLayout(&dialog);
+            auto *list=new QPlainTextEdit(&dialog);list->setReadOnly(true);list->setPlainText(entries.join("\n"));stack->addWidget(list);
+            auto *copy=new QPushButton(QStringLiteral("Скопировать команды для зрителей"),&dialog);
+            connect(copy,&QPushButton::clicked,list,[list](){list->selectAll();list->copy();});
+            stack->addWidget(copy);
+            if(!StudioSpeech::modelInstalled()){
+                auto *help=new QLabel(QStringLiteral("Для пяти голосов Silero запустите Install-Silero.cmd в папке Studio. Понадобится Python 3.12 x64. После установки нажмите «Обновить»."),&dialog);
+                help->setWordWrap(true);stack->addWidget(help);
+                auto *folder=new QPushButton(QStringLiteral("Открыть папку Studio"),&dialog);stack->addWidget(folder);
+                connect(folder,&QPushButton::clicked,&dialog,[](){QDesktopServices::openUrl(QUrl::fromLocalFile(QCoreApplication::applicationDirPath()+"/../.."));});
+            }
+            dialog.resize(510,410);dialog.exec();
+        });
+    }
     if(StudioEngine::standalone()&&key!="glass"&&key!="donate"&&key!="timers"){
         auto &runtime=StudioEngine::automation();
         auto *accountRow=new QHBoxLayout;
@@ -84,7 +107,8 @@ auto openNativeSection=[this,openPage,studioOverlay](QProcess *worker,QString ke
             field("fontSize",QStringLiteral("Размер шрифта, %"),100,40,300);
             field("maxMessages",QStringLiteral("Сообщений (0 — авто)"),0,0,100);
             field("lifetime",QStringLiteral("Время показа, с (0 — постоянно)"),30,0,3600);
-            field("showAvatars",QStringLiteral("Аватарки (только веб-версия)"),true);
+            field("showAvatars",QStringLiteral("Аватарки Twitch через IVR"),true);
+            field("showEmotes",QStringLiteral("Эмоуты Twitch, 7TV, BTTV и FFZ"),true);
             field("showTime",QStringLiteral("Время сообщения"),false);
             field("hideBots",QStringLiteral("Скрывать известных ботов"),true);
             url.setQuery(query);
@@ -112,7 +136,7 @@ auto openNativeSection=[this,openPage,studioOverlay](QProcess *worker,QString ke
                 if(op=="web"&&!studioOverlay(url,false,true).isEmpty())ensureOverlay();
             }
             QJsonArray actions{QJsonObject{{"key","save"},{"label",QStringLiteral("Сохранить")}},QJsonObject{{"key","add"},{"label",QStringLiteral("На сцены • нативный чат…")}},QJsonObject{{"key","web"},{"label",QStringLiteral("На сцены • веб-версия…")}}};
-            QJsonObject card{{"title",QStringLiteral("KR4V3R Chat • Общие настройки канала. Эмоуты 7TV и аватарки доступны в веб-версии.")},{"fields",rows},{"actions",actions}};
+            QJsonObject card{{"title",QStringLiteral("KR4V3R Chat • Общие настройки канала. Настройки применяются ко всем сценам.")},{"fields",rows},{"actions",actions}};
             receive->setData(QJsonDocument(QJsonObject{{"cards",QJsonArray{card}}}).toJson(QJsonDocument::Compact));
             QTimer::singleShot(0,receive,[receive](){receive->trigger();});
             return;

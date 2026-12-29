@@ -20,6 +20,11 @@ if(qEnvironmentVariable("KR4V3R_UI_CHECK")=="1"){
             blog(LOG_INFO,"Studio native service forms verified");
         {
             StudioChat::Buffer mock;
+            auto icons=StudioChat::twitchCodes(QStringLiteral("🙂 Kappa"),"25:2-6");
+            if(icons.value("Kappa").endsWith("/25/default/dark/2.0")&&StudioChat::allowedImage(QUrl(icons.value("Kappa")))&&
+                !StudioChat::allowedImage(QUrl("https://cdn.7tv.app.invalid/icon.webp"))&&
+                !StudioChat::allowedImage(QUrl("http://127.0.0.1/icon.webp")))
+                blog(LOG_INFO,"Studio native emote parsing and host checks verified");
             mock.prefs=QJsonObject{{"channel","demo"}};
             mock.parse("@id=a :reader!u PRIVMSG #demo :Hello");
             mock.parse("@id=b :nightbot!u PRIVMSG #demo :Bot");
@@ -107,7 +112,10 @@ if(qEnvironmentVariable("KR4V3R_UI_CHECK")=="1"){
         const auto calculated=StudioFunds::totals(donations);
         if(calculated.size()==2&&calculated.at(0).toObject().value("total").toInt()==50&&calculated.at(1).toObject().value("total").toInt()==180)
             blog(LOG_INFO,"Studio native donation tags and conversion verified");
-        const auto voices=StudioSpeech::player().available;
+        auto wave=QByteArray::fromHex("524946462600000057415645666d74201000000001000100c05d000080bb0000020010006461746102000000e803");
+        if(StudioSpeech::silero().size()==5&&StudioSpeech::decodeSpeech(wave,1,50)==QByteArray::fromHex("f401")&&
+           StudioSpeech::decodeSpeech(wave.left(45),1,100).isEmpty())blog(LOG_INFO,"Studio native neural voice PCM conversion verified");
+        const auto voices=StudioSpeech::player().windowsVoices;
         if(!voices.isEmpty()){
             const auto buffer=StudioSpeech::pcm("Studio test",voices.first(),4,80);
             if(buffer.size()>1000&&buffer.count(char(0))<buffer.size())blog(LOG_INFO,"Studio native Windows speech waveform verified");

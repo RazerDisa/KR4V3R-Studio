@@ -58,7 +58,9 @@ public:
         auto &player=StudioSpeech::player();
         if(!voiceCmd.isEmpty()&&text.startsWith(voiceCmd+" ")){
             auto voice=text.mid(voiceCmd.size()+1).trimmed();
-            if(player.available.contains(voice))selected[user]=voice;
+            for(const auto &name:player.available)
+                if(!name.compare(voice,Qt::CaseInsensitive)||!StudioSpeech::silero().value(name,"-").compare(voice,Qt::CaseInsensitive))
+                    {selected[user]=name;break;}
             return;
         }
         if(prefix.isEmpty()||!text.startsWith(prefix)||player.output().isEmpty())return;
@@ -157,7 +159,7 @@ public:
     }
     explicit Automation(QObject *parent):QObject(parent){
         auto &player=StudioSpeech::player();
-        player.available=StudioSpeech::voices();
+        player.windowsVoices=StudioSpeech::voices();player.refresh();
         speech=read("tts",{{"enabled",false},{"volume",80},{"prefix","!!!"},{"voiceCommand","!voice"},{"maxDuration",20},{"defaultVoice",player.available.value(0)}});
         clips=read("clips",{{"enabled",false},{"clip",true},{"marker",false},{"replay",false},{"sensitivity",5},{"cooldown",90},{"maxPerStream",10},
             {"kinds",QJsonObject{{"hype",true},{"event",true},{"loud",true},{"epic",true},{"funny",true}}}});
@@ -184,6 +186,10 @@ public:
     }
     QJsonObject section(QString key,QString op,QJsonObject fields){
         auto &player=StudioSpeech::player();
+        if(key=="tts"&&op.isEmpty()){
+            player.refresh();
+            if(!player.available.contains(speech.value("defaultVoice").toString()))speech["defaultVoice"]=player.available.value(0);
+        }
         auto &cfg=key=="tts"?speech:key=="category"?category:key=="clips"?clips:shout;
         auto error=[](QString message){return QJsonObject{{"error",message}};};
         if(op=="save"){
