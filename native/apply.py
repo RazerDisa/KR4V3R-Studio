@@ -127,7 +127,7 @@ edit(ui, "App()->loadAppModules(mfi);", r'''{
         const bool standalone=qEnvironmentVariable("KR4V3R_NATIVE_ONLY")=="1";
         const bool browserOff=standalone||prefs.value("runtime/noBrowser",false).toBool();
         qApp->setProperty("studioNoBrowser",browserOff);
-        qApp->setProperty("studioNoNode",standalone||prefs.value("runtime/noNode",false).toBool());
+        qApp->setProperty("studioNoNode",standalone||prefs.value("runtime/noNode",false).toBool()||!QFileInfo::exists(QCoreApplication::applicationDirPath()+"/../../services/node.exe"));
         if(browserOff)obs_add_disabled_module("obs-browser");
     }
     App()->loadAppModules(mfi);''')

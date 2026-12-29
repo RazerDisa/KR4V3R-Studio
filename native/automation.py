@@ -54,6 +54,8 @@ def action(msg):
     op=msg.get('op')
     uid=state['uid']
     try:
+        if op in ('clip','marker','category','shout','announce') and time.time()-msg.get('created',time.time())>15:
+            raise TimeoutError()
         if op=='clip':
             result=api('clips',{'broadcaster_id':uid},method='POST')
             if not result.get('data'):raise ValueError()
@@ -179,8 +181,19 @@ if __name__=='__main__':
     try:
         if sys.argv[-1]=='test':
             state['uid']='1'
-            event(dict(metadata=dict(subscription_type='channel.follow',message_id='1'),payload=dict(event={})))
-            assert len(seen)==1
+            output=[]
+            send=lambda **kw:output.append(kw)
+            def fixture(name,key,**kw):
+                event(dict(metadata=dict(subscription_type='channel.'+name,message_id=key),payload=dict(event=kw)))
+            fixture('follow','1')
+            fixture('follow','1')
+            fixture('subscribe','2',is_gift=True)
+            fixture('subscription.gift','3',total=5)
+            fixture('chat.message','4',channel_points_custom_reward_id='x')
+            fixture('chat.message','5',source_broadcaster_user_id='2')
+            fixture('chat.message','6',message={'text':'!!! hello'},chatter_user_login='viewer',badges=[])
+            assert output==[dict(kind='follow',amount=1),dict(kind='gift',amount=5),dict(chat='!!! hello',user='viewer',mod=False)]
+            print('Studio EventSub deduplication, gift and reward tests passed')
         else:asyncio.run(main())
     except Exception:
         send(error='account')

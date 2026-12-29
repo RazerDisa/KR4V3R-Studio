@@ -12,7 +12,8 @@ public:
     QHash<QString,QString> selected;
     QHash<QString,qint64> spoken;
     QJsonArray history;
-    QSet<QString> requests;
+    QHash<QString,qint64> clipTimes;
+
     int count=0,messages=0,eventScore=0;
     bool live=false;
     qint64 since=0,lastFire=0,retry=0,nextTotals=0;
@@ -29,7 +30,7 @@ public:
     }
     void call(QString op,QJsonObject args={}){
         if(api.state()!=QProcess::Running||account.isEmpty()){report(QStringLiteral("Подключите Twitch для автоматизации"));return;}
-        args["op"]=op;
+        args["op"]=op;args["created"]=QDateTime::currentSecsSinceEpoch();
         api.write(QJsonDocument(args).toJson(QJsonDocument::Compact)+'\n');
     }
     void start(bool login){
@@ -47,7 +48,7 @@ public:
         const auto text=m.value("chat").toString().trimmed(),user=m.value("user").toString();
         if(text.isEmpty()||user.isEmpty()||user.endsWith("bot"))return;
         ++messages;
-        if(text.contains(QStringLiteral("клип"),Qt::CaseInsensitive)||text.contains("clip",Qt::CaseInsensitive))requests.insert(user);
+        if(text.contains(QStringLiteral("клип"),Qt::CaseInsensitive)||text.contains("clip",Qt::CaseInsensitive))clipTimes.insert(user,QDateTime::currentSecsSinceEpoch());
         const auto cmd=shout.value("command").toString();
         if(m.value("mod").toBool()&&!cmd.isEmpty()&&text.startsWith(cmd+" ")){
             recommend(text.mid(cmd.size()+1).trimmed().remove('@').toLower());return;
@@ -128,7 +129,7 @@ public:
         if(now>=nextTotals){nextTotals=now+120000;call("totals");}
         detect();
         const bool active=obs_frontend_streaming_active();
-        if(active!=live){live=active;count=0;lastFire=0;pending=QJsonObject{};history=QJsonArray{};messages=0;requests.clear();}
+        if(active!=live){live=active;count=0;lastFire=0;pending=QJsonObject{};history=QJsonArray{};messages=0;clipTimes.clear();}
         history.append(messages);messages=0;
         if(history.size()>360)history.removeFirst();
         int recent=0;
@@ -140,9 +141,11 @@ public:
                 windows.append(sum);i-=11;
             }
         }
-        QJsonObject data{{"msgs",recent},{"windows",windows},{"counts",QJsonObject{{"clip",int(requests.size())}}},{"events",eventScore},
+        for(auto it=clipTimes.begin();it!=clipTimes.end();)
+            if(it.value()<=now/1000-12)it=clipTimes.erase(it);else ++it;
+        QJsonObject data{{"msgs",recent},{"windows",windows},{"counts",QJsonObject{{"clip",int(clipTimes.size())}}},{"events",eventScore},
             {"live",live},{"now",now},{"settings",clips},{"pending",pending},{"lastFire",lastFire},{"count",count}};
-        eventScore=0;requests.clear();
+        eventScore=0;
         const auto result=momentDecision(data);
         pending=result.value("pending").toObject();
         if(result.contains("fire")&&live){

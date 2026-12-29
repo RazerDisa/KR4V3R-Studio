@@ -11,6 +11,7 @@
 #include <QSaveFile>
 #include <QStandardPaths>
 #include <QTimer>
+#include <QSettings>
 #include <QFileDialog>
 #include <QListWidget>
 #include <QMenu>
@@ -22,7 +23,10 @@ inline QString standardPath() { return QDir(qEnvironmentVariable("APPDATA")).fil
 inline QJsonObject run(const QJsonObject &request) {
     const auto service=root()+"/../services/";
     QProcess job;
-    job.start(service+"node.exe",QStringList{service+"migrate.mjs"});
+    QSettings prefs(root()+"/studio-deck.ini",QSettings::IniFormat);
+    if(qEnvironmentVariable("KR4V3R_NATIVE_ONLY")=="1"||prefs.value("runtime/noNode",false).toBool()||!QFileInfo::exists(service+"node.exe"))
+        job.start(service+"voice/python.exe",QStringList{"-I",service+"studio-import.py"});
+    else job.start(service+"node.exe",QStringList{service+"migrate.mjs"});
     if (job.waitForStarted(5000)) {
         job.write(QJsonDocument(request).toJson(QJsonDocument::Compact));
         job.closeWriteChannel();

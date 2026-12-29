@@ -99,6 +99,20 @@ if(qEnvironmentVariable("KR4V3R_UI_CHECK")=="1"){
             StudioNative::feed().publish("funds",{{"rows",StudioFunds::funds().section("",{},{}).value("state").toObject().value("goals")}});
         }
         auto &runtime=StudioEngine::automation();
+        QJsonObject donations{{"goal",QJsonObject{{"currency","RUB"},{"target",100}}},
+           {"goals",QJsonArray{QJsonObject{{"id","side"},{"target",200},{"tags",QJsonArray{"#camera"}}}}},
+           {"rates",QJsonObject{{"USD",90}}},
+           {"donations",QJsonObject{{"one",QJsonObject{{"currency","USD"},{"amount",2},{"message","#camera"},{"at",1000}}},
+                                    {"two",QJsonObject{{"currency","RUB"},{"amount",50},{"message","#camera2"},{"at",2000}}}}}};
+        const auto calculated=StudioFunds::totals(donations);
+        if(calculated.size()==2&&calculated.at(0).toObject().value("total").toInt()==50&&calculated.at(1).toObject().value("total").toInt()==180)
+            blog(LOG_INFO,"Studio native donation tags and conversion verified");
+        const auto voices=StudioSpeech::player().available;
+        if(!voices.isEmpty()){
+            const auto buffer=StudioSpeech::pcm("Studio test",voices.first(),4,80);
+            if(buffer.size()>1000&&buffer.count(char(0))<buffer.size())blog(LOG_INFO,"Studio native Windows speech waveform verified");
+            else blog(LOG_WARNING,"Studio speech synthesis returned no audio");
+        }else blog(LOG_INFO,"Studio speech voice unavailable on host");
         OBSSourceAutoRelease audioTest=obs_source_create_private("kr4v3r_tts","Speech test",nullptr);
         if(audioTest&&(obs_source_get_output_flags(audioTest)&OBS_SOURCE_AUDIO)&&
            runtime.section("tts","",{}).value("state").toObject().value("native").toBool()&&

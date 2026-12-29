@@ -61,7 +61,11 @@
         job->setProperty("answer",QByteArray());
         info->setText(download?QStringLiteral("Загрузка обновления…"):QStringLiteral("Проверяем GitHub…"));
         progress->setVisible(download);progress->setValue(0);
-        job->start(services+"node.exe",args);
+        if(StudioEngine::standalone()){
+            args[0]=services+"studio-update.py";
+            args.prepend("-I");
+            job->start(services+"voice/python.exe",args);
+        }else job->start(services+"node.exe",args);
         refresh();
     };
     const auto readUpdate=[job,progress](){

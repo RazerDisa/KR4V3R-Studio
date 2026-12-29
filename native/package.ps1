@@ -11,6 +11,8 @@ Copy-Item native/migrate.mjs $root
 Copy-Item native/app-update.mjs $root
 Copy-Item native/install-update.py $root
 Copy-Item native/twitch-broadcast.py $root
+Copy-Item native/studio-import.py $root
+Copy-Item native/studio-update.py $root
 python tests/broadcast.py
 if ($LASTEXITCODE) {throw "Twitch authorization test failed"}
 $license = Join-Path (Split-Path $node) LICENSE
@@ -49,4 +51,6 @@ foreach ($name in @('panel','donate')) {
 }
 
 & ./native/voice.ps1
+& "$root/voice/python.exe" -I tests/native-tools.py $root
+if ($LASTEXITCODE) {throw "Offline import and update tests failed"}
 if (!(Test-Path "$root/voice/pythonw.exe")) { throw "Missing windowless updater" }
