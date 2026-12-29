@@ -19,6 +19,7 @@ auto openNativeSection=[this,openPage,studioOverlay](QProcess *worker,QString ke
     auto *reload=new QPushButton(QStringLiteral("Обновить"),surface);
     reload->setObjectName("SectionRefresh");
     auto *more=new QPushButton(QStringLiteral("Расширенные настройки"),surface);
+    if(StudioEngine::standalone()&&key!="glass")more->hide();
     bar->addWidget(status,1);bar->addWidget(reload);bar->addWidget(more);
     layout->addLayout(bar);
     auto *scroll=new QScrollArea(surface);
@@ -35,16 +36,13 @@ auto openNativeSection=[this,openPage,studioOverlay](QProcess *worker,QString ke
     };
     auto request=[studioOverlay,ensureOverlay,receive,key,worker,status,scroll,reload](QString op,QString id,QJsonObject fields){
         if(key=="timers"||key=="goals"){
-            if(key=="goals"&&op=="create"&&fields.value("source").toString("manual")!="manual"&&qApp->property("studioNoNode").toBool()){
-                status->setText(QStringLiteral("Для событий Twitch нужен Node.js. Выберите ручной подсчёт."));return;
-            }
             const auto response=StudioEngine::counterCards(key,op,id,fields);
-            if(key=="goals"&&op=="create"&&fields.value("source").toString("manual")!="manual"&&!response.contains("error"))ensureOverlay();
+            if(!StudioEngine::standalone()&&key=="goals"&&op=="create"&&fields.value("source").toString("manual")!="manual"&&!response.contains("error"))ensureOverlay();
             receive->setData(QJsonDocument(response).toJson(QJsonDocument::Compact));
             QTimer::singleShot(0,receive,[receive](){receive->trigger();});
             return;
         }
-        if(key!="glass"&&(!worker->property("ready").toBool()||worker->state()!=QProcess::Running)){
+        if(!StudioEngine::standalone()&&key!="glass"&&(!worker->property("ready").toBool()||worker->state()!=QProcess::Running)){
             status->setText(QStringLiteral("Сервис остановлен. Откройте раздел снова."));return;
         }
         if(key=="glass"){
@@ -116,6 +114,11 @@ auto openNativeSection=[this,openPage,studioOverlay](QProcess *worker,QString ke
         if(key=="donate"&&op=="save"&&(fields.value("title").toString().trimmed().isEmpty()||fields.value("target").toDouble()<=0)){
             status->setText(QStringLiteral("Укажи название и сумму сбора больше нуля"));return;
         }
+        if(StudioEngine::standalone()){
+            receive->setData(QJsonDocument(StudioEngine::automation().section(key,op,fields)).toJson(QJsonDocument::Compact));
+            QTimer::singleShot(0,receive,[receive](){receive->trigger();});
+            return;
+        }
         QJsonObject req{{"page",key},{"op",op},{"id",id},{"fields",fields}};
         status->setText(QStringLiteral("Загрузка…"));
         scroll->setEnabled(false);reload->setEnabled(false);
@@ -132,6 +135,7 @@ auto openNativeSection=[this,openPage,studioOverlay](QProcess *worker,QString ke
         if(data.contains("error")){status->setText(data.value("error").toString());return;}
         const auto cards=data.contains("state")?StudioEngine::serviceCards(key,data.value("state").toObject()):data.value("cards").toArray();
         status->setText((key=="timers"||key=="goals")&&!data.value("cards").toArray().isEmpty()?QStringLiteral("Локально • Studio"):key=="glass"?QStringLiteral("Glass Chat • Qt"):cards.isEmpty()?QStringLiteral("Настройте действия в расширенных настройках"):QStringLiteral("●  Подключено"));
+        if(data.contains("notice"))status->setText(data.value("notice").toString());
         const int offset=scroll->verticalScrollBar()->value();
         auto *content=new QWidget;
         auto *stack=new QVBoxLayout(content);
@@ -218,7 +222,7 @@ auto openNativeSection=[this,openPage,studioOverlay](QProcess *worker,QString ke
                 auto *add=new QPushButton(QStringLiteral("＋ На сцены…"),frame);
                 actions->addWidget(add,i/3,i%3);
                 connect(add,&QPushButton::clicked,frame,[studioOverlay,card,key,id](){
-                    studioOverlay(QUrl(card.value("link").toString()),false,false,(key=="timers"||key=="goals")?id:QString());
+                    studioOverlay(QUrl(card.value("link").toString()),false,false,(key=="timers"||key=="goals")?id:(key=="tts"&&StudioEngine::standalone()?QStringLiteral("speech"):QString()));
                 });
             }
             stack->addWidget(frame);

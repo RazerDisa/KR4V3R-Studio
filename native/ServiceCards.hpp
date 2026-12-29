@@ -23,7 +23,8 @@ static QJsonArray serviceCards(const QString &page,const QJsonObject &state)
         fields.append(setting("onlyLive",QStringLiteral("Только в эфире")));
         fields.append(setting("gameSeconds",QStringLiteral("Задержка игры, с"),0,1800));
         fields.append(setting("desktopSeconds",QStringLiteral("До «Общения», с"),0,1800));
-        fields.append(setting("useProcesses",QStringLiteral("Учитывать процессы")));
+        if(state.value("native").toBool())fields.append(setting("gameId",QStringLiteral("ID игры Twitch (пусто — по названию)")));
+        else fields.append(setting("useProcesses",QStringLiteral("Учитывать процессы")));
         fields.append(setting("announce",QStringLiteral("Объявлять в чате")));
         fields.append(setting("announceText",QStringLiteral("Текст сообщения")));
         auto title=state.value("title").toString();
@@ -38,10 +39,10 @@ static QJsonArray serviceCards(const QString &page,const QJsonObject &state)
     }else if(page=="clips"){
         fields.append(setting("enabled",QStringLiteral("Автомоменты")));
         fields.append(setting("clip",QStringLiteral("Публиковать клипы Twitch")));
-        fields.append(setting("clipDuration",QStringLiteral("Длина клипа, с"),5,60));
+        if(!state.value("native").toBool())fields.append(setting("clipDuration",QStringLiteral("Длина клипа, с"),5,60));
         fields.append(setting("marker",QStringLiteral("Добавлять маркер")));
         fields.append(setting("replay",QStringLiteral("Сохранять повтор")));
-        fields.append(setting("useMic",QStringLiteral("Учитывать микрофон")));
+        if(!state.value("native").toBool())fields.append(setting("useMic",QStringLiteral("Учитывать микрофон")));
         fields.append(setting("sensitivity",QStringLiteral("Чувствительность 1–10"),1,10));
         fields.append(setting("cooldown",QStringLiteral("Интервал, с"),20,3600));
         fields.append(setting("maxPerStream",QStringLiteral("Лимит за эфир"),1,500));

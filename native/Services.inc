@@ -1,6 +1,13 @@
 studioSection(QStringLiteral("Локальные сервисы"));
 auto *servicesStudio = new QGridLayout;
 layoutStudio->addLayout(servicesStudio);
+if(StudioEngine::standalone()){
+    auto *authButton=new QPushButton(QStringLiteral("Подключить Twitch для автоматизации"),body);
+    auto *authHint=new QLabel(QStringLiteral("Отдельный доступ для событий канала, клипов и категории"),body);
+    authHint->setWordWrap(true);authHint->setTextFormat(Qt::PlainText);
+    layoutStudio->addWidget(authButton);layoutStudio->addWidget(authHint);
+    StudioEngine::automation().bind(authButton,authHint);
+}
 auto *updatePrefs = new QSettings(QCoreApplication::applicationDirPath()+"/../../config/studio-updates.ini", QSettings::IniFormat, body);
 for (int i = 0; i < 2; ++i) {
     const auto moduleName = i ? QStringLiteral("donate") : QStringLiteral("panel");
@@ -33,7 +40,7 @@ for (int i = 0; i < 2; ++i) {
     worker->setWorkingDirectory(baseDir);
     if(!i){
         auto *listen=new QCheckBox(QStringLiteral("Голосовые клипы Twitch"),body);
-        listen->setEnabled(!qApp->property("studioNoNode").toBool());
+        listen->setEnabled(true);
         listen->setObjectName("StudioVoiceClips");
         auto *mic=new QComboBox(body);
         auto *refreshMic=new QPushButton(QStringLiteral("Обновить список"),body);

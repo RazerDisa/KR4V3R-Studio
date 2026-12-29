@@ -295,7 +295,7 @@ auto localPanel=[openNativeSection,showEmbedded,body,openStudioDock,openPage,pan
     auto *worker=body->findChild<QProcess *>("StudioLocal"+service);
     auto *start=body->findChild<QPushButton *>("StudioStart"+service);
     if(!worker||!start)return;
-    if(qApp->property("studioNoNode").toBool()&&card!="timers"&&card!="goals"&&card!="glass"){
+    if(qApp->property("studioNoNode").toBool()&&(donate||card=="deck")){
         QMessageBox::information(body,caption,QStringLiteral("Для этого раздела включите Node.js в настройках и перезапустите Studio."));return;
     }
     auto advanced=[donate,openStudioDock,category,card,caption,body](){
@@ -316,7 +316,7 @@ auto localPanel=[openNativeSection,showEmbedded,body,openStudioDock,openPage,pan
         const QString title=!caption.isEmpty()?caption:category?QStringLiteral("Автокатегория Twitch"):donate?QStringLiteral("Сборы"):QStringLiteral("Озвучка и алерты");
         openNativeSection(worker,key,title,advanced);
     };
-    if(card=="glass"||card=="timers"||card=="goals"){
+    if(StudioEngine::standalone()||card=="glass"||card=="timers"||card=="goals"){
         // Local sources and editor work without a running overlay server.
         open();return;
     }

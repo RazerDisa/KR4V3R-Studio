@@ -121,7 +121,7 @@ if (root/plugin).exists():
         }, nullptr);''')
 headers = "QImage QMutex QMutexLocker QDir QDateTime QSaveFile QTemporaryDir QProcessEnvironment cmath QFormLayout QJsonArray QListWidget QProgressBar QDoubleSpinBox QAbstractButton QStackedWidget QFrame QLinearGradient QHash functional QScrollBar QPlainTextEdit QTabWidget QEvent memory util/platform.h util/source-profiler.h QAction QVariant vector QPainter QIcon QPen QPixmap QTimer QElapsedTimer QToolBar QToolButton QButtonGroup QRegularExpression QHBoxLayout QFont QProcess QScrollArea QCoreApplication QSettings QDialog QDialogButtonBox QCheckBox QComboBox QDockWidget QGridLayout QInputDialog QLabel QLineEdit QMessageBox QPushButton QSignalBlocker QSlider QUrl QUrlQuery QUuid QVBoxLayout"
 edit(ui, '#include "OBSBasic.hpp"', '#include "OBSBasic.hpp"\n' +
-     '\n'.join(f'#include <{h}>' for h in headers.split()) + '\n' + read('Gpu.inc') + '\n' + read('Routing.hpp') + '\n' + read('Displays.hpp') + '\n' + read('Chat.hpp') + '\n' + read('Engine.hpp').replace('namespace StudioEngine {','namespace StudioEngine {\n'+read('Counters.hpp') + '\n' + read('ServiceCards.hpp'),1).replace('// DIRECT_CONTROL',read('DirectControl.hpp')) + '\n' + read('Voice.hpp') + '\n' + read('DockPolicy.hpp'))
+     '\n'.join(f'#include <{h}>' for h in headers.split()) + '\n' + read('Gpu.inc') + '\n' + read('Routing.hpp') + '\n' + read('Displays.hpp') + '\n' + read('Chat.hpp') + '\n' + read('Engine.hpp').replace('namespace StudioEngine {','namespace StudioEngine {\n'+read('Counters.hpp') + '\n' + read('ServiceCards.hpp'),1).replace('// DIRECT_CONTROL',read('DirectControl.hpp')) + '\n' + read('Speech.hpp') + '\n' + read('Automation.hpp') + '\n' + read('Voice.hpp') + '\n' + read('DockPolicy.hpp'))
 edit(ui, "App()->loadAppModules(mfi);", r'''{
         QSettings prefs(QCoreApplication::applicationDirPath()+"/../../config/studio-deck.ini",QSettings::IniFormat);
         const bool standalone=qEnvironmentVariable("KR4V3R_NATIVE_ONLY")=="1";
@@ -133,7 +133,7 @@ edit(ui, "App()->loadAppModules(mfi);", r'''{
     App()->loadAppModules(mfi);''')
 edit(ui, "cef = obs_browser_init_panel();", 'cef = qApp->property("studioNoBrowser").toBool()?nullptr:obs_browser_init_panel();')
 edit("frontend/CMakeLists.txt", "add_executable(obs-studio)", "add_executable(obs-studio)\nfind_package(Qt6 REQUIRED COMPONENTS Network)\ntarget_link_libraries(obs-studio PRIVATE Qt6::Network)")
-edit(ui, "InitOBSCallbacks();", "StudioNative::registerDisplays(); StudioChat::install();\n\tInitOBSCallbacks();")
+edit(ui, "InitOBSCallbacks();", "StudioNative::registerDisplays(); StudioChat::install(); StudioSpeech::install();\n\tInitOBSCallbacks();")
 edit(ui, 'setWindowTitle(QT_UTF8(name.str().c_str()));',
      'setWindowTitle(QStringLiteral("KR4V3R Studio  •  ") + QT_UTF8(name.str().c_str()));')
 settings = 'frontend/settings/OBSBasicSettings.cpp'

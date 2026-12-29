@@ -84,6 +84,13 @@ if(qEnvironmentVariable("KR4V3R_UI_CHECK")=="1"){
         }
     }
     if(qEnvironmentVariable("KR4V3R_NATIVE_ONLY")=="1"){
+        auto &runtime=StudioEngine::automation();
+        OBSSourceAutoRelease audioTest=obs_source_create_private("kr4v3r_tts","Speech test",nullptr);
+        if(audioTest&&(obs_source_get_output_flags(audioTest)&OBS_SOURCE_AUDIO)&&
+           runtime.section("tts","",{}).value("state").toObject().value("native").toBool()&&
+           runtime.section("clips","",{}).contains("state")&&runtime.section("category","",{}).contains("state")&&
+           runtime.section("shout","",{}).contains("state"))
+            blog(LOG_INFO,"Studio native automation and speech source verified");
         QTimer::singleShot(3000,this,[this,localPanel,pageHost](){
             localPanel(false,false,"timers",QStringLiteral("Таймеры"));
             QTimer::singleShot(800,this,[this,pageHost](){

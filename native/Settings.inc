@@ -42,8 +42,8 @@
     };
     option("StudioNoBrowser","runtime/noBrowser",QStringLiteral("Без Chromium (веб-источники и веб-панели недоступны)"),
         QStringLiteral("Браузерные оверлеи и веб-чат не появятся в эфире. Включите Chromium и перезапустите Studio, чтобы вернуть их."));
-    option("StudioNoNode","runtime/noNode",QStringLiteral("Без Node.js (локальные сервисы отключены)"),
-        QStringLiteral("Отключает Stream Panel, автоматизацию Twitch, TTS и сборы. Таймеры и ручные цели работают."));
+    option("StudioNoNode","runtime/noNode",QStringLiteral("Без Node.js (встроенные функции)"),
+        QStringLiteral("Встроенная автоматизация Twitch требует отдельного входа. Для озвучки используются голоса Windows."));
     runtimeRow->addStretch();
     ui->verticalLayout_32->insertWidget(1,runtimeBar);
     connect(ui->listWidget,&QListWidget::currentTextChanged,studioSectionName,&QLabel::setText);

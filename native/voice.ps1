@@ -20,3 +20,12 @@ try {
     ./python.exe -I voice.py 48000 клип --test
     if ($LASTEXITCODE) {throw 'Voice smoke test failed'}
 } finally { Pop-Location }
+
+$ws = (Invoke-RestMethod https://pypi.org/pypi/websockets/15.0.1/json).urls | Where-Object filename -eq 'websockets-15.0.1-py3-none-any.whl'
+if (!$ws) { throw 'Missing WebSocket wheel' }
+curl.exe -fsSL --retry 3 $ws.url -o websocket.zip
+if ((Get-FileHash websocket.zip).Hash -ne $ws.digests.sha256) {throw 'Invalid WebSocket wheel'}
+Expand-Archive websocket.zip -DestinationPath $voice.FullName
+Copy-Item native/automation.py package/services/
+& "$($voice.FullName)/python.exe" -I package/services/automation.py test
+if ($LASTEXITCODE) {throw 'EventSub offline smoke test failed'}

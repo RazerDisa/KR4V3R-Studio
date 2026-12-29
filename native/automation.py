@@ -1,0 +1,187 @@
+"""Transport for Studio native mode. Credentials remain in the Windows vault."""
+import asyncio, json, os, re, sys, time, threading, runpy
+from pathlib import Path
+from urllib.parse import urlencode,urlsplit
+from urllib.request import build_opener,Request
+from urllib.error import HTTPError
+from websockets.asyncio.client import connect
+
+base=Path(__file__).resolve().parent
+oauth=runpy.run_path(str(base/'twitch-broadcast.py'))
+send=oauth['emit']
+client='hqdrqrfpns9xf36wmmtau0r95eyg89'
+scopes='clips:edit channel:manage:broadcast moderator:manage:shoutouts moderator:read:followers channel:read:subscriptions bits:read user:read:chat user:write:chat'
+path=oauth['ROOT']/'automation.bin'
+oauth['authorize'].__globals__['SCOPE']=scopes
+state={}
+lock=threading.RLock()
+seen={}
+previous=None
+def session(login=False):
+    with lock:
+        if login:
+            state.update(client=client,token=oauth['authorize'](client))
+        else:
+            state.update(json.loads(oauth['protect'](path.read_bytes(),True)))
+        def validate():
+            return oauth['request'](oauth['ID']+'validate',headers={'Authorization':'OAuth '+state['token']['access_token']})
+        try:
+            user=validate()
+        except HTTPError as exc:
+            if exc.code!=401 or login: raise
+            state['token']=oauth['request'](oauth['ID']+'token',dict(client_id=client,grant_type='refresh_token',refresh_token=state['token']['refresh_token']))
+            oauth['save'](path,state)
+            user=validate()
+        if user['client_id']!=client or not user['user_id'].isdigit() or not set(scopes.split())<=set(user['scopes']):raise ValueError()
+        if not login and user['user_id']!=state['uid']:raise ValueError()
+        state.update(uid=user['user_id'],login=user['login'])
+        if login:oauth['save'](path,state)
+        return user['login']
+
+def api(route,query=None,body=None,method='GET',retry=True):
+    url='https://api.twitch.tv/helix/'+route+('?'+urlencode(query) if query else '')
+    headers={'Client-Id':client,'Authorization':'Bearer '+state['token']['access_token'],'Content-Type':'application/json'}
+    req=Request(url,json.dumps(body).encode() if body is not None else None,headers,method=method)
+    try:
+        with build_opener(oauth['NoRedirect']).open(req,timeout=10) as res:return json.loads(res.read() or b'{}')
+    except HTTPError as exc:
+        if exc.code!=401 or not retry:raise
+        session()
+        return api(route,query,body,method,False)
+
+def action(msg):
+    global previous
+    op=msg.get('op')
+    uid=state['uid']
+    try:
+        if op=='clip':
+            result=api('clips',{'broadcaster_id':uid},method='POST')
+            if not result.get('data'):raise ValueError()
+        elif op=='marker':api('streams/markers',body={'user_id':uid,'description':'KR4V3R Studio'},method='POST')
+        elif op=='shout':
+            login=msg['login']
+            if not re.fullmatch('[a-z0-9_]{1,25}',login):raise ValueError()
+            target=api('users',{'login':login})['data'][0]['id']
+            api('chat/shoutouts',dict(from_broadcaster_id=uid,moderator_id=uid,to_broadcaster_id=target),method='POST')
+        elif op=='announce':
+            result=api('chat/messages',body=dict(broadcaster_id=uid,sender_id=uid,message=msg['text'][:450]),method='POST')
+            if not result['data'][0].get('is_sent'):raise ValueError()
+        elif op in ('category','undo'):
+            game=previous if op=='undo' else msg.get('game')
+            if not game and op=='category':
+                found=api('games',{'name':msg['title']})['data']
+                if found:game=found[0]['id']
+            if not game or not game.isdigit():raise ValueError()
+            before=api('channels',{'broadcaster_id':uid})['data'][0]['game_id']
+            if before!=game:
+                api('channels',{'broadcaster_id':uid},dict(game_id=game),method='PATCH')
+                previous=before
+        elif op=='totals':
+            values={}
+            for key,route in [('followers','channels/followers'),('subscribers','subscriptions')]:
+                try:values[key]=api(route,dict(broadcaster_id=uid,first=1))['total']
+                except HTTPError:pass
+            send(totals=values)
+            return
+        else:return
+        send(done=op,tag=msg.get('tag',''))
+    except Exception as exc:send(failed=op,status=getattr(exc,'code',0),tag=msg.get('tag',''))
+
+def event(packet):
+    meta=packet['metadata']
+    key=meta['message_id']
+    if key in seen:return
+    seen[key]=True
+    if len(seen)>2048:seen.pop(next(iter(seen)))
+    item=packet['payload']['event']
+    kind=meta['subscription_type']
+    if kind=='channel.chat.message':
+        if item.get('channel_points_custom_reward_id') or item.get('source_broadcaster_user_id') not in (None,'',state['uid']):return
+        send(chat=item['message']['text'][:500],user=item['chatter_user_login'],mod=any(b['set_id'] in ('broadcaster','moderator') for b in item.get('badges',[])))
+    elif kind=='channel.raid':send(raid=item['from_broadcaster_user_login'])
+    elif kind=='channel.subscribe' and item.get('is_gift'):return
+    else:
+        label={'channel.follow':'follow','channel.subscribe':'sub','channel.subscription.gift':'gift','channel.subscription.message':'resub','channel.cheer':'cheer'}.get(kind)
+        if label:send(kind=label,amount=item.get('total') or item.get('bits') or 1)
+
+async def subscribe(sid):
+    uid=state['uid']
+    for name in ['chat.message','follow','subscribe','subscription.gift','subscription.message','cheer','raid']:
+        cond={'broadcaster_user_id':uid}
+        if name=='follow':cond['moderator_user_id']=uid
+        if name=='chat.message':cond['user_id']=uid
+        if name=='raid':cond={'to_broadcaster_user_id':uid}
+        data=dict(type='channel.'+name,version='2' if name=='follow' else '1',condition=cond,transport=dict(method='websocket',session_id=sid))
+        try:await asyncio.to_thread(api,'eventsub/subscriptions',None,data,'POST')
+        except HTTPError as exc:
+            if name=='chat.message' or exc.code not in (400,403):raise
+            send(missing=name)
+    send(connected=state['login'])
+
+async def start(url):
+    endpoint=urlsplit(url)
+    if endpoint.scheme!='wss' or endpoint.hostname!='eventsub.wss.twitch.tv' or endpoint.port not in (None,443):raise ValueError()
+    ws=await connect(url,ping_interval=None,open_timeout=12,close_timeout=3)
+    try:
+        hello=json.loads(await asyncio.wait_for(ws.recv(),12))
+        return ws,hello['payload']['session']['id']
+    except Exception:
+        await ws.close()
+        raise
+
+async def events():
+    while True:
+        ws=None
+        try:
+            ws,sid=await start('wss://eventsub.wss.twitch.tv/ws')
+            await subscribe(sid)
+            while True:
+                data=json.loads(await asyncio.wait_for(ws.recv(),25))
+                kind=data['metadata']['message_type']
+                if kind=='notification':event(data)
+                elif kind=='session_reconnect':
+                    old=ws
+                    ws,sid=await start(data['payload']['session']['reconnect_url'])
+                    await old.close()
+                elif kind=='revocation':raise ValueError()
+        except Exception:send(disconnected=True)
+        finally:
+            if ws:await ws.close()
+        await asyncio.sleep(10)
+
+async def main():
+    await asyncio.to_thread(session,sys.argv[-1]=='login')
+    jobs=asyncio.Queue(64)
+    loop=asyncio.get_running_loop()
+    def read():
+        for line in sys.stdin:
+            try:asyncio.run_coroutine_threadsafe(jobs.put(json.loads(line)),loop).result()
+            except Exception:break
+        os._exit(0)
+    threading.Thread(target=read,daemon=True).start()
+    async def commands():
+        while True:
+            msg=await jobs.get()
+            if msg.get('op')=='logout':
+                with lock:
+                    path.unlink(missing_ok=True)
+                    try:oauth['request'](oauth['ID']+'revoke',dict(client_id=client,token=state['token']['access_token']))
+                    except Exception:send(revokeFailed=True)
+                os._exit(0)
+            await asyncio.to_thread(action,msg)
+    async def check():
+        while True:
+            await asyncio.sleep(3300)
+            await asyncio.to_thread(session)
+    await asyncio.gather(events(),commands(),check())
+
+if __name__=='__main__':
+    try:
+        if sys.argv[-1]=='test':
+            state['uid']='1'
+            event(dict(metadata=dict(subscription_type='channel.follow',message_id='1'),payload=dict(event={})))
+            assert len(seen)==1
+        else:asyncio.run(main())
+    except Exception:
+        send(error='account')
+        sys.exit(1)

@@ -40,6 +40,7 @@ class VoiceCapture final : public QObject {
     }
     bool live() const
     {
+        if(standalone())return enabled&&!automation().account.isEmpty()&&obs_frontend_streaming_active();
         return enabled && service && panel.data()==service.data() && service->state()==QProcess::Running &&
                !service->property("stopping").toBool() && obs_frontend_streaming_active();
     }
@@ -118,7 +119,7 @@ public:
                     status->setText(QStringLiteral("Слушаю • «%1»").arg(keyword));
                 }else if(line=="CLIP" && ready && (!cooldown.isValid() || cooldown.elapsed()>=15000)){
                     cooldown.start();
-                    send(service,{{"event","StudioVoiceClip"},{"data",QJsonObject{{"word",keyword}}}});
+                    if(standalone())automation().clip();else send(service,{{"event","StudioVoiceClip"},{"data",QJsonObject{{"word",keyword}}}});
                     status->setText(QStringLiteral("Команда отправлена • пауза 15 с"));
                 }
             }
