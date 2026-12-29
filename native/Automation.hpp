@@ -181,7 +181,7 @@ public:
             gameTitle=QStringLiteral("Нет сигнала игрового ПК • категория сохранена");detected.clear();return;
         }
         auto boundId=match.value("sceneCategory").toObject().value("id").toString();
-        auto exe=match.value("exe").toString();
+        auto exe=match.value("linkTag").toString(match.value("exe").toString());
         const bool desktop=match.value("desktop").toBool();
         const auto now=QDateTime::currentSecsSinceEpoch();
         if(detected!=exe){detected=exe;since=now;retry=0;}

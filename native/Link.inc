@@ -49,6 +49,7 @@ connect(pcLink,&QPushButton::clicked,this,[this](){
     auto *ndiLine=row();auto *ndiName=new QLineEdit(&dlg);ndiLine->addWidget(ndiName);
     ndiName->setPlaceholderText(QStringLiteral("Имя нового потока NDI"));ndiName->setEnabled(plugin);
     auto *ndiNote=note(QString());
+    auto *ndiStatus=note(QString());
     auto bindSource=[&receiver,sources,ndiNote](){
         const auto uuid=sources->currentData().toString();
         if(uuid.isEmpty())return;
@@ -77,7 +78,9 @@ connect(pcLink,&QPushButton::clicked,this,[this](){
         else {
             auto *item=obs_scene_add(scene,src);
             if(!item){ndiNote->setText(QStringLiteral("Не удалось добавить источник"));return;}
-            if(made){
+            // Only reposition newly inserted scene items.
+            obs_sceneitem_set_order(item,OBS_ORDER_MOVE_BOTTOM);
+            {
                 obs_video_info video{};
                 if(obs_get_video_info(&video)){
                     vec2 bounds;vec2_set(&bounds,float(video.base_width),float(video.base_height));
@@ -95,6 +98,10 @@ connect(pcLink,&QPushButton::clicked,this,[this](){
     };
     button(ndiLine,QStringLiteral("На текущую сцену"),addSource)->setEnabled(plugin);
     button(ndiLine,QStringLiteral("Привязать"),bindSource)->setEnabled(plugin);
+    button(ndiLine,QStringLiteral("Отвязать"),[&receiver,sources,ndiNote](){
+        receiver.source.clear();receiver.prefs.remove("source");sources->setCurrentIndex(0);
+        ndiNote->setText(QStringLiteral("Привязка снята. Источник остался на сцене."));
+    });
     heading(QStringLiteral("2   Игры и команды"));
     note(QStringLiteral("Скопируйте KR4V3R-Link.exe на игровой ПК. Выберите адрес сети, запустите Link, добавьте игры и подтвердите подключение. Для смены категории включите автокатегорию и вход Twitch в Studio."));
     auto *devices=row();
@@ -146,7 +153,24 @@ connect(pcLink,&QPushButton::clicked,this,[this](){
         receiver.prefs.remove("pin");receiver.prefs.remove("host");receiver.prefs.setValue("enabled",false);
         receiver.host.clear();receiver.pin.clear();hosts->clear();code->clear();receiver.notice=QStringLiteral("Сопряжение удалено");
     });
-    auto refresh=[&receiver,status](){
+    auto refresh=[&receiver,status,ndiStatus](){
+        QString detail=QStringLiteral("NDI • источник не привязан");
+        if(!receiver.source.isEmpty()){
+            OBSSourceAutoRelease src=obs_get_source_by_uuid(receiver.source.toUtf8().constData());
+            if(!StudioLink::isNdi(src))detail=QStringLiteral("NDI • источник не найден в этой коллекции");
+            else {
+                OBSSourceAutoRelease current=obs_frontend_get_current_scene();
+                StudioEngine::Snapshot snap;
+                if(current)snap.walk(obs_scene_from_source(current));
+                detail=QStringLiteral("NDI • ")+QString::fromUtf8(obs_source_get_name(src));
+                if(!snap.visibleNdi.contains(receiver.source))detail+=QStringLiteral(" • не виден на программной сцене");
+                else if(!obs_source_active(src)||!obs_source_get_width(src)||!obs_source_get_height(src))
+                    detail+=QStringLiteral(" • ожидание видео");
+                else detail+=QStringLiteral(" • %1 × %2").arg(obs_source_get_width(src)).arg(obs_source_get_height(src));
+                if(obs_source_muted(src))detail+=QStringLiteral(" • звук выключен");
+            }
+        }
+        ndiStatus->setText(detail);
         status->setText(receiver.notice+(receiver.enabled&&receiver.source.isEmpty()?QStringLiteral(" • привяжите NDI для категории"):QString()));
     };
     auto *timer=new QTimer(&dlg);QObject::connect(timer,&QTimer::timeout,&dlg,refresh);timer->start(500);refresh();

@@ -19,10 +19,20 @@ if(qEnvironmentVariable("KR4V3R_UI_CHECK")=="1"){
                 QJsonObject choice;
                 const QSet<QString> visible{"fake-ndi"};
                 const bool valid=testLink->route(visible,choice)&&choice.value("sceneCategory").toObject().value("id")=="123";
+                auto game=testLink->sample;
+                game.remove("gameId");
+                testLink->receive(game);
+                QJsonObject first,second;
+                const bool byName=testLink->route(visible,first)&&first.value("remote").toBool();
+                game["title"]="Another game";
+                testLink->receive(game);
+                const bool changed=testLink->route(visible,second)&&second.value("linkTag")!=first.value("linkTag")&&second.value("exe")==first.value("exe");
+                QJsonObject fixed{{"sceneCategory",QJsonObject{{"id","42"}}}};
+                const bool priority=testLink->route(visible,fixed)&&fixed.value("sceneCategory").toObject().value("id")=="42";
                 testLink->receive({{"kind","desktop"}});
                 const bool idle=testLink->route(visible,choice=QJsonObject{})&&choice.value("desktop").toBool();
                 testLink->age.invalidate();
-                if(valid&&idle&&!testLink->route(visible,choice))
+                if(valid&&byName&&changed&&priority&&idle&&!testLink->route(visible,choice))
                     blog(LOG_INFO,"Studio Link TLS game desktop and outage verified");
                 testLink->disconnectNow();
             });

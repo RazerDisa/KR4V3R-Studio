@@ -159,7 +159,7 @@ public:
         }
         if(!fixture){
             OBSSourceAutoRelease src=obs_get_source_by_uuid(source.toUtf8().constData());
-            if(!isNdi(src)||!obs_source_active(src)||!obs_source_get_width(src))return false;
+            if(!isNdi(src)||!obs_source_active(src)||!obs_source_get_width(src)||!obs_source_get_height(src))return false;
         }
         if(!fresh()||sample.value("kind")=="unknown")return false;
         if(sample.value("kind")=="desktop")match={{"exe","#link-desktop"},{"desktop",true}};
@@ -167,8 +167,9 @@ public:
             const auto id=sample.value("gameId").toString();
             match={{"exe","#link:"+sample.value("exe").toString().toLower()+":"+id+":"+sample.value("title").toString()},
                 {"title",sample.value("title")},{"remote",true},{"source",QStringLiteral("KR4V3R Link")}};
+            match["linkTag"]=match.value("exe");
+            if(id.isEmpty())match["exe"]=sample.value("exe").toString().toLower();
             if(!id.isEmpty())match["sceneCategory"]=QJsonObject{{"id",id},{"name",sample.value("title")}};
-            else match["exe"]=sample.value("exe").toString().toLower();
         }else return false;
         return true;
     }
