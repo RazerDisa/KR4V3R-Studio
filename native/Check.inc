@@ -29,6 +29,18 @@ if(qEnvironmentVariable("KR4V3R_UI_CHECK")=="1"){
             StudioEngine::StudioCounters restored(temp.path());
             if(!tid.isEmpty()&&restored.run("timers").value("rows").toArray().at(0).toObject().value("status")=="paused"&&reached.value("events").toArray().size()==1&&restored.run("goals","event",{},{{"kind","sub"}}).value("events").toArray().isEmpty())
                 blog(LOG_INFO,"Studio native counters persisted and reached once");
+            const auto gid=reached.value("rows").toArray().at(0).toObject().value("id").toString();
+            auto testCards=[&](QString page,QString op,QString id){
+                return StudioEngine::counterCards(page,op,id,{},&restored).value("cards").toArray();
+            };
+            const auto runningCards=testCards("timers","toggle",tid);
+            const auto goalCards=testCards("goals","add",gid);
+            if(runningCards.size()==2&&runningCards.at(1).toObject().value("running").toBool()&&
+               goalCards.size()==2&&goalCards.at(1).toObject().value("link").toString()=="http://127.0.0.1:3000/goal.html?name=a"&&
+               goalCards.at(1).toObject().value("fields").toArray().at(0).toObject().value("value").toInt()==4&&
+               testCards("timers","remove",tid).size()==1&&testCards("goals","delete",gid).size()==1&&
+               !restored.run("goals","delete",gid).value("error").toString().isEmpty())
+                blog(LOG_INFO,"Studio native counter actions verified");
         }
     }
     if(qEnvironmentVariableIsSet("GITHUB_ACTIONS")) QTimer::singleShot(2300,this,[this,railMode,arrangeStudio](){

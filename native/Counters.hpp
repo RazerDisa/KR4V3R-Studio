@@ -172,11 +172,11 @@ static StudioCounters &counters(){
     static StudioCounters model(QCoreApplication::applicationDirPath()+"/../../config/studio-services/panel/data");
     return model;
 }
-static QJsonObject counterCards(QString key,QString op,QString id,QJsonObject fields){
+static QJsonObject counterCards(QString key,QString op,QString id,QJsonObject fields,StudioCounters *model=nullptr){
     const bool timer=key=="timers";
     if(timer&&op=="adjust")fields["delta"]=1;
     if(!timer&&op=="update")fields=QJsonObject{{"patch",fields}};
-    auto state=counters().run(key,op,id,fields);
+    auto state=(model?*model:counters()).run(key,op,id,fields);
     if(state.contains("error"))return state;
     auto action=[](QString k,QString title){return QJsonObject{{"key",k},{"label",title}};};
     auto field=[&](QString k,QString label,QJsonValue value,QJsonObject options=QJsonObject{}){
