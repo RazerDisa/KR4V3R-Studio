@@ -148,6 +148,7 @@ auto showEmbedded=[this,pageHost,webStack,waiting,pages,borrowed,closePage,posit
     }
     webStack->setCurrentWidget(dock?static_cast<QWidget *>(dock):waiting);
     webStack->show();
+    if(dock)dock->show();
     auto *liveContent=ui->mixerDock->widget();
     if(liveContent&&!ui->mixerDock->isFloating()&&!liveContent->isHidden()){
         pageHost->setProperty("restoreLiveMixer",true);
@@ -180,7 +181,6 @@ connect(floatPage,&QPushButton::clicked,pageHost,[this,closePage,borrowed,homeKe
     if(!target)return;
     ++*epoch;
     closePage();homeKey->setChecked(true);
-    if(!target)return;
     target->setFloating(true);
     target->resize(qMin(width()-45,1180),qMin(height()-65,720));
     target->move(mapToGlobal(QPoint(24,22)));target->show();target->raise();
