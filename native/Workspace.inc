@@ -345,11 +345,10 @@ nav(17,QStringLiteral("Цели и счётчики"),QStringLiteral("Цели �
 nav(18,QStringLiteral("Автокатегория"),QStringLiteral("Автосмена категории Twitch"),[localPanel](){localPanel(false,true);});
 nav(11,QStringLiteral("TTS и алерты"),QStringLiteral("Озвучка, алерты и награды"),[localPanel](){localPanel(false);});
 nav(4,QStringLiteral("Сборы"),QStringLiteral("Сборы Donate Goal"),[localPanel](){localPanel(true);});
-auto configureMusic=[musicDock,openPage,submitMusic]() {
+auto configureMusic=[musicDock,openPage]() {
     if(musicDock->isFloating()&&musicDock->isVisible()){
         musicDock->raise();musicDock->activateWindow();
     }else openPage(musicDock);
-    submitMusic("state");
 };
 connect(musicOptions,&QPushButton::clicked,pageHost,configureMusic);
 auto *musicKey=nav(5,QStringLiteral("Музыка"),QStringLiteral("Музыка и заказы"),configureMusic);
@@ -415,12 +414,21 @@ if (!prefs->value("workspace/layout21",false).toBool()) {
 // CI launches a clean portable profile and collects a single window-only layout check.
 if (qEnvironmentVariable("KR4V3R_UI_CHECK") == "1") {
 #ifdef BROWSER_AVAILABLE
-    QTimer::singleShot(10000,this,[this,musicKey,providerBox]() {
+    QTimer::singleShot(10000,this,[this,musicKey,providerBox,musicDock,panel,floatPage,pageHost,songList,renderQueue,songSeek,playlists]() {
         musicKey->click();
 
-        QTimer::singleShot(500,this,[this,providerBox]() {
+        QTimer::singleShot(500,this,[this,providerBox,musicDock,panel,floatPage,pageHost,songList,renderQueue,songSeek,playlists]() {
             if (providerBox->isVisible() && providerBox->count()==4)
                 grab().save(QStringLiteral("studio-music.png"));
+            if(!qEnvironmentVariableIsSet("GITHUB_ACTIONS")||!pageHost->isAncestorOf(musicDock))return;
+            renderQueue({{"title","Dock check"},{"uid","test"},{"duration",180},{"position",17},
+                {"items",QJsonArray{QJsonObject{{"uid","next"},{"title","Queue check"}}}},
+                {"playlists",QJsonArray{QJsonObject{{"id","abc"},{"title","Playlist"}}}}});
+            floatPage->click();
+            if(musicDock->isFloating()&&musicDock->isVisible()&&musicDock->isAncestorOf(songList)&&
+                !musicDock->isAncestorOf(panel)&&songList->count()==1&&songSeek->value()==17&&playlists->count()==1)
+                blog(LOG_INFO,"Studio independent music queue dock verified");
+            musicDock->hide();
         });
     });
 #endif

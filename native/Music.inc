@@ -175,7 +175,7 @@ auto musicTime=[songSeek,timeText,remoteMusic](){
     auto stamp=[](int n){return QString("%1:%2").arg(n/60).arg(n%60,2,10,QChar('0'));};
     int pos=remoteMusic->property("position").toInt();
     auto age=qMax<qint64>(0,QDateTime::currentSecsSinceEpoch()-remoteMusic->property("updated").toLongLong());
-    if(remoteMusic->property("playing").toBool()&&age<20)pos+=int(age);
+    if(remoteMusic->property("playing").toBool())pos+=int(qMin<qint64>(age,20));
     if(!songSeek->isSliderDown())songSeek->setValue(pos);
     timeText->setText(songSeek->maximum()>0?stamp(songSeek->value())+" / "+stamp(songSeek->maximum()):QStringLiteral("— / —"));
 };
@@ -279,13 +279,15 @@ auto attachMusic=[=](QString host,QByteArray token){
     remoteMusic->setProperty("direct",!token.isEmpty());
     remoteMusic->setProperty("synced",false);
     remoteMusic->setProperty("host",host);
-    songList->clear();
+    songList->clear();playlists->clear();setCover({});songHeading->setText(QStringLiteral("Сейчас играет"));
+    songSeek->setRange(0,0);songSeek->setEnabled(false);remoteMusic->setProperty("playing",false);
     musicStatus->setText(token.isEmpty()?QStringLiteral("Укажите адрес сервера и подключите Studio."):QStringLiteral("Подключение к серверу…"));
 };
 const auto storedMusicHost=queueHost(endpointMusic->text());
 attachMusic(storedMusicHost,musicCredential(storedMusicHost,"read"));
 auto submitMusic=[this,remoteMusic,musicStatus,songList,songQuery,networkMusic,renderQueue,tokenMusic,playlists,songSeek](QString op){
     if(remoteMusic->property("pending").toBool()){if(op!="state")musicStatus->setText(QStringLiteral("Дождитесь ответа сервера и повторите действие"));return;}
+    if(op=="state"&&songSeek->isSliderDown())return;
     if(op!="state"&&!remoteMusic->property("synced").toBool()){musicStatus->setText(QStringLiteral("Нажмите «Обновить очередь»."));return;}
     if((op=="add"||op=="playlist")&&songQuery->text().trimmed().isEmpty()){songQuery->setFocus();return;}
     if((op=="remove"||op=="up"||op=="down")&&!songList->currentItem())return;
@@ -380,3 +382,6 @@ connect(musicRefresh,&QTimer::timeout,remoteMusic,[remoteMusic,submitMusic](){
     if(remoteMusic->isVisible()&&remoteMusic->visibleRegion().isEmpty()==false)submitMusic("state");
 });
 musicRefresh->start(7000);
+connect(musicDock,&QDockWidget::visibilityChanged,musicBody,[submitMusic,providerBox](bool shown){
+    if(shown&&providerBox->currentIndex()==0)submitMusic("state");
+});
