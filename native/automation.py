@@ -126,9 +126,17 @@ def event(packet):
     if len(seen)>2048:seen.pop(next(iter(seen)))
     item=packet['payload']['event']
     kind=meta['subscription_type']
-    if kind=='channel.chat.message':
+    if kind.startswith('channel.chat.') and item.get('source_broadcaster_user_id') not in (None,'',state['uid']):return
+    if kind=='channel.chat.message_delete':send(deleted=item['message_id'])
+    elif kind=='channel.chat.clear_user_messages':send(purged=item['target_user_login'])
+    elif kind=='channel.chat.clear':send(clearChat=True)
+    elif kind=='channel.chat.message':
         if item.get('channel_points_custom_reward_id') or item.get('source_broadcaster_user_id') not in (None,'',state['uid']):return
-        send(chat=item['message']['text'][:500],user=item['chatter_user_login'],mod=any(b['set_id'] in ('broadcaster','moderator') for b in item.get('badges',[])))
+        badges={b['set_id'] for b in item.get('badges',[])}
+        fragments=item['message'].get('fragments',[])
+        clean=''.join(f['text'] for f in fragments if f['type']!='emote') if fragments else item['message']['text']
+        send(chat=item['message']['text'][:500],clean=clean[:500],id=item.get('message_id',''),user=item['chatter_user_login'],
+             mod=bool(badges & {'broadcaster','moderator'}),sub=bool(badges & {'subscriber','founder'}),vip='vip' in badges)
     elif kind=='channel.raid':send(raid=item['from_broadcaster_user_login'])
     elif kind=='channel.subscribe' and item.get('is_gift'):return
     else:
@@ -137,10 +145,10 @@ def event(packet):
 
 async def subscribe(sid):
     uid=state['uid']
-    for name in ['chat.message','follow','subscribe','subscription.gift','subscription.message','cheer','raid']:
+    for name in ['chat.message','chat.message_delete','chat.clear','chat.clear_user_messages','follow','subscribe','subscription.gift','subscription.message','cheer','raid']:
         cond={'broadcaster_user_id':uid}
         if name=='follow':cond['moderator_user_id']=uid
-        if name=='chat.message':cond['user_id']=uid
+        if name.startswith('chat.'):cond['user_id']=uid
         if name=='raid':cond={'to_broadcaster_user_id':uid}
         data=dict(type='channel.'+name,version='2' if name=='follow' else '1',condition=cond,transport=dict(method='websocket',session_id=sid))
         try:await asyncio.to_thread(api,'eventsub/subscriptions',None,data,'POST')
@@ -221,7 +229,10 @@ if __name__=='__main__':
             fixture('chat.message','4',channel_points_custom_reward_id='x')
             fixture('chat.message','5',source_broadcaster_user_id='2')
             fixture('chat.message','6',message={'text':'!!! hello'},chatter_user_login='viewer',badges=[])
-            assert output==[dict(kind='follow',amount=1),dict(kind='gift',amount=5),dict(chat='!!! hello',user='viewer',mod=False)]
+            assert output==[dict(kind='follow',amount=1),dict(kind='gift',amount=5),dict(chat='!!! hello',clean='!!! hello',user='viewer',mod=False,sub=False,vip=False,id='')]
+            fixture('chat.message_delete','7',message_id='abc')
+            fixture('chat.clear_user_messages','8',target_user_login='viewer')
+            assert output[-2:]==[{'deleted':'abc'},{'purged':'viewer'}]
             requests=[]
             def mock_api(route,query=None,body=None,method='GET',**kw):
                 requests.append((route,query,body,method))

@@ -43,7 +43,7 @@ static QByteArray pcm(const QString &text,const QString &voice,int seconds,int v
        FAILED(speaker->SetOutput(stream.Get(),FALSE)))return {};
     voices(voice,speaker.Get());
     speaker->SetVolume(static_cast<USHORT>(qBound(0,volume,100)));
-    if(FAILED(speaker->Speak(text.left(400).toStdWString().c_str(),SPF_IS_NOT_XML,nullptr)))return {};
+    if(FAILED(speaker->Speak(text.left(500).toStdWString().c_str(),SPF_IS_NOT_XML,nullptr)))return {};
     LARGE_INTEGER zero{};
     if(FAILED(memory->Seek(zero,STREAM_SEEK_SET,nullptr)))return {};
     QByteArray result(48000*qBound(1,seconds,120),0);
@@ -99,7 +99,18 @@ struct Player {
         const QJsonObject req{{"text",job.first},{"voice",silero().value(job.second)}};
         if(neural.write(QJsonDocument(req).toJson(QJsonDocument::Compact)+'\n')<0)failed();
     }
-    QQueue<QPair<QString,QString>> queue;
+    struct Utterance {QString text,voice,id,user;qint64 after;};
+    QQueue<Utterance> queue;
+    QString currentId,currentUser;
+    int capacity=30;
+    void moderate(QString id,QString login,bool all){
+        auto matches=[&](QString msg,QString user){
+            return !user.isEmpty()&&(all||(!id.isEmpty()&&id==msg)||(!login.isEmpty()&&login==user));
+        };
+        for(int i=int(queue.size())-1;i>=0;--i)
+            if(matches(queue.at(i).id,queue.at(i).user))queue.removeAt(i);
+        if(matches(currentId,currentUser))stop(false);
+    }
     QByteArray samples;
     QStringList available;
     QString error;
@@ -118,11 +129,12 @@ struct Player {
         return name;
     }
     void stop(bool clear){
-        ++epoch;samples.clear();offset=0;timestamp=0;
+        ++epoch;currentId.clear();currentUser.clear();samples.clear();offset=0;timestamp=0;
         if(clear)queue.clear();
     }
-    void enqueue(QString text,QString voice){
-        if(!text.trimmed().isEmpty()&&queue.size()<30)queue.enqueue(qMakePair(text.trimmed().left(400),voice));
+    void enqueue(QString text,QString voice,QString id={},QString user={},int delay=0){
+        if(!text.trimmed().isEmpty()&&queue.size()<capacity)
+            queue.enqueue(Utterance{text.trimmed().left(500),voice,id,user,QDateTime::currentMSecsSinceEpoch()+qint64(delay)*1000});
         if(!clock.isActive())clock.start(20);
     }
     void tick(){
@@ -131,8 +143,11 @@ struct Player {
         const auto name=output();
         if(name.isEmpty()){stop(true);error=QStringLiteral("Добавьте KR4V3R TTS на активную сцену");return;}
         if(samples.isEmpty()){
+            if(queue.head().after>QDateTime::currentMSecsSinceEpoch())return;
             busy=true;
-            const auto job=queue.dequeue();
+            const auto msg=queue.dequeue();
+            currentId=msg.id;currentUser=msg.user;
+            const auto job=qMakePair(msg.text,msg.voice);
             if(silero().contains(job.second)){synthesize(job);return;}
             QThreadPool::globalInstance()->start([this,job,duration=limit,vol=volume,ticket=epoch](){
                 const auto data=pcm(job.first,job.second,duration,vol);

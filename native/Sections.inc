@@ -222,6 +222,17 @@ auto openNativeSection=[this,openPage,studioOverlay](QProcess *worker,QString ke
                 auto k=field.value("key").toString();
                 auto v=field.value("value");
                 auto choices=field.value("options").toObject();
+                if(key=="clips"&&k=="micName"){
+                    choices.insert("",QStringLiteral("Выберите источник звука"));
+                    if(!v.toString().isEmpty())choices.insert(v.toString(),v);
+                    obs_enum_sources([](void *ctx,obs_source_t *src){
+                        if(obs_source_get_output_flags(src)&OBS_SOURCE_AUDIO){
+                            const auto label=QString::fromUtf8(obs_source_get_name(src));
+                            static_cast<QJsonObject *>(ctx)->insert(label,label);
+                        }
+                        return true;
+                    },&choices);
+                }
                 if(key!="goals"||id.isEmpty())values->insert(k,v);
                 QWidget *widget=nullptr;
                 if(!choices.isEmpty()){

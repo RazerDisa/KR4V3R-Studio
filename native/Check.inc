@@ -127,6 +127,18 @@ if(qEnvironmentVariable("KR4V3R_UI_CHECK")=="1"){
         auto wave=QByteArray::fromHex("524946462600000057415645666d74201000000001000100c05d000080bb0000020010006461746102000000e803");
         if(StudioSpeech::silero().size()==5&&StudioSpeech::decodeSpeech(wave,1,50)==QByteArray::fromHex("f401")&&
            StudioSpeech::decodeSpeech(wave.left(45),1,100).isEmpty())blog(LOG_INFO,"Studio native neural voice PCM conversion verified");
+        {
+            StudioSpeech::Player testQueue;
+            testQueue.enqueue("one",{},"1","user",5);
+            testQueue.enqueue("two",{},"2","second",5);
+            testQueue.enqueue("host",{});
+            testQueue.moderate("1",{},false);
+            const bool kept=testQueue.queue.size()==2&&testQueue.queue.head().id=="2";
+            testQueue.moderate({}, {},true);
+            if(kept&&testQueue.queue.size()==1&&testQueue.queue.head().text=="host")
+                blog(LOG_INFO,"Studio native speech moderation verified");
+            testQueue.stop(true);
+        }
         const auto voices=StudioSpeech::player().windowsVoices;
         if(!voices.isEmpty()){
             const auto buffer=StudioSpeech::pcm("Studio test",voices.first(),4,80);

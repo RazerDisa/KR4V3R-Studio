@@ -67,11 +67,23 @@ static QJsonArray serviceCards(const QString &page,const QJsonObject &state)
         fields.append(setting("prefix",QStringLiteral("Префикс")));
         fields.append(setting("voiceCommand",QStringLiteral("Команда голоса")));
         if(state.value("native").toBool()){
-            fields.append(setting("userCooldown",QStringLiteral("Пауза на зрителя, с"),0,600));
+            auto access=setting("accessLevel",QStringLiteral("Кому доступна озвучка"));
+            access["options"]=QJsonObject{{"everyone",QStringLiteral("Всем")},{"mods",QStringLiteral("Модераторам и стримеру")},{"subs",QStringLiteral("Подписчикам и модераторам")},{"vip",QStringLiteral("VIP и модераторам")}};
+            fields.append(access);
+            fields.append(setting("userCooldown",QStringLiteral("Пауза на зрителя, с"),0,3600));
+            fields.append(setting("globalCooldown",QStringLiteral("Общая пауза, с"),0,600));
+            fields.append(setting("modsBypassCooldown",QStringLiteral("Модераторы без паузы")));
+            fields.append(setting("maxQueue",QStringLiteral("Лимит очереди"),1,200));
+            fields.append(setting("delaySeconds",QStringLiteral("Задержка до озвучки, с"),0,120));
+            fields.append(setting("syncModeration",QStringLiteral("Отменять удалённые сообщения")));
+            fields.append(setting("readUsername",QStringLiteral("Произносить ник")));
+            fields.append(setting("removeLinks",QStringLiteral("Заменять адреса словом «ссылка»")));
+            fields.append(setting("removeEmotes",QStringLiteral("Убирать эмоуты Twitch")));
+            fields.append(setting("bannedWords",QStringLiteral("Блокировать фразы через запятую")));
             fields.append(setting("messageLimit",QStringLiteral("Лимит символов"),1,500));
             fields.append(setting("excludedUsers",QStringLiteral("Игнорировать ники через запятую")));
         }
-        fields.append(setting("maxDuration",QStringLiteral("Длительность, с")));
+        fields.append(setting("maxDuration",QStringLiteral("Длительность, с"),3,120));
         const auto queue=state.value("queue").toInt(),players=state.value("players").toInt();
         card(QStringLiteral("Очередь · %1    Плееры · %2").arg(queue).arg(players),{},
             {action("togglePause",state.value("paused").toBool()?QStringLiteral("Продолжить"):QStringLiteral("Пауза")),
@@ -85,9 +97,15 @@ static QJsonArray serviceCards(const QString &page,const QJsonObject &state)
         voice["key"]="voiceId";
         card(QStringLiteral("Проверка в эфире"),{field("text",QStringLiteral("Фраза"),""),voice},{action("say",QStringLiteral("В очередь"))});
     }else if(page=="deck"){
+        if(state.value("native").toBool())card(QStringLiteral("Пульт Studio"),{},{action("edit",QStringLiteral("Новая кнопка"))});
         for(auto item:state.value("macros").toArray()){
             auto m=item.toObject();
-            card(m.value("name").toString(),{},{action("run",QStringLiteral("Выполнить"))},m.value("id").toString());
+            QJsonArray actions{action("run",QStringLiteral("Выполнить"))};
+            if(state.value("native").toBool()){
+                actions.append(action("edit",QStringLiteral("Изменить")));
+                if(m.value("custom").toBool())actions.append(action("remove",QStringLiteral("Удалить версию Studio")));
+            }
+            card(m.value("name").toString()+"  "+m.value("key").toString(),{},actions,m.value("id").toString());
         }
     }else if(page=="donate"){
         for(auto item:state.value("goals").toArray()){
