@@ -272,3 +272,37 @@ app.write_text(s,encoding='utf8')
 
 # Studio's local goal overlay handles completion per goal, never per scene.
 (root/'goal.html').write_bytes(Path(__file__).with_name('goal.html').read_bytes())
+
+for f in ['silero.cjs','silero-worker.py']:
+    (root.parent/'lib/tts'/f).write_bytes(Path(__file__).with_name(f).read_bytes())
+for f in ['../lib/tts/settings.js','tts/panel.js']:
+    change(f,"'google', 'piper', 'browser'","'google', 'piper', 'silero', 'browser'")
+change('../lib/tts/tts.js',"  if (voice.engine === 'browser') return null;", """  if (voice.engine === 'silero') return require('./silero.cjs')(text,voice.voice);
+  if (voice.engine === 'browser') return null;""")
+change('tts/index.html','<details class="card fold" id="voicesCard">','''<section class="card">
+<h2>Голоса для зрителей</h2>
+<p class="hint">Общий каталог Studio. Настройки канала и личные данные в ссылку не входят.</p>
+<input readonly id="studioCatalog" style="width:95%" value="https://github.com/RazerDisa/KR4V3R-Studio/blob/redesign/0.8.0/VOICES.md">
+<button type="button" id="copyCatalog">Копировать ссылку</button>
+<h3>Silero • 5 русских голосов</h3>
+<p>Айдар, Бая, Ксения, Ксения 2 и Евгений. Для локального синтеза установите Python 3.12 x64 и запустите Install-Silero.cmd из папки Studio. Проверьте условия использования модели перед эфиром.</p>
+<button type="button" id="addSilero">Добавить набор Silero</button>
+</section>
+<details class="card fold" id="voicesCard">''')
+change('tts/panel.js',"  $('#addVoiceBtn').onclick", """  $('#copyCatalog').onclick=async()=>{
+    const field=$('#studioCatalog');
+    field.select();
+    try {await navigator.clipboard.writeText(field.value);toast('Ссылка скопирована')}
+    catch {toast(document.execCommand('copy')?'Ссылка скопирована':'Нажмите Ctrl+C')}
+  };
+  $('#addSilero').onclick=()=>{
+    if(!S?.voices)return toast('Дождитесь подключения');
+    if(voicesDraft)return toast('Сначала сохраните таблицу голосов');
+    const used=new Set(S.voices.flatMap(v=>[v.id,...(v.aliases||[])]));
+    const list=[["айдар","aidar"],["бая","baya"],["ксения","kseniya"],["ксения2","xenia"],["евгений","eugene"]].filter(([id,name])=>!used.has(id)&&!used.has(name));
+    if(!list.length)return toast('Имена уже есть в библиотеке');
+    update({voices:[...S.voices,...list.map(([id,voice])=>({id,voice,engine:'silero',aliases:[voice],rate:0,pitch:0,effect:'none',enabled:true}))]});
+    $('#voicesCard').open=true;
+    toast('Отправлено на добавление: '+list.length+' из 5. Занятые имена пропущены.');
+  };
+  $('#addVoiceBtn').onclick""")

@@ -1,10 +1,31 @@
-name: Check official voice model
+name: Test five Silero speakers
 on:
   push:
-    paths: ['.github/workflows/voice-check.yml']
-permissions: {}
+    paths: ['.github/workflows/voice-check.yml','native/silero*','native/Install-Silero.cmd']
+permissions:
+  contents: read
 jobs:
-  digest:
-    runs-on: ubuntu-latest
+  voices:
+    runs-on: windows-2022
+    timeout-minutes: 18
     steps:
-      - run: curl --fail --retry 2 --max-time 120 https://models.silero.ai/models/tts/ru/v4_ru.pt -o voice.pt && sha256sum voice.pt && unzip -tq voice.pt
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: ./native/Install-Silero.cmd
+      - shell: pwsh
+        run: |
+          @'
+          const synth=require('./native/silero.cjs');
+          (async()=>{
+            const samples=new Set();
+            for(const speaker of ['aidar','baya','kseniya','xenia','eugene']){
+              const buf=await synth('Привет, как дела?',speaker);
+              if(buf.length<5000)throw Error('short audio');
+              samples.add(require('crypto').createHash('sha256').update(buf).digest('hex'));
+              console.log(speaker,buf.length);
+            }
+            if(samples.size!==5)throw Error('duplicate audio');
+            process.exit(0);
+          })().catch(e=>{console.error(e);process.exit(1)});
+          '@ | node
