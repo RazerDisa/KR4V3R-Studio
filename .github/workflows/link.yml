@@ -19,8 +19,11 @@ jobs:
         with:
           name: KR4V3R-Link-Windows-x64
           path: package/Link/
-      - name: Identify official DistroAV portable package
+      - name: Validate optional DistroAV package
         shell: pwsh
         run: |
-          $release = Invoke-RestMethod https://api.github.com/repos/DistroAV/DistroAV/releases/tags/6.2.2
-          $release.assets | Where-Object name -match 'windows' | ForEach-Object { Write-Host $_.name $_.digest }
+          curl.exe -fsSL --retry 2 https://github.com/DistroAV/DistroAV/releases/download/6.2.2/distroav-6.2.2-windows-x64-portable.zip -o distro.zip
+          if ((Get-FileHash distro.zip).Hash -ne 'fae95a46683c7326c14dcc1d8c2782e4f0b510db99e0ea423e6a07142c3ceb6b') { throw 'Unexpected DistroAV package' }
+          tar -tf distro.zip | Select-Object -First 16
+          tar -tf distro.zip | Select-String '\.dll$|en-US.ini|licenses'
+          exit 0
