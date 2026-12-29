@@ -17,6 +17,12 @@ for (int i = 0; i < 2; ++i) {
     servicesStudio->addWidget(automatic, 3*i+1, 0,1,2);
     servicesStudio->addWidget(updateInfo, 3*i+2, 0,1,2);
     auto *worker = new QProcess(body);
+    if(moduleName=="panel"){
+        auto environment=QProcessEnvironment::systemEnvironment();
+        environment.insert("STUDIO_COUNTERS","1");
+        worker->setProcessEnvironment(environment);
+        StudioEngine::counters().attach(worker);
+    }
     worker->setObjectName("StudioLocal"+moduleName);
     toggle->setObjectName("StudioStart"+moduleName);
     const auto baseDir = QCoreApplication::applicationDirPath() + "/../../services/";
@@ -91,7 +97,7 @@ for (int i = 0; i < 2; ++i) {
             obs_enum_sources([](void *data,obs_source_t *src){
                 if(QByteArray(obs_source_get_unversioned_id(src))!="browser_source")return true;
                 OBSDataAutoRelease cfg=obs_source_get_settings(src);
-                if(QByteArray(obs_data_get_string(cfg,"url"))!="http://127.0.0.1:3000/glass/index.html")return true;
+                if(QByteArray(obs_data_get_string(cfg,"url")).split('?').first()!="http://127.0.0.1:3000/glass/index.html")return true;
                 *static_cast<bool *>(data)=true;
                 return false;
             },&glass);
@@ -104,6 +110,13 @@ for (int i = 0; i < 2; ++i) {
     connect(worker, &QProcess::readyReadStandardOutput, body, [worker, status, updateInfo]() {
         while (worker->canReadLine()) {
             const auto response = worker->readLine().trimmed();
+            if(worker->objectName()=="StudioLocalpanel"&&response.startsWith("COUNTERS ")){
+                const auto msg=QJsonDocument::fromJson(response.mid(9)).object();
+                const auto page=msg.value("page").toString();
+                const auto params=msg.value("p").toObject();
+                StudioEngine::counters().run(page,msg.value("op").toString(),params.value(page=="timers"?"timerId":"goalId").toString(),params,msg.value("seq").toInt());
+                continue;
+            }
             if(response.startsWith("SECTION ")){
                 const auto bytes=response.mid(8);
                 const auto id=QJsonDocument::fromJson(bytes).object().value("page").toString();
@@ -135,7 +148,7 @@ for (int i = 0; i < 2; ++i) {
                 if(worker->objectName()=="StudioLocalpanel")obs_enum_sources([](void *,obs_source_t *src){
                     if(QByteArray(obs_source_get_unversioned_id(src))!="browser_source")return true;
                     OBSDataAutoRelease cfg=obs_source_get_settings(src);
-                    if(QByteArray(obs_data_get_string(cfg,"url"))=="http://127.0.0.1:3000/glass/index.html")
+                    if(QByteArray(obs_data_get_string(cfg,"url")).split('?').first()=="http://127.0.0.1:3000/glass/index.html")
                         {
                             auto *props=obs_source_properties(src);
                             if(props){

@@ -14,7 +14,8 @@ delete process.env.PORT;
 delete process.env.HOST;
 const bundled=path.join(base,mode);
 const enabled=process.argv[3]!=='bundled';
-const selected=choose(bundled,mode,enabled);
+let selected=choose(bundled,mode,enabled);
+if(mode==='panel'&&process.env.STUDIO_COUNTERS==='1'&&!fs.existsSync(path.join(selected.folder,'lib/counter-bridge.js')))selected=choose(bundled,mode,false);
 const moduleUrl=rel=>pathToFileURL(path.join(selected.folder,rel)).href;
 let service, closing = false;
 async function quit() {

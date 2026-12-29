@@ -1,4 +1,18 @@
 if(qEnvironmentVariable("KR4V3R_UI_CHECK")=="1"){
+    if(qEnvironmentVariableIsSet("GITHUB_ACTIONS")){
+        QTemporaryDir temp;
+        if(temp.isValid()){
+            StudioEngine::StudioCounters sample(temp.path());
+            const auto tid=sample.run("timers","add",{},{{"minutes",5},{"start",false}}).value("result").toString();
+            sample.run("timers","start",tid);
+            sample.run("timers","pause",tid);
+            sample.run("goals","create",{},{{"name","a"},{"kind","goal"},{"target",2},{"source","subs"}});
+            const auto reached=sample.run("goals","event",{},{{"kind","gift"},{"amount",2}});
+            StudioEngine::StudioCounters restored(temp.path());
+            if(!tid.isEmpty()&&restored.run("timers").value("rows").toArray().at(0).toObject().value("status")=="paused"&&reached.value("events").toArray().size()==1&&restored.run("goals","event",{},{{"kind","sub"}}).value("events").toArray().isEmpty())
+                blog(LOG_INFO,"Studio native counters persisted and reached once");
+        }
+    }
     if(qEnvironmentVariableIsSet("GITHUB_ACTIONS")) QTimer::singleShot(2300,this,[this,railMode,arrangeStudio](){
         showNormal();resize(1536,900);railMode(false);arrangeStudio();
     });

@@ -306,7 +306,7 @@ auto localPanel=[openNativeSection,showEmbedded,body,openStudioDock,openPage,pan
         const QString title=!caption.isEmpty()?caption:category?QStringLiteral("Автокатегория Twitch"):donate?QStringLiteral("Сборы"):QStringLiteral("Озвучка и алерты");
         openNativeSection(worker,key,title,advanced);
     };
-    if(card=="glass"){
+    if(card=="glass"||card=="timers"||card=="goals"){
         if(worker->state()==QProcess::NotRunning)start->click();
         open();return;
     }

@@ -313,3 +313,13 @@ change('../lib/panel-server.js','bus, config, obs, twitch, macros, lanUrls, tts,
           saveConfig();
           broadcast(fullState());
         },""")
+
+(root.parent/'lib/counter-bridge.js').write_bytes(Path(__file__).with_name('CounterBridge.js').read_bytes())
+change('../lib/panel-server.js',"import { Timers } from './timers.js';","""import { Timers } from './timers.js';
+import { NativeTimers, NativeGoals } from './counter-bridge.js';""")
+for kind in ('Timers','Goals'):
+    change('../lib/panel-server.js','new '+kind+'({',"new (process.env.STUDIO_COUNTERS==='1'?Native"+kind+":"+kind+")({")
+    call=kind.lower()+'.action(msg.op, msg.params || {})'
+    change('../lib/panel-server.js',call,'await '+call)
+for call in ('this.timers.update(t.id, { minutes: a.minutes });','this.timers.reset(t.id);'):
+    change('../lib/macros.js',call,'await '+call)

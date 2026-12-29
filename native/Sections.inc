@@ -31,6 +31,12 @@ auto openNativeSection=[this,openPage,studioOverlay](QProcess *worker,QString ke
     auto *receive=new QAction(worker);
     receive->setObjectName("NativeReply_"+key);
     auto request=[studioOverlay,receive,key,worker,status,scroll,reload](QString op,QString id,QJsonObject fields){
+        if(key=="timers"||key=="goals"){
+            const auto response=StudioEngine::counterCards(key,op,id,fields);
+            receive->setData(QJsonDocument(response).toJson(QJsonDocument::Compact));
+            QTimer::singleShot(0,receive,[receive](){receive->trigger();});
+            return;
+        }
         if((key!="glass"||op=="add")&&(!worker->property("ready").toBool()||worker->state()!=QProcess::Running)){
             status->setText(QStringLiteral("Сервис остановлен. Откройте раздел снова."));return;
         }
@@ -93,7 +99,7 @@ auto openNativeSection=[this,openPage,studioOverlay](QProcess *worker,QString ke
         scroll->setEnabled(false);reload->setEnabled(false);
         worker->write(QByteArray("SECTION ")+QJsonDocument(req).toJson(QJsonDocument::Compact)+'\n');
     };
-    if(key!="glass")connect(worker,&QProcess::finished,dock,[scroll,reload,status](int,QProcess::ExitStatus){
+    if(key!="glass"&&key!="timers"&&key!="goals")connect(worker,&QProcess::finished,dock,[scroll,reload,status](int,QProcess::ExitStatus){
         scroll->setEnabled(false);reload->setEnabled(true);status->setText(QStringLiteral("Сервис остановлен"));
     });
     connect(reload,&QPushButton::clicked,dock,[request](){request({},{},{});});
@@ -103,7 +109,7 @@ auto openNativeSection=[this,openPage,studioOverlay](QProcess *worker,QString ke
         reload->setEnabled(true);scroll->setEnabled(true);
         if(data.contains("error")){status->setText(data.value("error").toString());return;}
         const auto cards=data.value("cards").toArray();
-        status->setText(key=="glass"?QStringLiteral("Glass Chat • Qt"):cards.isEmpty()?QStringLiteral("Настройте действия в расширенных настройках"):QStringLiteral("●  Подключено"));
+        status->setText((key=="timers"||key=="goals")&&!data.value("cards").toArray().isEmpty()?QStringLiteral("Локально • Studio"):key=="glass"?QStringLiteral("Glass Chat • Qt"):cards.isEmpty()?QStringLiteral("Настройте действия в расширенных настройках"):QStringLiteral("●  Подключено"));
         const int offset=scroll->verticalScrollBar()->value();
         auto *content=new QWidget;
         auto *stack=new QVBoxLayout(content);
