@@ -52,7 +52,12 @@ jobs:
       - run: python native/apply.py upstream
       - run: cmake --preset windows-x64 -DENABLE_WHATSNEW=OFF -DENABLE_UPDATER=OFF -DENABLE_VIRTUALCAM=OFF
         working-directory: upstream
-      - run: cmake --build build_x64 --config RelWithDebInfo --parallel 4
+      - run: |
+          cmake --build build_x64 --config RelWithDebInfo --parallel 4
+          if ($LASTEXITCODE) {
+            # Parallel win-capture subbuilds can contend for the x86 ZERO_CHECK state file.
+            cmake --build build_x64 --config RelWithDebInfo --parallel 1
+          }
         working-directory: upstream
       - run: cmake --install build_x64 --config RelWithDebInfo --prefix ../package
         working-directory: upstream
