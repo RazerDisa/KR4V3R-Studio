@@ -1,0 +1,10 @@
+name: Check official voice model
+on:
+  push:
+    paths: ['.github/workflows/voice-check.yml']
+permissions: {}
+jobs:
+  digest:
+    runs-on: ubuntu-latest
+    steps:
+      - run: curl --fail --retry 2 --max-time 120 https://models.silero.ai/models/tts/ru/v4_ru.pt -o voice.pt && sha256sum voice.pt && unzip -tq voice.pt
