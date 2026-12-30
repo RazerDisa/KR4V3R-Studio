@@ -16,6 +16,8 @@ static QString theme(const QString &wanted,const QString &channel){
 struct Line {QString name,role,time,seed;QImage avatar;};
 class Art {
     double em=0;
+    QString look;
+    bool face=true;
     QImage flower,vine[4];
     static QPolygonF hexagon(double x,double y,double w,double h,double c){
         const double m=y+h/2;
@@ -54,11 +56,14 @@ public:
         const int cut=qMax(0,int(top-.6*em));
         return {page.copy(0,cut,420,720-cut),int(top)-cut,720-foot-int(top)};
     }
-    static constexpr double left=4.45,right=1.15,side=1.55;
-    static double textWidth(double em,double width){return width-(left+right+2*side)*em;}
-    void prepare(double size){
-        if(size==em)return;
-        em=size;ready.clear();
+    static constexpr double right=1.15,side=1.55;
+    double left=4.45;
+    double textWidth(double width) const {return width-(left+right+2*side)*em;}
+    void prepare(double size,const QString &key,bool avatars){
+        if(size!=em||key!=look||avatars!=face)ready.clear();
+        look=key;face=avatars;left=face?4.45:1.6;
+        const bool same=size==em&&!flower.isNull();em=size;
+        if(key!="clover"||same)return;
         auto load=[&](const unsigned char *data,int length,double w,double h){
             return QImage::fromData(data,length,"PNG").scaled(qRound(w*em),qRound(h*em),Qt::IgnoreAspectRatio,Qt::SmoothTransformation).convertToFormat(QImage::Format_ARGB32_Premultiplied);
         };
@@ -93,17 +98,19 @@ public:
         const auto put=[&p](double px,double py,const QImage &pic){p.drawImage(QPoint(qRound(px),qRound(py)),pic);};
         put(vx,vt,vine[0]);put(vr,vt,vine[1]);put(vx,vb,vine[2]);put(vr,vb,vine[3]);
         // Avatar in a double ring
-        const double r=1.375*em;const QPointF mid(.95*em+r,y+.15*em+r);
-        for(int i=3;i>0;--i){p.setPen(QPen(QColor(124,255,138,22),.18*em*i));p.setBrush(Qt::NoBrush);p.drawEllipse(mid,r+.15*em,r+.15*em);}
-        p.setPen(QPen(QColor(124,255,138,140),.07*em));p.setBrush(QColor(4,8,5,230));p.drawEllipse(mid,r+.17*em,r+.17*em);
-        QRadialGradient light(mid-QPointF(0,.3*r),1.3*r);light.setColorAt(0,QColor(38,82,44));light.setColorAt(1,QColor(5,10,6));
-        p.setPen(Qt::NoPen);p.setBrush(light);p.drawEllipse(mid,r,r);
-        if(m.avatar.isNull()){
-            p.setFont(mono(1.15*em));p.setPen(accent);p.drawText(QRectF(mid.x()-r,mid.y()-r,2*r,2*r),Qt::AlignCenter,m.name.left(1).toUpper());
-        }else{
-            p.save();QPainterPath mask;mask.addEllipse(mid,r,r);p.setClipPath(mask);p.drawImage(QRectF(mid.x()-r,mid.y()-r,2*r,2*r),m.avatar);p.restore();
+        if(face){
+            const double r=1.375*em;const QPointF mid(.95*em+r,y+.15*em+r);
+            for(int i=3;i>0;--i){p.setPen(QPen(QColor(124,255,138,22),.18*em*i));p.setBrush(Qt::NoBrush);p.drawEllipse(mid,r+.15*em,r+.15*em);}
+            p.setPen(QPen(QColor(124,255,138,140),.07*em));p.setBrush(QColor(4,8,5,230));p.drawEllipse(mid,r+.17*em,r+.17*em);
+            QRadialGradient light(mid-QPointF(0,.3*r),1.3*r);light.setColorAt(0,QColor(38,82,44));light.setColorAt(1,QColor(5,10,6));
+            p.setPen(Qt::NoPen);p.setBrush(light);p.drawEllipse(mid,r,r);
+            if(m.avatar.isNull()){
+                p.setFont(mono(1.15*em));p.setPen(accent);p.drawText(QRectF(mid.x()-r,mid.y()-r,2*r,2*r),Qt::AlignCenter,m.name.left(1).toUpper());
+            }else{
+                p.save();QPainterPath mask;mask.addEllipse(mid,r,r);p.setClipPath(mask);p.drawImage(QRectF(mid.x()-r,mid.y()-r,2*r,2*r),m.avatar);p.restore();
+            }
+            p.setPen(QPen(accent,.1*em));p.setBrush(Qt::NoBrush);p.drawEllipse(mid,r,r);
         }
-        p.setPen(QPen(accent,.1*em));p.setBrush(Qt::NoBrush);p.drawEllipse(mid,r,r);
         // Name, role and time
         const double tx=x+side*em,ty=y+.7*em;
         p.setFont(nameFont);p.setPen(QColor(0,0,0,170));p.drawText(QPointF(tx,ty+(head+nm.ascent()-nm.descent())/2+.06*em),name);

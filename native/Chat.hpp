@@ -3,6 +3,8 @@
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QTextDocument>
+#include <QTextBlock>
+#include <QTextLayout>
 #include <QTextCursor>
 #include <QTextImageFormat>
 #include <QPainterPath>
@@ -286,31 +288,21 @@ struct Layer final:StudioNative::Painted {
         if(messages.isEmpty())return;
         const int life=qBound(0,cfg.value("lifetime").toInt(30),3600);
         const int count=cfg.value("maxMessages").toInt();
-        const int size=qBound(14,22*qBound(40,cfg.value("fontSize").toInt(100),300)/100,54);
-        struct Theme{const char *bg,*accent;int radius;};
-        static const QHash<QString,Theme> themes{
-            {"glass",{"#263044","#bbdcff",26}},
-            {"aurora",{"#191138","#56fce2",20}},{"manga",{"#181820","#ff565f",2}},
-            {"console",{"#03150c","#42ff79",0}},{"sakura",{"#401d31","#ffa7d4",24}},
-            {"lunar",{"#191939","#ffd579",22}},{"arcade",{"#280d47","#e572ff",4}},
-            {"paper",{"#fcf3dd","#844321",4}},{"ember",{"#331609","#ff924d",9}},
-            {"ocean",{"#04243a","#59cbff",24}},{"minimal",{"#151719","#dadada",8}},
-            {"berry",{"#400e2f","#ff76a4",28}},{"cyber",{"#0b1128","#d2ff46",0}},
-            {"broadcast",{"#112846","#5ea0ff",5}}};
-        const auto key=StudioClover::theme(cfg.value("theme").toString(),cfg.value("channel").toString());
+        auto key=StudioClover::theme(cfg.value("theme").toString(),cfg.value("channel").toString());
         const bool clover=key=="clover";
-        const auto style=themes.value(key,themes.value("glass"));
         const double em=16*qBound(40,cfg.value("fontSize").toInt(100),175)/100.;
-        if(clover)art.prepare(em);
-        QColor bg(QString::fromLatin1(style.bg)),accent(QString::fromLatin1(style.accent));
-        bg.setAlpha(key=="glass"?170:226);
+        if(!clover)key=QString::fromLatin1(StudioChatArt::look(key)->key);
+        const double unit=em/24;                    // of the drawing of the other looks
+        const bool faces=cfg.value("showAvatars").toBool(true);
+        art.prepare(em,key,faces);
         QImage canvas(420,720,QImage::Format_ARGB32_Premultiplied);
         canvas.fill(Qt::transparent);
         QPainter p(&canvas);p.setRenderHint(QPainter::Antialiasing);
-        QFont font(key=="console"?QStringLiteral("Consolas"):QStringLiteral("Segoe UI"));
-        if(clover)font.setFamilies({QStringLiteral("Manrope"),QStringLiteral("Segoe UI")});
-        int bottom=clover?720-qRound(.35*em):717,shown=0;
-        if(clover)art.used.clear();
+        QFont font;
+        font.setFamilies(clover?QStringList{QStringLiteral("Manrope"),QStringLiteral("Segoe UI")}:StudioChatArt::family(key));
+        font.setPixelSize(qRound(em));p.setFont(font);
+        int bottom=clover?720-qRound(.35*em):720,shown=0;
+        art.used.clear();
         for(auto it=messages.crbegin();it!=messages.crend()&&bottom>50;++it){
             if(count>0&&shown>=count)break;
             if(life>0){
@@ -318,23 +310,19 @@ struct Layer final:StudioNative::Painted {
                 if(until<=now)break;
                 expiry=until;
             }
-            QString tileKey;
-            const auto face=clover&&cfg.value("showAvatars").toBool(true)?pictures.value("@"+it->login):QImage();
-            if(clover){
-                tileKey=it->id+it->login+it->text+(face.isNull()?"-":"+")+(cfg.value("showTime").toBool()?"t":"");
-                if(cfg.value("showEmotes").toBool(true))for(const auto &word:it->text.split(' '))tileKey+=pictures.contains(":"+word)?'1':'0';
-                if(const auto old=art.ready.constFind(tileKey);old!=art.ready.cend()){
-                    const int top=art.place(p,*old,bottom);
-                    if(top<0)break;
-                    art.used.insert(tileKey,*old);bottom=top;++shown;continue;
-                }
+            const auto face=faces?pictures.value("@"+it->login):QImage();
+            auto tileKey=it->id+it->login+it->text+(face.isNull()?"-":"+")+(cfg.value("showTime").toBool()?"t":"");
+            if(cfg.value("showEmotes").toBool(true))for(const auto &word:it->text.split(' '))tileKey+=pictures.contains(":"+word)?'1':'0';
+            if(const auto old=art.ready.constFind(tileKey);old!=art.ready.cend()){
+                const int top=art.place(p,*old,bottom);
+                if(top<0)break;
+                art.used.insert(tileKey,*old);bottom=top;++shown;continue;
             }
-            font.setPixelSize(clover?qRound(em):size);font.setBold(false);p.setFont(font);
             QTextDocument doc;
-            doc.setDocumentMargin(0);doc.setDefaultFont(font);doc.setTextWidth(clover?StudioClover::Art::textWidth(em,420):378);
+            doc.setDocumentMargin(0);doc.setDefaultFont(font);doc.setTextWidth(clover?art.textWidth(420):StudioChatArt::Pen::textRoom(unit,faces)*unit);
             QTextCursor cursor(&doc);
             QTextCharFormat format;
-            format.setForeground(key=="paper"?QColor("#241b17"):clover?QColor("#effff0"):QColor(Qt::white));
+            format.setForeground(clover?QColor("#effff0"):StudioChatArt::textColor(key));
             const auto words=it->text.split(' ');
             int number=0;
             for(const auto &word:words){
@@ -343,44 +331,30 @@ struct Layer final:StudioNative::Painted {
                 if(icon.isNull()){cursor.insertText(word,format);continue;}
                 const auto ref=QString("studio-image:%1").arg(number);
                 doc.addResource(QTextDocument::ImageResource,QUrl(ref),icon);
-                QTextImageFormat img;img.setName(ref);const double tall=clover?1.6*em:size+5.;
+                QTextImageFormat img;img.setName(ref);const double tall=1.6*em;
                 img.setHeight(tall);img.setWidth(qMin(120.,tall*icon.width()/icon.height()));
                 cursor.insertImage(img);
             }
             const auto bodyHeight=qMin(5*p.fontMetrics().height(),int(std::ceil(doc.size().height())));
-            if(clover){
-                StudioClover::Line line{it->name,it->role,cfg.value("showTime").toBool()?QDateTime::fromMSecsSinceEpoch(it->at).toString("HH:mm"):QString(),it->id+it->login,
-                    face};
-                const auto tile=art.draw(line,doc,bodyHeight);
-                const int top=art.place(p,tile,bottom);
-                if(top<0)break;
-                art.used.insert(tileKey,tile);bottom=top;++shown;continue;
+            const auto time=cfg.value("showTime").toBool()?QDateTime::fromMSecsSinceEpoch(it->at).toString("HH:mm"):QString();
+            StudioClover::Art::Tile tile;
+            if(clover)tile=art.draw({it->name,it->role,time,it->id+it->login,face},doc,bodyHeight);
+            else{
+                int lines=0;
+                for(auto block=doc.begin();block.isValid();block=block.next())lines+=block.layout()->lineCount();
+                StudioChatArt::Pen measure(p,unit,key);
+                const int high=int(std::ceil(measure.height(bodyHeight/unit)*unit));
+                QImage page(420,high,QImage::Format_ARGB32_Premultiplied);page.fill(Qt::transparent);
+                QPainter ink(&page);ink.setRenderHint(QPainter::Antialiasing);
+                StudioChatArt::Pen(ink,unit,key).draw({it->name,it->role,time,face,faces},doc,bodyHeight/unit,qMin(5,lines));ink.end();
+                tile={page,0,high};
             }
-            const int h=bodyHeight+size+38;
-            if(bottom<h+2)break;
-            const int y=bottom-h;
-            p.setPen(QPen(accent,1.5));p.setBrush(bg);p.drawRoundedRect(QRectF(3,y,414,h),style.radius,style.radius);
-            p.setPen(key=="paper"?QColor("#241b17"):QColor(Qt::white));
-            p.save();p.translate(21,y+size+24);p.setClipRect(0,0,378,bodyHeight);
-            doc.drawContents(&p,QRectF(0,0,378,bodyHeight));p.restore();
-            font.setBold(true);font.setPixelSize(qMax(14,size-3));p.setFont(font);p.setPen(accent);
-            auto title=it->name;
-            if(cfg.value("showTime").toBool())title=QDateTime::fromMSecsSinceEpoch(it->at).toString("HH:mm  ")+title;
-            int inset=0;
-            if(cfg.value("showAvatars").toBool(true)){
-                const auto avatar=pictures.value("@"+it->login);
-                QRectF place(20,y+9,size+9,size+9);inset=size+18;
-                p.save();QPainterPath mask;mask.addEllipse(place);p.setClipPath(mask);
-                if(avatar.isNull()){
-                    p.fillRect(place,accent);p.setPen(bg);p.drawText(place,Qt::AlignCenter,it->login.left(1).toUpper());
-                }else p.drawImage(place,avatar);
-                p.restore();
-            }
-            p.drawText(QRect(21+inset,y+9,378-inset,size+10),Qt::AlignVCenter|Qt::AlignLeft,p.fontMetrics().elidedText(title,Qt::ElideRight,378-inset));
-            bottom=y-10;++shown;
+            const int top=art.place(p,tile,bottom);
+            if(top<0)break;
+            art.used.insert(tileKey,tile);bottom=top;++shown;
         }
         p.end();
-        if(clover)art.ready.swap(art.used);
+        art.ready.swap(art.used);
         if(!shown)return;
         picture=canvas;fresh=true;visible=true;
     }
