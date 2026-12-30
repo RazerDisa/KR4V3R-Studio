@@ -32,3 +32,6 @@ try {
     & $exe voice 48000 клип --test
     if ($LASTEXITCODE) {throw 'Native Vosk test failed'}
 } finally {Pop-Location}
+
+& ./native/silero/build.ps1
+if ($LASTEXITCODE) {throw "Native voices failed"}

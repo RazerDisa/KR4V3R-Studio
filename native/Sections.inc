@@ -36,7 +36,12 @@ auto openNativeSection=[this,openPage,studioOverlay](QProcess *worker,QString ke
             auto *copy=new QPushButton(QStringLiteral("Скопировать команды для зрителей"),&dialog);
             connect(copy,&QPushButton::clicked,list,[list](){list->selectAll();list->copy();});
             stack->addWidget(copy);
-            if(!StudioSpeech::modelInstalled()&&QFileInfo::exists(QCoreApplication::applicationDirPath()+"/../../Install-Silero.cmd")){
+            const auto installer=QCoreApplication::applicationDirPath()+"/../../Install-Voices.exe";
+            if(QFileInfo::exists(installer)){
+                auto *installVoice=new QPushButton(StudioSpeech::nativeModel()?QStringLiteral("Переустановить Silero"):QStringLiteral("Установить 5 голосов Silero"),&dialog);
+                stack->addWidget(installVoice);
+                connect(installVoice,&QPushButton::clicked,&dialog,[installer](){QProcess::startDetached(installer,QStringList{});});
+            }else if(!StudioSpeech::modelInstalled()&&QFileInfo::exists(QCoreApplication::applicationDirPath()+"/../../Install-Silero.cmd")){
                 auto *help=new QLabel(QStringLiteral("Для пяти голосов Silero запустите Install-Silero.cmd в папке Studio. Отдельно устанавливать Python не нужно. После установки нажмите «Обновить»."),&dialog);
                 help->setWordWrap(true);stack->addWidget(help);
                 auto *folder=new QPushButton(QStringLiteral("Открыть папку Studio"),&dialog);stack->addWidget(folder);

@@ -41,7 +41,7 @@
     auto option=[&](QString name,QString key,QString label,QString hint){
         auto *choice=new QCheckBox(label,runtimeBar);
         choice->setObjectName(name);
-        const bool nativeOnly=key=="runtime/noNode"&&!QFileInfo::exists(QCoreApplication::applicationDirPath()+"/../../services/node.exe");
+        const bool nativeOnly=(key=="runtime/noBrowser"&&!QFileInfo::exists(QCoreApplication::applicationDirPath()+"/../../obs-plugins/64bit/obs-browser.dll"))||key=="runtime/noNode"&&!QFileInfo::exists(QCoreApplication::applicationDirPath()+"/../../services/node.exe");
         choice->setChecked(nativeOnly||runtimePrefs.value(key,false).toBool());
         choice->setEnabled(!nativeOnly);
         choice->setToolTip(hint);

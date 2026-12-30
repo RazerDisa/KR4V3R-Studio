@@ -418,7 +418,7 @@ if (qEnvironmentVariable("KR4V3R_UI_CHECK") == "1") {
         musicKey->click();
 
         QTimer::singleShot(500,this,[this,providerBox,musicDock,panel,floatPage,pageHost,songList,renderQueue,songSeek,playlists]() {
-            if (providerBox->isVisible() && providerBox->count()==4)
+            if (providerBox->isVisible() && providerBox->count()==5)
                 grab().save(QStringLiteral("studio-music.png"));
             if(!qEnvironmentVariableIsSet("GITHUB_ACTIONS")||!pageHost->isAncestorOf(musicDock))return;
             renderQueue({{"title","Dock check"},{"uid","test"},{"duration",180},{"position",17},

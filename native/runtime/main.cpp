@@ -59,6 +59,7 @@ static bool matches(QString text, QString regex) {
 #include "update.hpp"
 #include "twitch.hpp"
 #include "voice.hpp"
+#include "neural.hpp"
 int main(int argc, char **argv) {
     QCoreApplication app(argc, argv);
     root = QDir::cleanPath(app.applicationDirPath() + "/../..");
@@ -67,6 +68,7 @@ int main(int argc, char **argv) {
     const auto args = app.arguments().mid(1);
     try {
         const auto cmd = args.value(0);
+        if (cmd == "silero") return Neural::run(args.contains("--test"));
         if (cmd == "transfer") {
             QFile input;
             require(input.open(stdin, QIODevice::ReadOnly));
@@ -100,7 +102,7 @@ int main(int argc, char **argv) {
             return 1;
         } else {
             output({{"error", e.reason}});
-            if (args.value(0) == "tls" || args.value(0) == "voice" || args.value(0) == "test" ||
+            if (args.value(0) == "silero" || args.value(0) == "tls" || args.value(0) == "voice" || args.value(0) == "test" ||
                 args.value(0) == "automation")
                 return 1;
         }

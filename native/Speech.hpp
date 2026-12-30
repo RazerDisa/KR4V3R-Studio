@@ -59,7 +59,12 @@ static const QMap<QString,QString> &silero(){
 }
 static QString modelDir(){return qEnvironmentVariable("LOCALAPPDATA")+"/KR4V3R-Silero/";}
 static QString workerPath(){return QCoreApplication::applicationDirPath()+"/../../services/panel/lib/tts/silero-worker.py";}
+static bool nativeModel(){
+    return QFileInfo::exists(QCoreApplication::applicationDirPath()+"/../../services/silero/kr-voice.dll")&&
+           QFileInfo::exists(qEnvironmentVariable("LOCALAPPDATA")+"/KR4V3R-Voices/v4.jit");
+}
 static bool modelInstalled(){
+    if(nativeModel())return true;
     return QFileInfo::exists(modelDir()+"Scripts/python.exe")&&QFileInfo::exists(modelDir()+"v4_ru.pt")&&QFileInfo::exists(workerPath());
 }
 static QByteArray decodeSpeech(const QByteArray &wave,int seconds,int volume){
@@ -93,10 +98,12 @@ struct Player {
         idle.stop();
         if(!modelInstalled()){busy=false;error=QStringLiteral("Установите голоса Silero");return;}
         submitted=epoch;
-        watchdog.start(60000);
-        if(neural.state()==QProcess::NotRunning)
-            neural.start(modelDir()+"Scripts/python.exe",QStringList{"-I","-u",workerPath()});
-        const QJsonObject req{{"text",job.first},{"voice",silero().value(job.second)}};
+        watchdog.start(90000);
+        if(neural.state()==QProcess::NotRunning){
+            if(nativeModel())neural.start(QCoreApplication::applicationDirPath()+"/studio-runtime.exe",QStringList{"silero"});
+            else neural.start(modelDir()+"Scripts/python.exe",QStringList{"-I","-u",workerPath()});
+        }
+        const QJsonObject req{{"text",job.first},{"voice",silero().value(job.second)},{"seconds",limit}};
         if(neural.write(QJsonDocument(req).toJson(QJsonDocument::Compact)+'\n')<0)failed();
     }
     struct Utterance {QString text,voice,id,user;qint64 after;};

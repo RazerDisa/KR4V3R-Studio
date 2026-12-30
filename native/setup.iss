@@ -28,9 +28,23 @@ UninstallDisplayIcon={app}\KR4V3R-Studio.ico
 DisableProgramGroupPage=yes
 [Languages]
 Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
+#ifdef NativeOnly
+[Types]
+Name: "standard"; Description: "Студия и модуль голосов"
+Name: "web"; Description: "Студия, голоса и веб-источники"
+Name: "compact"; Description: "Только студия"
+Name: "custom"; Description: "Выбор компонентов"; Flags: iscustom
+[Components]
+Name: "core"; Description: "KR4V3R Studio"; Types: standard web compact custom; Flags: fixed
+Name: "voices"; Description: "Голоса Silero (модель загружается отдельно)"; Types: standard web
+Name: "browser"; Description: "Chromium для HTML и внешних плееров"; Types: web
+#endif
 [Files]
 #ifdef NativeOnly
-Source: "..\native-package\*"; DestDir: "{app}"; Excludes: "*.pdb,config\*"; Flags: recursesubdirs createallsubdirs ignoreversion
+Source: "..\native-package\*"; DestDir: "{app}"; Excludes: "*.pdb,config\*,services\silero\*,Install-Voices.exe"; Flags: recursesubdirs createallsubdirs ignoreversion
+Source: "..\native-package\services\silero\*"; DestDir: "{app}\services\silero"; Components: voices; Flags: ignoreversion
+Source: "..\native-package\Install-Voices.exe"; DestDir: "{app}"; Components: voices; Flags: ignoreversion
+Source: "..\native-web\*"; DestDir: "{app}"; Components: browser; Flags: recursesubdirs ignoreversion
 #else
 Source: "..\package\*"; DestDir: "{app}"; Excludes: "*.pdb,config\*"; Flags: recursesubdirs createallsubdirs ignoreversion
 #endif

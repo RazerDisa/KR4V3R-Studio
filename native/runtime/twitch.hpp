@@ -280,6 +280,13 @@ struct Session {
         auto source = item["source_broadcaster_user_id"].toString();
         if (kind.startsWith("channel.chat.") && !source.isEmpty() && source != uid)
             return {};
+        if (kind == "channel.channel_points_custom_reward_redemption.add") {
+            auto song=item["user_input"].toString().trimmed();
+            if(item["broadcaster_user_id"]!=uid || item["status"]!="unfulfilled" || song.isEmpty() || song.size()>160)
+                return {};
+            return {{"localSong",song},{"rewardName",item["reward"].toObject()["title"].toString()},
+                    {"viewer",item["user_login"].toString()}};
+        }
         if (kind == "channel.chat.message_delete")
             return {{"deleted", item.value("message_id")}};
         if (kind == "channel.chat.clear_user_messages")
@@ -320,10 +327,14 @@ struct Session {
             return {};
         return {{"kind", labels.value(kind)}, {"amount", item["total"].toInt(item["bits"].toInt(1))}};
     }
+    bool music=false;
     void subscribe(QString sid) {
-        for (QString name :
-             {"chat.message", "chat.message_delete", "chat.clear", "chat.clear_user_messages", "follow",
-              "subscribe", "subscription.gift", "subscription.message", "cheer", "raid"}) {
+        QStringList names{"chat.message", "chat.message_delete", "chat.clear", "chat.clear_user_messages", "follow",
+              "subscribe", "subscription.gift", "subscription.message", "cheer", "raid"};
+        auto permissions = state["grants"].toArray();
+        if (music && (permissions.contains("channel:manage:redemptions") || permissions.contains("channel:read:redemptions")))
+            names << "channel_points_custom_reward_redemption.add";
+        for (const QString &name : names) {
             Object condition{{"broadcaster_user_id", uid}};
             if (name == "follow")
                 condition["moderator_user_id"] = uid;
@@ -520,6 +531,7 @@ struct Inbox {
 #endif
 inline void run(QStringList args) {
     Session s;
+    s.music=args.contains("--music");
     s.automation = args.value(0) == "automation";
     auto op = args.value(1), slot = args.value(2);
     require(s.automation ? matches(op, "login|extended|resume")
@@ -530,7 +542,7 @@ inline void run(QStringList args) {
     bool fresh = op == "login" || op == "extended";
     if (fresh) {
         require(matches(s.client, "[a-zA-Z0-9]{10,64}"), "account");
-        s.login(s.automation ? scopes + (op == "extended" ? extended : QString())
+        s.login(s.automation ? scopes + (op == "extended" ? extended : s.music ? QString(" channel:read:redemptions") : QString())
                              : QString("channel:read:stream_key"));
     } else {
         try {
@@ -571,6 +583,11 @@ inline void test() {
         return s.event({{"metadata", Object{{"message_id", id}, {"subscription_type", "channel." + name}}},
                         {"payload", Object{{"event", payload}}}});
     };
+    Object request{{"broadcaster_user_id","1"},{"status","unfulfilled"},{"user_input"," Test "},{"reward",Object{{"title","Song"}}}};
+    QString redemption="channel_points_custom_reward_redemption.add";
+    require(event(redemption,"a",request)["localSong"]=="Test" && event(redemption,"a",request).isEmpty());
+    request["broadcaster_user_id"]="2";
+    require(event(redemption,"b",request).isEmpty());
     require(event("follow", "1")["kind"] == "follow" && event("follow", "1").isEmpty());
     require(event("subscribe", "2", {{"is_gift", true}}).isEmpty());
     require(event("subscription.gift", "3", {{"total", 5}})["amount"].toInt() == 5);

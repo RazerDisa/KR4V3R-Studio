@@ -1,12 +1,13 @@
 $ErrorActionPreference = 'Stop'
 $app = Join-Path $env:RUNNER_TEMP 'StudioNative'
 $setup = Resolve-Path native-installer/KR4V3R-Studio-Native-Setup-x64.exe
-$install = Start-Process $setup -Wait -PassThru -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$app`""
+$install = Start-Process $setup -Wait -PassThru -ArgumentList "/TYPE=standard /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$app`""
 if ($install.ExitCode) {throw "Native installation failed: $($install.ExitCode)"}
 foreach ($file in 'bin/64bit/studio-runtime.exe','bin/64bit/obs64.exe','Link/KR4V3R-Link.exe','Install-NDI.cmd','native.build'){
     if (!(Test-Path "$app/$file")) {throw "Missing $file"}
 }
 if ((Test-Path "$app/services/node.exe") -or (Test-Path "$app/services/voice/python.exe")) {throw 'Legacy runtime in Native'}
+if (Get-ChildItem $app -Recurse -File -Include libcef.dll,obs-browser.dll) {throw "Browser in standard install"}
 $env:KR4V3R_UI_CHECK='1'
 $env:KR4V3R_NATIVE_ONLY='1'
 $env:APPDATA="$env:RUNNER_TEMP/empty-obs"

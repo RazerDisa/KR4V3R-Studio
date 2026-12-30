@@ -61,7 +61,9 @@ public:
         if(!login&&!QFile::exists(root+"config/twitch-broadcast/automation.bin"))return;
         if(auth)auth->setText(QStringLiteral("Отключить автоматизацию Twitch"));
         report(QStringLiteral("Подключение Twitch…"));
-        api.start(QCoreApplication::applicationDirPath()+"/studio-runtime.exe",QStringList{"automation",login?(prefs.value("deck/extended",false).toBool()?"extended":"login"):"resume"});
+        QStringList args{"automation",login?(prefs.value("deck/extended",false).toBool()?"extended":"login"):"resume"};
+        if(prefs.value("music/readRewards",false).toBool())args<<"--music";
+        api.start(QCoreApplication::applicationDirPath()+"/studio-runtime.exe",args);
     }
     void clip(int duration=0){
         if(!obs_frontend_streaming_active())return;
@@ -118,7 +120,9 @@ public:
     void recommend(QString login){
         if(QRegularExpression("^[a-z0-9_]{1,25}$").match(login).hasMatch())call("shout",{{"login",login},{"tag",login}});
     }
+    std::function<void(QJsonObject)> musicRequest;
     void handle(QJsonObject m){
+        if(m.contains("localSong")){if(musicRequest)musicRequest(m);return;}
         if(m.contains("code")){
             report(QStringLiteral("Код Twitch • ")+m.value("code").toString());
             QDesktopServices::openUrl(QUrl("https://www.twitch.tv/activate"));return;

@@ -133,6 +133,7 @@ jobs:
       - name: Install and verify Native Studio and Link
         shell: pwsh
         run: |
+          ./native/split-web.ps1
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /DNativeOnly native/setup.iss
           if ($LASTEXITCODE) {throw 'Native installer build failed'}
           $exe = Get-Item native-installer/KR4V3R-Studio-Native-Setup-x64.exe

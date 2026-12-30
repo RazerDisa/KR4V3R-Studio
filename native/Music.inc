@@ -8,7 +8,7 @@ auto *musicLayout=new QVBoxLayout(musicBody);
 musicLayout->setSpacing(8);
 auto addMusicButton=[musicBody,musicLayout](QString title,auto callback){
     auto *btn=new QPushButton(title,musicBody);
-    musicLayout->addWidget(btn);QObject::connect(btn,&QPushButton::clicked,musicBody,callback);
+    musicLayout->addWidget(btn);QObject::connect(btn,&QPushButton::clicked,musicBody,callback);return btn;
 };
 AddDockWidget(musicDock,Qt::RightDockWidgetArea);
 musicDock->hide();
@@ -16,10 +16,10 @@ musicDock->hide();
 auto *musicPrefs = new QSettings(QCoreApplication::applicationDirPath()+"/../../config/studio-music.ini",
                                  QSettings::IniFormat, musicBody);
 const QStringList musicTitles{QStringLiteral("KR4V3R Music"),QStringLiteral("Trula"),
-    QStringLiteral("VseStream"),QStringLiteral("Другой сервис")};
+    QStringLiteral("VseStream"),QStringLiteral("Другой сервис"),QStringLiteral("Моя музыка")};
 auto *providerBox = new QComboBox(musicBody);
 providerBox->addItems(musicTitles);
-providerBox->setCurrentIndex(qBound(0,musicPrefs->value("provider",0).toInt(),3));
+providerBox->setCurrentIndex(qBound(0,musicPrefs->value("provider",StudioEngine::standalone()?4:0).toInt(),4));
 providerBox->setAccessibleName(QStringLiteral("Музыкальный сервис"));
 
 musicLayout->addWidget(providerBox);
@@ -28,14 +28,14 @@ providerHint->setWordWrap(true);
 musicLayout->addWidget(providerHint);
 auto setProvider = [providerHint,musicPrefs](int idx) {
     musicPrefs->setValue("provider",idx);
-    providerHint->setText(idx==0 ?
+    providerHint->setText(idx==4 ? QStringLiteral("Свои файлы без сервера. Для заказа укажите название без расширения. Первый запуск вручную.") : idx==0 ?
         QStringLiteral("Прямое управление очередью работает без открытой панели. Веб-плеер подключается отдельно.") :
         QStringLiteral("Заказы и баллы остаются в выбранном сервисе. Нужен совместимый браузерный плеер. Смена панели не переключает звук."));
 };
 connect(providerBox,&QComboBox::currentIndexChanged,musicBody,setProvider);
 setProvider(providerBox->currentIndex());
 auto openMusicPanelStudio = [this,openStudioDock,providerBox,musicTitles]() {
-    const int idx = providerBox->currentIndex();
+    const int idx = providerBox->currentIndex();if(idx==4)return;
     const QString title = musicTitles.at(idx);
     if (extraBrowserDockNames.contains(title)) {
         openStudioDock(title, QString());
@@ -101,7 +101,7 @@ for(int bus=0;bus<3;++bus){
 }
 musicMix->hide();
 musicPulse->start(750);
-addMusicButton(QStringLiteral("Открыть панель музыки"),openMusicPanelStudio);
+auto *webPanel=addMusicButton(QStringLiteral("Открыть панель музыки"),openMusicPanelStudio);
 auto *reloadMusic=new QPushButton(QStringLiteral("Перезагрузить панель"),musicBody);
 reloadMusic->setToolTip(QStringLiteral("Загрузить текущую версию с сервера. Воспроизведение внутри этой панели может прерваться."));
 musicLayout->addWidget(reloadMusic);
