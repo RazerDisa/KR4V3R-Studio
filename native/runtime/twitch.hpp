@@ -314,14 +314,59 @@ struct Session {
                     api(route, channel, body, id.isEmpty() ? "POST" : "PATCH");
                 }
                 return rewardList();
-            } else if (op == "clip") {
+            } else if (op == "clip" || op == "vodClip") {
+                // A VOD clip ends at the given second of the broadcast, a live one starts now.
                 channel["duration"] = qBound(5, msg["duration"].toInt(30), 60);
-                first(api("clips", channel, {}, "POST"));
-            } else if (op == "marker")
-                api("streams/markers", {},
+                if (!text.trimmed().isEmpty())
+                    channel["title"] = text.trimmed().left(100);
+                if (op == "vodClip") {
+                    require(matches(msg["vod"].toString(), "[0-9]{1,20}") && msg["offset"].toInteger() > 0);
+                    if (!state["grants"].toArray().contains("channel:manage:clips"))
+                        throw Failure{"access", 403};
+                    channel["editor_id"] = uid;
+                    channel["vod_id"] = msg["vod"];
+                    channel["vod_offset"] = msg["offset"];
+                }
+                auto made = first(api(op == "clip" ? "clips" : "videos/clips", channel, {}, "POST"));
+                require(!made["id"].toString().isEmpty());
+                return {{"done", op}, {"tag", tag}, {"id", made["id"]}, {"edit", made["edit_url"].toString()}};
+            } else if (op == "followers") {
+                Object query{{"broadcaster_id", uid}, {"first", 100}}, page;
+                if (auto after = msg["after"].toString(); !after.isEmpty())
+                    query["after"] = after;
+                auto reply = api("channels/followers", query);
+                for (auto v : reply["data"].toArray()) {
+                    auto who = v.toObject();
+                    page[who["user_id"].toString()] = Array{who["user_login"], who["user_name"],
+                        QDateTime::fromString(who["followed_at"].toString(), Qt::ISODate).toMSecsSinceEpoch()};
+                }
+                return {{"done", op}, {"tag", tag}, {"rows", page}, {"after", reply["pagination"].toObject()["cursor"].toString()}};
+            } else if (op == "clipsBetween") {
+                Array rows;
+                for (auto v : api("clips", {{"broadcaster_id", uid}, {"started_at", msg["from"]}, {"ended_at", msg["to"]}, {"first", 100}})["data"].toArray()) {
+                    auto c = v.toObject();
+                    rows.append(Object{{"id", c["id"]}, {"url", c["url"]}, {"title", c["title"]}, {"creator", c["creator_name"]}, {"views", c["view_count"]},
+                                       {"duration", c["duration"]}, {"thumbnail", c["thumbnail_url"]},
+                                       {"at", QDateTime::fromString(c["created_at"].toString(), Qt::ISODate).toMSecsSinceEpoch()}});
+                }
+                return {{"done", op}, {"tag", tag}, {"rows", rows}};
+            } else if (op == "vod") {
+                auto rows = api("videos", {{"user_id", uid}, {"type", "archive"}, {"first", 1}})["data"].toArray();
+                auto last = rows.isEmpty() ? Object{} : rows.first().toObject();
+                return {{"done", op}, {"tag", tag}, {"vod", last["id"].toString()}, {"url", last["url"].toString()}, {"createdAt", last["created_at"].toString()}};
+            } else if (op == "getClip") {
+                require(matches(msg["id"].toString(), "[a-zA-Z0-9_-]{1,120}"));
+                auto rows = api("clips", {{"id", msg["id"]}})["data"].toArray();
+                return {{"done", op}, {"tag", tag}, {"url", rows.isEmpty() ? QString() : rows.first().toObject()["url"].toString()}};
+            } else if (op == "marker") {
+                auto rows = api("streams/markers", {},
                     {{"user_id", uid}, {"description", text.isEmpty() ? "KR4V3R Studio" : text.left(140)}},
-                    "POST");
-            else if (op == "title")
+                    "POST")["data"].toArray();
+                Object result{{"done", op}, {"tag", tag}};
+                if (!rows.isEmpty() && rows.first().toObject()["position_seconds"].isDouble())
+                    result["position"] = rows.first().toObject()["position_seconds"];
+                return result;
+            } else if (op == "title")
                 api("channels", channel, {{"title", text.trimmed().left(140)}}, "PATCH");
             else if (op == "ad") {
                 int length = msg["length"].toInt(30);
@@ -489,6 +534,7 @@ struct Session {
                     {"id", item["message_id"].toString()},
                     {"name", person(item, "chatter_user")},
                     {"user", item.value("chatter_user_login")},
+                    {"owner", item["chatter_user_id"] == uid},
                     {"mod", badges.contains("moderator") || badges.contains("broadcaster")},
                     {"sub", badges.contains("subscriber") || badges.contains("founder")},
                     {"vip", badges.contains("vip")}};
@@ -546,7 +592,7 @@ struct Session {
                 output({{"missing", name}});
             }
         }
-        output({{"connected", state.value("login")}, {"grants", state.value("grants")}});
+        output({{"connected", state.value("login")}, {"uid", uid}, {"grants", state.value("grants")}});
     }
 };
 #ifdef Q_OS_WIN
@@ -734,7 +780,7 @@ inline void run(QStringList args) {
     bool fresh = op == "login" || op == "extended";
     if (fresh) {
         require(matches(s.client, "[a-zA-Z0-9]{10,64}"), "account");
-        s.login(s.automation ? scopes + (s.votes ? QString(" channel:read:polls channel:read:predictions") : QString()) + (op == "extended" ? extended : args.contains("--manage-music") ? QString(" channel:manage:redemptions") : s.music || s.rewards ? QString(" channel:read:redemptions") : QString())
+        s.login(s.automation ? scopes + " channel:manage:clips" + (s.votes ? QString(" channel:read:polls channel:read:predictions") : QString()) + (op == "extended" ? extended : args.contains("--manage-music") ? QString(" channel:manage:redemptions") : s.music || s.rewards ? QString(" channel:read:redemptions") : QString())
                              : QString("channel:read:stream_key"));
     } else {
         try {
@@ -846,6 +892,10 @@ inline void test() {
         auto list=v.action({{"op","rewardSave"},{"title","Boo"},{"cost",0},{"cooldown",60}});
         require(list["rewards"].toArray().first().toObject()["own"].toBool()&&sent["cost"].toInt()==1&&sent["global_cooldown_seconds"].toInt()==60);
         require(v.action({{"op","rewardDelete"}})["failed"]=="rewardDelete");
+        require(v.action({{"op","vodClip"},{"vod","5"},{"offset",90}})["status"].toInt()==403);
+        v.state["grants"]=Array{"channel:manage:clips"};
+        require(v.action({{"op","vodClip"},{"vod","5"},{"offset",90},{"tag","m"}})["id"]=="77"&&calls.last()=="POST videos/clips");
+        require(v.action({{"op","vodClip"},{"vod","x"},{"offset",90}})["failed"]=="vodClip");
         require(v.action({{"op","info"}})["info"].toObject()["live"].toBool());
     }
     Object settle{{"op","musicSettle"},{"channelId","1"},{"requestId","abc"},{"rewardId","9"},{"refund",true}};

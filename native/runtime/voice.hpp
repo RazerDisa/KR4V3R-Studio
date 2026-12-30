@@ -1,4 +1,8 @@
 namespace Voice {
+// Words that name the length of the clip: "клип двадцать секунд", "клип на минуту".
+const QString lengths = QStringLiteral(
+    "на последние секунд секунды секунду минуту минуты полминуты пять шесть семь восемь девять десять пятнадцать "
+    "двадцать тридцать сорок пятьдесят шестьдесят");
 inline bool hit(Object data, QString key) {
     for (auto row : data["result"].toArray()) {
         auto word = row.toObject();
@@ -41,8 +45,13 @@ inline int run(QStringList args) {
         fflush(stdout);
         return 1;
     }
+    auto known = reinterpret_cast<int (*)(Handle, const char *)>(resolve("vosk_model_find_word"));
+    Array grammar{key, "[unk]"};
+    for (const auto &word : lengths.split(' '))
+        if (word != key && known(model, word.toUtf8().constData()) >= 0)
+            grammar.append(word);
     auto rec = reinterpret_cast<Handle (*)(Handle, float, const char *)>(resolve("vosk_recognizer_new_grm"))(
-        model, float(rate), pack(Array{key, "[unk]"}).constData());
+        model, float(rate), pack(grammar).constData());
     require(rec != nullptr);
     auto freeRec = qScopeGuard([&] { releaseRec(rec); });
     reinterpret_cast<void (*)(Handle, int)>(resolve("vosk_recognizer_set_words"))(rec, 1);
@@ -61,9 +70,11 @@ inline int run(QStringList args) {
     while (auto count = fread(pcm, 1, sizeof pcm, stdin)) {
         int state = acceptData(rec, pcm, int(count));
         require(state >= 0);
-        if (state && hit(QJsonDocument::fromJson(result(rec)).object(), key) &&
-            (!cooldown.isValid() || cooldown.elapsed() >= 15000)) {
-            puts("CLIP");
+        if (!state)
+            continue;
+        const auto heard = QJsonDocument::fromJson(result(rec)).object();
+        if (hit(heard, key) && (!cooldown.isValid() || cooldown.elapsed() >= 15000)) {
+            puts(("CLIP " + heard["text"].toString().remove("[unk]").simplified().left(200).toUtf8()).constData());
             fflush(stdout);
             cooldown.start();
         }

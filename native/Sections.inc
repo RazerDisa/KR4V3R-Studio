@@ -207,6 +207,11 @@ auto openNativeSection=[this,openPage,studioOverlay](QProcess *worker,QString ke
             heading->setObjectName("NativeHeading");heading->setTextFormat(Qt::PlainText);
             heading->setWordWrap(true);
             inside->addWidget(heading);
+            if(!card.value("text").toString().isEmpty()){
+                auto *text=new QLabel(card.value("text").toString(),frame);
+                text->setTextFormat(Qt::PlainText);text->setWordWrap(true);text->setTextInteractionFlags(Qt::TextSelectableByMouse);
+                inside->addWidget(text);
+            }
             if(card.contains("left")){
                 auto *clock=new QLabel(frame);
                 inside->addWidget(clock);
@@ -311,7 +316,7 @@ auto openNativeSection=[this,openPage,studioOverlay](QProcess *worker,QString ke
                 auto act=entry.toObject();
                 auto op=act.value("key").toString();
                 auto *btn=new QPushButton(act.value("label").toString(),frame);
-                const bool confirm=op=="manual"||op=="remove"||op=="delete"||op=="clear"||op=="reset"||op=="forget"||op=="removeManual"||op=="designRemove"||op=="commandDelete"||op=="timerDelete"||op=="rewardDelete"||op=="ban"||op=="pollCancel"||op=="predictionCancel"||op=="predictionResolve";
+                const bool confirm=op=="manual"||op=="remove"||op=="delete"||op=="clear"||op=="reset"||op=="forget"||op=="removeManual"||op=="designRemove"||op=="commandDelete"||op=="timerDelete"||op=="rewardDelete"||op=="momentDelete"||op=="momentsClear"||op=="unfollowsClear"||op=="ban"||op=="pollCancel"||op=="predictionCancel"||op=="predictionResolve";
                 if(confirm)btn->setObjectName("NativeRemove");
                 else if(!i)btn->setObjectName("NativePrimary");
                 actions->addWidget(btn,i/3,i%3);++i;

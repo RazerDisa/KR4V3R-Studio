@@ -42,6 +42,9 @@ public:
     StudioAlerts::Alerts alerts{panelData("tts/settings.json")};
     StudioAlerts::Director director;
     StudioChannel::Channel channel;
+    StudioMoments::Moments moments{panelData("moments.json")};
+    StudioStats::Stats stats{panelData("")};
+    QStringList spokenByStudio;                            // own chat messages must not trigger anything
     QTimer stageTick;
     QHash<QString,std::function<void()>> refresh;       // open pages, by section key
     qint64 nextInfo=0;
@@ -107,7 +110,9 @@ public:
         stageTick.setInterval(100);
         connect(&stageTick,&QTimer::timeout,this,[this](){
             const auto now=QDateTime::currentMSecsSinceEpoch();
-            alerts.pulse(now);director.tick(now);
+            alerts.pulse(now);director.tick(now);moments.tick(now);
+            // An open page follows the clip, but never while a note is being typed.
+            if(moments.dirty){moments.dirty=false;if(!qobject_cast<QLineEdit *>(QApplication::focusWidget()))redraw("moments");}
         });
         stageTick.start();
     }
@@ -136,6 +141,7 @@ public:
     void call(QString op,QJsonObject args={}){
         if(api.state()!=QProcess::Running||account.isEmpty()){report(QStringLiteral("Подключите Twitch для автоматизации"));return;}
         args["op"]=op;args["created"]=QDateTime::currentSecsSinceEpoch();
+        if(op=="announce"){spokenByStudio.append(args.value("text").toString().simplified());if(spokenByStudio.size()>20)spokenByStudio.removeFirst();}
         api.write(QJsonDocument(args).toJson(QJsonDocument::Compact)+'\n');
     }
     void start(bool login){
@@ -150,15 +156,44 @@ public:
         if(args.contains("--music")&&prefs.value("music/manage",false).toBool())args<<"--manage-music";
         api.start(QCoreApplication::applicationDirPath()+"/studio-runtime.exe",args);
     }
-    void clip(int duration=0){
-        if(!obs_frontend_streaming_active())return;
-        call("clip",{{"duration",qBound(5,duration?duration:clips.value("clipDuration").toInt(30),60)}});
+    void requestClip(const QString &phrase,const QString &source){
+        StudioMoments::Wish wish;
+        const auto &cfg=moments.settings;
+        wish.phrase=phrase;wish.source=source;wish.clip=cfg.value("clip").toBool();wish.replay=cfg.value("replay").toBool();wish.seconds=cfg.value("clipDuration").toInt();
+        if(!moments.add(wish,QDateTime::currentMSecsSinceEpoch()).isEmpty()){report(QStringLiteral("Просьба клипа записана в «Моменты»"));redraw("moments");}
+    }
+    void prepareMoments(){
+        moments.settings=read("moments",{{"clip",true},{"clipDuration",clips.value("clipDuration").toInt(30)},{"replay",false},{"chat",true},{"liveFallback",true}});
+        moments.call=[this](QString op,QJsonObject args){call(op,args);};
+        moments.online=[this](){return !account.isEmpty()&&api.state()==QProcess::Running;};
+        moments.clocks=[](){
+            auto elapsed=[](obs_output_t *raw)->qint64{
+                OBSOutputAutoRelease output=raw;
+                if(!output||!obs_output_active(output))return -1;
+                video_t *video=obs_output_video(output);
+                const auto rate=video?video_output_get_frame_rate(video):0.;
+                return rate>0?qint64(obs_output_get_total_frames(output)/rate*1000.):-1;
+            };
+            StudioMoments::Clocks now;
+            now.live=obs_frontend_streaming_active();
+            if(now.live)now.stream=elapsed(obs_frontend_get_streaming_output());
+            if(obs_frontend_recording_active())now.record=elapsed(obs_frontend_get_recording_output());
+            return now;
+        };
+        moments.replay=[]()->QString{
+            if(!obs_frontend_replay_buffer_active())return QStringLiteral("буфер повтора выключен");
+            obs_frontend_replay_buffer_save();return {};
+        };
+        stats.call=[this](QString op,QJsonObject args){call(op,args);};
+        stats.onChange=[this](){redraw("stats");};
+        moments.open=[](QString link){QDesktopServices::openUrl(QUrl(link));};
     }
     void message(const QJsonObject &m){
         const auto text=m.value("chat").toString().trimmed(),user=m.value("user").toString();
         if(text.isEmpty()||user.isEmpty()||user.endsWith("bot"))return;
         if(const auto reply=bot.chat(m,QDateTime::currentMSecsSinceEpoch());!reply.isEmpty())call("announce",{{"text",reply}});
         ++messages;
+        if(m.value("owner").toBool()&&moments.settings.value("chat").toBool()&&StudioMoments::asksClip(text)&&!spokenByStudio.contains(text.simplified()))requestClip(text,"chat");
         if(live&&clips.value("enabled").toBool()){
             static const QMap<QString,QRegularExpression> patterns{
                 {"funny",QRegularExpression(QStringLiteral("ахах|хаха|лол|kekw|lmao|😂|🤣"))},
@@ -209,7 +244,10 @@ public:
     std::function<void(QJsonObject)> musicRequest;
     void handle(QJsonObject m){
         if(m.contains("voteCard")){StudioVotes::state().update(m["voteCard"]=="prediction"?1:0,m);return;}
-        if(channel.receive(m)){if(m.contains("info"))bot.context=channel.info;return;}
+        if(moments.receive(m,QDateTime::currentMSecsSinceEpoch()))return;
+        if(stats.receive(m,QDateTime::currentMSecsSinceEpoch()))return;
+        if(channel.receive(m)){if(m.contains("info")){bot.context=channel.info;stats.info(channel.info,QDateTime::currentMSecsSinceEpoch());}return;}
+        stats.event(m,QDateTime::currentMSecsSinceEpoch());
         alerts.event(m,QDateTime::currentMSecsSinceEpoch());
         if(m.contains("redemption"))return;
         if(m.contains("localSong")||m["done"].toString().startsWith("music")||m["failed"].toString().startsWith("music")){if(musicRequest)musicRequest(m);return;}
@@ -218,7 +256,7 @@ public:
             QDesktopServices::openUrl(QUrl("https://www.twitch.tv/activate"));return;
         }
         if(m.contains("connected")){
-            grants=m.value("grants").toArray();account=m.value("connected").toString();nextTotals=0;nextInfo=0;report(QStringLiteral("Twitch подключён"));return;
+            grants=m.value("grants").toArray();account=m.value("connected").toString();stats.channel=m.value("uid").toString();nextTotals=0;nextInfo=0;report(QStringLiteral("Twitch подключён"));return;
         }
         if(m.contains("disconnected")){StudioVotes::clear();account.clear();applied.clear();waiting.clear();report(QStringLiteral("Переподключение Twitch…"));return;}
         if(m.contains("error")){report(QStringLiteral("Ошибка входа Twitch. Повторите подключение."));return;}
@@ -226,6 +264,7 @@ public:
             counters().run("goals","event",{},m);
             if(m.value("kind")=="gift"||m.value("kind")=="cheer")eventScore=qMax(eventScore,qMin(70,m.value("amount").toInt()));
         }
+        if(m.contains("totals"))stats.totals(m.value("totals").toObject(),QDateTime::currentMSecsSinceEpoch());
         if(m.contains("totals"))counters().run("goals","totals",{},m.value("totals").toObject());
         if(m.contains("raid")){
             eventScore=70;
@@ -291,6 +330,7 @@ public:
         meter(!account.isEmpty()&&clips.value("enabled").toBool()&&obs_frontend_streaming_active());
         if(account.isEmpty())return;
         const auto now=QDateTime::currentMSecsSinceEpoch();
+        stats.tick(now,true);
         if(now>=nextTotals){nextTotals=now+120000;call("totals");}
         if(now>=nextInfo){nextInfo=now+60000;call("info");}
         if(const auto text=bot.tick(now);!text.isEmpty())call("announce",{{"text",text}});
@@ -335,9 +375,13 @@ public:
         pending=result.value("pending").toObject();
         if(result.contains("fire")&&live){
             ++count;lastFire=now;
-            if(clips.value("clip").toBool())clip();
-            if(clips.value("marker").toBool())call("marker");
-            if(clips.value("replay").toBool()&&obs_frontend_replay_buffer_active())obs_frontend_replay_buffer_save();
+            static const QMap<QString,QString> titles{{"funny",QStringLiteral("😂 Смешной момент")},{"epic",QStringLiteral("🔥 Эпичный момент")},{"scary",QStringLiteral("😱 Неожиданный момент")},
+                {"sad",QStringLiteral("😢 Грустный момент")},{"hype",QStringLiteral("💬 Чат взорвался")},{"loud",QStringLiteral("🎙 Громкий момент")},{"event",QStringLiteral("🎉 Событие")}};
+            const auto fire=result.value("fire").toObject();
+            StudioMoments::Wish wish;
+            wish.note=titles.value(fire.value("kind").toString());wish.source="";wish.cause={{"kind",fire.value("kind")},{"score",fire.value("score")},{"reason",fire.value("reason")}};
+            wish.clip=clips.value("clip").toBool();wish.marker=clips.value("marker").toBool();wish.replay=clips.value("replay").toBool();wish.seconds=clips.value("clipDuration").toInt(30);wish.rewind=8;
+            moments.add(wish,now);
         }
     }
     explicit Automation(QObject *parent):QObject(parent){
@@ -350,7 +394,8 @@ public:
         category=read("category",{{"enabled",false},{"onlyLive",true},{"gameSeconds",0},{"desktopSeconds",15},{"gameId",""},{"sceneRules",""},{"ignoreApps",""},{"announce",false},{"announceText",QStringLiteral("Категория • {game}")}});
         player.capacity=qBound(1,speech.value("maxQueue").toInt(30),200);player.volume=speech.value("volume").toInt();player.limit=speech.value("maxDuration").toInt();
         prepareAlerts();
-        connect(qApp,&QCoreApplication::aboutToQuit,this,[this](){tick.stop();stageTick.stop();meter(false);});
+        prepareMoments();
+        connect(qApp,&QCoreApplication::aboutToQuit,this,[this](){tick.stop();stageTick.stop();meter(false);moments.store();stats.store();});
         connect(&tick,&QTimer::timeout,this,[this](){step();});tick.start(1000);
         connect(&api,&QProcess::readyReadStandardOutput,this,[this](){while(api.canReadLine())handle(QJsonDocument::fromJson(api.readLine()).object());});
         connect(&api,&QProcess::finished,this,[this](int code,QProcess::ExitStatus){
@@ -373,6 +418,15 @@ public:
         auto &player=StudioSpeech::player();
         if(key=="bot")return bot.section(op,id,fields,[this](QString text){if(account.isEmpty())return false;call("announce",{{"text",text}});return true;},QDateTime::currentMSecsSinceEpoch());
         if(key=="channel")return channel.section(op,id,fields);
+        if(key=="stats")return stats.section(op,id,QDateTime::currentMSecsSinceEpoch(),!account.isEmpty());
+        if(key=="moments"){
+            if(op=="saveClips"){
+                for(auto it=fields.begin();it!=fields.end();++it)if(moments.settings.contains(it.key()))moments.settings.insert(it.key(),it.value());
+                prefs.setValue("moments",QJsonDocument(moments.settings).toJson(QJsonDocument::Compact));prefs.sync();
+            }
+            auto reply=moments.section(op,id,fields,QDateTime::currentMSecsSinceEpoch());
+            moments.dirty=false;return reply;
+        }
         if(key=="alerts"){
             if(op=="load"&&account.isEmpty())return {{"error",QStringLiteral("Подключите Twitch")}};
             player.refresh();
@@ -513,9 +567,10 @@ static QString savedStep(QJsonObject a,bool execute)
         if(t=="moment"&&a.value("replay").toString()=="yes"&&!obs_frontend_replay_buffer_active())return QStringLiteral("Буфер повтора выключен");
         if(!execute)return {};
         if(t=="moment"||t=="clip"){
-            if(!local)runtime.call("marker",{{"text",a.value("text")}});
-            if(t=="clip")runtime.clip(a.value("duration").toVariant().toInt());
-            if(t=="moment"&&a.value("replay").toString()=="yes")obs_frontend_replay_buffer_save();
+            StudioMoments::Wish wish;
+            wish.note=a.value("text").toString();wish.marker=!local;wish.clip=t=="clip";wish.replay=t=="moment"&&a.value("replay").toString()=="yes";
+            if(const int length=a.value("duration").toVariant().toInt();length>0)wish.seconds=length;
+            runtime.moments.add(wish,QDateTime::currentMSecsSinceEpoch());
         }else if(t=="shoutout")runtime.recommend(a.value("login").toString().trimmed().remove('@').toLower());
         else{
             a["choice"]=op;

@@ -68,7 +68,7 @@ class VoiceCapture final : public QObject {
             status->setText(!enabled?QStringLiteral("Голосовые клипы выключены"):
                 unknown?QStringLiteral("Слова нет в словаре. Снимите галочку и выберите другое слово"):
                 failed?QStringLiteral("Ошибка распознавания. Выключите и включите функцию"):
-                !panel?QStringLiteral("Запустите Stream Panel"):
+                !panel&&!standalone()?QStringLiteral("Запустите Stream Panel"):standalone()&&automation().account.isEmpty()?QStringLiteral("Подключите Twitch"):
                 !live()?QStringLiteral("Ожидание эфира"):QStringLiteral("Микрофон недоступен или выключен"));
             return;
         }
@@ -117,9 +117,9 @@ public:
                 else if(line=="READY"){
                     ready=true;
                     status->setText(QStringLiteral("Слушаю • «%1»").arg(keyword));
-                }else if(line=="CLIP" && ready && (!cooldown.isValid() || cooldown.elapsed()>=15000)){
+                }else if(line.startsWith("CLIP") && ready && (!cooldown.isValid() || cooldown.elapsed()>=15000)){
                     cooldown.start();
-                    if(standalone())automation().clip();else send(service,{{"event","StudioVoiceClip"},{"data",QJsonObject{{"word",keyword}}}});
+                    if(standalone())automation().requestClip(QString::fromUtf8(line.mid(5)),"voice");else send(service,{{"event","StudioVoiceClip"},{"data",QJsonObject{{"word",keyword}}}});
                     status->setText(QStringLiteral("Команда отправлена • пауза 15 с"));
                 }
             }

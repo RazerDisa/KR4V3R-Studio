@@ -61,6 +61,7 @@ static bool matches(QString text, QString regex) {
 #include "twitch.hpp"
 #include "voice.hpp"
 #include "neural.hpp"
+#include "speech.hpp"
 int main(int argc, char **argv) {
     QCoreApplication app(argc, argv);
     root = QDir::cleanPath(app.applicationDirPath() + "/../..");
@@ -70,6 +71,7 @@ int main(int argc, char **argv) {
     try {
         const auto cmd = args.value(0);
         if (cmd == "silero") return Neural::run(args.contains("--test"));
+        if (cmd == "speech") return Speech::run();
         if (cmd == "transfer") {
             QFile input;
             require(input.open(stdin, QIODevice::ReadOnly));
@@ -89,6 +91,7 @@ int main(int argc, char **argv) {
             Update::test();
             Twitch::test();
             Voice::test();
+            Speech::test();
             output({{"ok", true}});
         } else
             return 2;

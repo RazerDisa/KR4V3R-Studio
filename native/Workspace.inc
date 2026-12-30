@@ -348,6 +348,8 @@ if(StudioEngine::standalone()){
     nav(21,QStringLiteral("Уведомления"),QStringLiteral("Фолловы, подписки, рейды, битсы и награды на стриме"),[localPanel](){localPanel(false,false,"alerts",QStringLiteral("Уведомления"));});
     nav(22,QStringLiteral("Бот чата"),QStringLiteral("Команды чата и сообщения по таймеру"),[localPanel](){localPanel(false,false,"bot",QStringLiteral("Бот чата"));});
     nav(23,QStringLiteral("Канал"),QStringLiteral("Название, категория, опросы, прогнозы, баны и награды"),[localPanel](){localPanel(false,false,"channel",QStringLiteral("Канал Twitch"));});
+    nav(24,QStringLiteral("Моменты"),QStringLiteral("Отметки эфира и клипы по вашей просьбе"),[localPanel](){localPanel(false,false,"moments",QStringLiteral("Моменты"));});
+    nav(25,QStringLiteral("Статистика"),QStringLiteral("Эфиры, зрители, фолловеры и отписки"),[localPanel](){localPanel(false,false,"stats",QStringLiteral("Статистика эфиров"));});
 }
 nav(4,QStringLiteral("Сборы"),QStringLiteral("Сборы Donate Goal"),[localPanel](){localPanel(true);});
 auto configureMusic=[musicDock,openPage]() {
