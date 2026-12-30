@@ -1,5 +1,9 @@
 // Scene covers are cached per collection. Do not start inactive capture sources.
-ui->scenes->setIconSize(QSize(96,54));
+new StudioLook::LayoutWatch(ui->scenes->viewport(),ui->scenes,[this](int width){
+    const int units=qBound(3,(width-105)/16,StudioLook::metric(6,7,4));
+    const QSize tileSize(units*16,units*9);
+    if(ui->scenes->iconSize()!=tileSize)ui->scenes->setIconSize(tileSize);
+});
 auto coverCache=std::make_shared<QHash<QString,QIcon>>();
 auto *covers=new QTimer(rail);
 connect(covers,&QTimer::timeout,rail,[this,coverCache](){

@@ -50,8 +50,34 @@ QWidget#StudioHome QLineEdit {background:#0b0f14;border:1px solid #36414b;border
 QDockWidget QAbstractItemView {font-size:14px;}
 QDockWidget::title {font-size:17px;background:#151b22;}
 QDockWidget {border-radius:8px;background:#0d1116;}
+/* Preserve source colors, native indicators and calibrated meter colors. */
+QDockWidget#sourcesDock SourceTree, QDockWidget#scenesDock SceneTree {background:#151b22;border:0;}
+QDockWidget#sourcesDock SourceTree::item {border:1px solid transparent;border-radius:6px;}
+QDockWidget#sourcesDock SourceTree::item:selected {border-color:#4cecc8;background:#1b423d;}
+QDockWidget#sourcesDock SourceTree::item:hover:!selected {background:#1b242d;border-color:#36414b;}
+QDockWidget#sourcesDock SourceTreeItem QCheckBox:hover {background:#36414b;border-radius:4px;}
+QDockWidget#sourcesDock SourceTreeItem QCheckBox:focus {background:#1b423d;}
+QToolBar#scenesToolbar, QToolBar#sourcesToolbar {border-top:1px solid #2b343d;background:#151b22;padding:2px;spacing:2px;}
+QToolBar#scenesToolbar QToolButton, QToolBar#sourcesToolbar QToolButton {padding:3px;border:1px solid transparent;border-radius:6px;}
+QToolBar#scenesToolbar QToolButton:hover, QToolBar#sourcesToolbar QToolButton:hover {background:#303a45;border-color:#36414b;}
+QToolBar#scenesToolbar QToolButton:pressed, QToolBar#sourcesToolbar QToolButton:pressed {background:#1b423d;border-color:#4cecc8;}
+QDockWidget#mixerDock QWidget#hVolumeWidgets, QDockWidget#mixerDock QWidget#vVolumeWidgets {background:#0d1116;}
+QDockWidget#mixerDock VolumeControl {background:#151b22;border:1px solid #2b343d;border-radius:9px;}
+QDockWidget#mixerDock VolumeControl:hover {border-color:#36414b;background:#1b242d;}
+QDockWidget#mixerDock VolumeControl QLabel#volLabel {color:#80f5da;font-weight:600;background:transparent;}
+QDockWidget#mixerDock VolumeControl VolumeName {color:#eef4f8;font-weight:600;}
+QDockWidget#mixerDock VolumeControl QLabel[class~="mixer-category"] {color:#97a6b2;background:transparent;}
+QDockWidget#mixerDock VolumeSlider::groove:vertical {width:6px;border-radius:3px;background:#303a45;}
+QDockWidget#mixerDock VolumeSlider::handle:vertical {height:13px;margin:0 -4px;border-radius:6px;background:#eef4f8;}
+QDockWidget#mixerDock VolumeSlider::handle:hover, QDockWidget#mixerDock VolumeSlider::handle:pressed {background:#80f5da;}
+QDockWidget#mixerDock VolumeSlider::handle:disabled {background:#66737e;}
+QDockWidget#mixerDock QToolButton:hover {background:#303a45;}
+QTabBar::tab:hover:!selected {background:#303a45;color:#eef4f8;}
+QToolBar#StudioRail QToolButton:pressed, QDockWidget QPushButton:pressed, QFrame#contextContainer QPushButton:pressed {background:#1b423d;color:#80f5da;}
+QToolBar#StudioRail QToolButton:focus, QDockWidget QPushButton:focus, QFrame#contextContainer QPushButton:focus {border:1px solid #4cecc8;}
+QDockWidget QPushButton:disabled, QToolBar#StudioRail QToolButton:disabled {color:#97a6b2;background:#1d252d;}
 )QSS"));
-StudioLook::style(ui->scenes,QStringLiteral("QListWidget::item:selected {border:1px solid #4cecc8;background:#1b423d;} QListWidget::item { padding:5px; border:1px solid #2b343d; border-radius:8px; margin:3px; font-size:14px; }"));
+StudioLook::style(ui->scenes,QStringLiteral("QListWidget::item:hover:!selected {background:#1b242d;border-color:#36414b;} QListWidget::item:selected {border:1px solid #4cecc8;background:#1b423d;} QListWidget::item { padding:5px; border:1px solid #2b343d; border-radius:8px; margin:3px; font-size:14px; }"));
 auto *headBar = new QToolBar(QStringLiteral("Строка эфира"), this);
 headBar->setObjectName("StudioTop");
 headBar->setMovable(false);
@@ -265,6 +291,12 @@ sectionScroll->setWidget(railList);
 rail->addWidget(sectionScroll);
 auto *railGroup = new QButtonGroup(rail);
 // STUDIO_ICONS
+for(auto *action:{ui->actionAddScene,ui->actionAddSource})action->setIcon(studioIcon(27));
+for(auto *action:{ui->actionRemoveScene,ui->actionRemoveSource})action->setIcon(studioIcon(28));
+for(auto *action:{ui->actionSceneUp,ui->actionSourceUp})action->setIcon(studioIcon(29));
+for(auto *action:{ui->actionSceneDown,ui->actionSourceDown})action->setIcon(studioIcon(30));
+ui->actionSourceProperties->setIcon(studioIcon(7));
+ui->actionSceneFilters->setIcon(studioIcon(31));
 auto *collapse=new QToolButton(rail);
 collapse->setText(QStringLiteral("☰"));
 collapse->setToolTip(QStringLiteral("Свернуть или развернуть меню"));
@@ -498,6 +530,8 @@ if (!prefs->value("workspace/layout21",false).toBool()) {
         config_get_string(App()->GetUserConfig(),"BasicWindow","DockState") : "");
     if (saved.isEmpty() || !restoreState(saved)) arrangeStudio();
 }
+// Saved OBS window state can restore the toolbar area from another theme.
+railMode(compactRail());
 // CI launches a clean portable profile and collects a single window-only layout check.
 if (qEnvironmentVariable("KR4V3R_UI_CHECK") == "1") {
 #ifdef BROWSER_AVAILABLE

@@ -62,6 +62,15 @@ auto studioIcon = [](int symbol) {
         case 26: ink.drawEllipse(QPointF(5,6),1.5,1.5);line(10,6,21,6);ink.drawEllipse(QPointF(5,12),1.5,1.5);line(10,12,21,12);ink.drawEllipse(QPointF(5,18),1.5,1.5);line(10,18,17,18);break;
         case 25: line(3,21,21,21);line(3,16,9,10);line(9,10,13,14);line(13,14,21,5);line(16,5,21,5);line(21,5,21,10);break;
         case 18: line(3,8,19,8);line(15,4,19,8);line(19,8,15,12);line(21,16,5,16);line(5,16,9,12);line(5,16,9,20);break;
+        case 27: line(12,4,12,20);line(4,12,20,12);break;
+        case 28:
+            line(3,6,21,6);line(9,3,15,3);line(6,7,7,21);line(18,7,17,21);
+            line(7,21,17,21);line(10,10,10,17);line(14,10,14,17);break;
+        case 29: line(5,15,12,8);line(12,8,19,15);break;
+        case 30: line(5,9,12,16);line(12,16,19,9);break;
+        case 31:
+            line(3,4,21,4);line(21,4,14,12);line(14,12,14,19);
+            line(14,19,10,21);line(10,21,10,12);line(10,12,3,4);break;
         case 7:
             ink.translate(12,12);
             ink.drawEllipse(QPointF(0,0),3,3);

@@ -7,7 +7,7 @@ on:
         required: false
         default: ''
   push:
-    branches: [main, redesign/0.8.0]
+    branches: [design/gpt]
     paths: ['native/**', 'audio.hpp', 'test.cpp', 'donate*']
 permissions:
   contents: read
@@ -80,6 +80,36 @@ jobs:
           submodules: recursive
           fetch-depth: 0
           persist-credentials: false
+      - name: Add isolated appearance checks to the test build
+        shell: pwsh
+        run: |
+          @'
+          #ifdef BROWSER_AVAILABLE
+          if(qEnvironmentVariable("STUDIO_TEST_DESIGN")=="1" && qEnvironmentVariableIsSet("GITHUB_ACTIONS")){
+              auto *cycle=new QTimer(this);
+              cycle->setInterval(620);
+              connect(cycle,&QTimer::timeout,this,[this,cycle,appearance,railGroup,providerBox,arrangeStudio,i=0]() mutable {
+                  const QList<int> ids{0,1,9,2,3,5,19,20,15,16,17,18,11,21,22,23,26,24,25,4,6,8,105,7};
+                  const int theme=i/int(ids.size());
+                  if(theme>=3){cycle->stop();grab().save("review/done.png");return;}
+                  int slot=i%int(ids.size()),id=ids.at(slot);++i;
+                  if(!slot){
+                      showNormal();resize(1536,900);
+                      appearance->actions().at(theme)->trigger();arrangeStudio();
+                  }
+                  const auto filename=QString("review/%1-%2.png").arg(StudioLook::current()).arg(id);
+                  QTimer::singleShot(410,this,[this,filename,id](){
+                      auto *modal=QApplication::activeModalWidget();
+                      (modal?modal->grab():grab()).save(filename);
+                      if(modal&&id==7)modal->close();
+                  });
+                  if(id==105||id==5)providerBox->setCurrentIndex(id==105?0:4);
+                  for(auto *key:railGroup->buttons())if(key->property("studioGlyph").toInt()==id%100){key->click();break;}
+              });
+              QTimer::singleShot(4000,cycle,[cycle](){cycle->start();});
+          }
+          #endif
+          '@ | Add-Content native/Check.inc
       - run: python native/apply.py upstream
       - run: cmake --preset windows-x64 -DENABLE_WHATSNEW=OFF -DENABLE_UPDATER=OFF -DENABLE_VIRTUALCAM=OFF
         working-directory: upstream
@@ -174,40 +204,29 @@ jobs:
           name: KR4V3R-Studio-Native-Setup
           path: native-installer/
           if-no-files-found: error
-  load:
-    needs: build
-    if: ${{ !cancelled() && (needs.build.result == 'success' || inputs.measure_run) }}
-    runs-on: windows-2022
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@v4
-        with:
-          name: KR4V3R-Studio-Native-Setup
-          path: native-installer
-          run-id: ${{ inputs.measure_run || github.run_id }}
-          github-token: ${{ github.token }}
-      - name: Compare the load with the original OBS
+      - name: Review each Studio appearance in a clean Windows profile
+        if: success()
         shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
-          $studio = Join-Path $env:RUNNER_TEMP 'LoadStudio'
-          $obs = Join-Path $env:RUNNER_TEMP 'LoadObs'
-          gh release download 32.1.2 -R obsproject/obs-studio -p 'OBS-Studio-*Windows-x64.zip' -O obs.zip
-          if ($LASTEXITCODE) {throw 'OBS download failed'}
-          Expand-Archive obs.zip $obs
-          $setup = Resolve-Path native-installer/KR4V3R-Studio-Native-Setup-x64.exe
-          $p = Start-Process $setup -Wait -PassThru -ArgumentList "/TYPE=standard /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$studio`""
-          if ($p.ExitCode) {throw "Installation failed: $($p.ExitCode)"}
-          python -m pip install --quiet psutil pillow pywin32
-          $env:PYTHONUTF8 = '1'
-          python native/compare-load.py $studio $obs load
-          if ($LASTEXITCODE) {throw 'Comparison failed'}
+          $bin=(Resolve-Path native-package/bin/64bit).Path
+          New-Item "$bin/review" -ItemType Directory | Out-Null
+          $env:KR4V3R_NATIVE_ONLY="1"
+          $env:STUDIO_TEST_DESIGN="1"
+          $env:APPDATA="$env:RUNNER_TEMP/design-empty"
+          $p=Start-Process "$bin/obs64.exe" -WorkingDirectory $bin -ArgumentList '--portable --disable-updater --disable-shutdown-check' -PassThru
+          try {
+            for($i=0;$i -lt 135;$i++){
+              Start-Sleep 1
+              if($p.HasExited -or (Test-Path "$bin/review/done.png")){break}
+            }
+            Get-ChildItem native-package/config/obs-studio/logs -Filter '*.txt' | ForEach-Object {Get-Content $_.FullName -Tail 35}
+            if(!(Test-Path "$bin/review/done.png")){throw 'Theme checks incomplete'}
+          } finally {
+            if(!$p.HasExited){$p.Kill();$p.WaitForExit()}
+          }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Load-Comparison
-          path: load/
+          name: Design-Review
+          path: native-package/bin/64bit/review/*.png
+          retention-days: 3

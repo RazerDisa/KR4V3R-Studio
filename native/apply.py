@@ -96,6 +96,12 @@ edit("frontend/OBSApp.cpp", lang, 'if (!config_has_user_value(userConfig, "Gener
 resources = Path(__file__).parent
 def read(name):
     return (resources/name).read_text(encoding="utf-8")
+locale_ru = root / "frontend/data/locale/ru-RU.ini"
+locale_text = files.get(locale_ru) or locale_ru.read_text(encoding="utf-8")
+existing_keys = {line.partition("=")[0] for line in locale_text.splitlines()}
+files[locale_ru] = locale_text.rstrip()+"\n"+"".join(
+    line+"\n" for line in read("Mixer.ru.ini").splitlines()
+    if line.partition("=")[0] not in existing_keys)
 def designs():
     # qUncompress expects the size of the original in front of the zlib stream.
     import zlib

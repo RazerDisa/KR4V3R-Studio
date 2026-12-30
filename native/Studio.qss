@@ -80,3 +80,37 @@ QDialog#OBSBasicSettings QCheckBox::indicator:hover, QDialog#StudioLayoutWindow 
 QDialog#OBSBasicSettings QCheckBox::indicator:checked, QDialog#OBSBasicSettings QGroupBox::indicator:checked, QDialog#StudioLayoutWindow QCheckBox::indicator:checked {
   border-color:#4cecc8;background:qradialgradient(cx:0.5,cy:0.5,radius:0.5,fx:0.5,fy:0.5,stop:0 #07211c,stop:0.42 #07211c,stop:0.5 #4cecc8,stop:1 #4cecc8);}
 QDialog#OBSBasicSettings QCheckBox::indicator:disabled {border-color:#36414b;background:#1d252d;}
+
+/* Transient surfaces live outside the main window, including detached menus. */
+QToolTip { background:#1b242d; color:#eef4f8; border:1px solid #36414b; padding:6px 9px; }
+QMenu::item {padding:6px 26px 6px 28px;border-radius:6px;}
+QMenu::item:selected:enabled {background:#1b423d;color:#80f5da;}
+QMenu::item:disabled {color:#97a6b2;background:transparent;}
+QMenuBar::item:pressed {background:#303a45;color:#eef4f8;}
+QDialog QToolBar {background:#151b22;border:0;spacing:4px;}
+QDialog QToolButton:hover, QDialog QToolButton:focus {background:#303a45;border-radius:4px;}
+QDialog QToolButton:pressed, QDialog QToolButton:checked {background:#1b423d;color:#80f5da;}
+QDialog QTreeView, QDialog QListView, QDialog QTableView {
+    background:#151b22;alternate-background-color:#1b242d;color:#eef4f8;
+    border:1px solid #2b343d;border-radius:8px;gridline-color:#2b343d;
+    selection-background-color:#1b423d;selection-color:#80f5da;
+}
+QDialog QAbstractItemView::item:hover:!selected {background:#303a45;}
+QDialog QHeaderView::section {background:#1b242d;color:#c3ced6;padding:5px;border:1px solid #2b343d;}
+QDialog QTableCornerButton::section {background:#1b242d;border:1px solid #2b343d;}
+QDialog QAbstractItemView:focus, QDialog QPlainTextEdit:focus, QDialog QKeySequenceEdit:focus {border-color:#4cecc8;}
+QDialog QDialogButtonBox QPushButton:default {background:#4cecc8;color:#07211c;border-color:#4cecc8;}
+QDialog QDialogButtonBox QPushButton:default:hover {background:#80f5da;}
+QDialog QDialogButtonBox QPushButton:default:disabled {background:#1d252d;color:#97a6b2;border-color:#2b343d;}
+QDialog QPushButton:pressed, QDialog QDialogButtonBox QPushButton:default:pressed {background:#1b423d;color:#80f5da;}
+QDialog QPushButton:focus, QDialog QDialogButtonBox QPushButton:focus {border-color:#80f5da;}
+QDialog QLineEdit:disabled, QDialog QComboBox:disabled, QDialog QAbstractSpinBox:disabled,
+QDialog QPlainTextEdit:disabled, QDialog QTabBar::tab:disabled {color:#97a6b2;background:#1d252d;}
+QDialog QTabBar::tab:!selected:hover {background:#303a45;color:#eef4f8;}
+QDialog QProgressBar {background:#0b0f14;border:1px solid #36414b;border-radius:5px;color:#eef4f8;text-align:center;}
+QDialog QProgressBar::chunk {background:#1b423d;border-radius:4px;}
+QDialog QSplitter::handle:hover {background:#4cecc8;}
+QDialog QScrollBar::handle:horizontal, QDockWidget QScrollBar::handle:horizontal {background:#36414b;min-width:28px;border-radius:4px;}
+QDialog QScrollBar::handle:horizontal:hover, QDockWidget QScrollBar::handle:horizontal:hover {background:#4cecc8;}
+QDialog QScrollBar::handle:vertical:pressed, QDockWidget QScrollBar::handle:vertical:pressed {background:#80f5da;}
+QStatusBar::item {border:0;}
