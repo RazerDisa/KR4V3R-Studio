@@ -59,6 +59,12 @@ Name: "{autoprograms}\KR4V3R Studio"; Filename: "{app}\bin\64bit\obs64.exe"; Ico
 Name: "{autodesktop}\KR4V3R Studio"; Filename: "{app}\bin\64bit\obs64.exe"; IconFilename: "{app}\KR4V3R-Studio.ico"; Parameters: "--portable"; WorkingDir: "{app}\bin\64bit"
 
 #endif
+[UninstallDelete]
+#ifdef NativeOnly
+Type: files; Name: "{userstartup}\KR4V3R Studio Native.lnk"
+#else
+Type: files; Name: "{userstartup}\KR4V3R Studio.lnk"
+#endif
 [Run]
 Filename: "{app}\bin\64bit\obs64.exe"; Parameters: "--portable"; WorkingDir: "{app}\bin\64bit"; Flags: nowait; Check: RestartStudio
 

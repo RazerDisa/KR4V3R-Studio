@@ -155,6 +155,7 @@ class Funds final:public QObject {
     QHash<QString,int> backfill;
     QHash<QString,QJsonObject> events;
     qint64 serial=0,imageStamp=0;
+    Realtime live;
     QString backlog;
     bool valid=false;
 
@@ -339,6 +340,48 @@ class Funds final:public QObject {
         }
     }
     void stopLogin(){loginState.clear();loginLimit.stop();login.close();}
+    // One way for a page of the history and for an instant donation. False: the disk refused.
+    bool record(const QString &id,const QJsonArray &records,int &known){
+        const bool pay=id=="donatepay",da=id=="donationalerts";
+        auto donations=state.value("donations").toObject();
+        const auto recent=QDateTime::currentMSecsSinceEpoch()-900000;
+        QList<QJsonObject> fresh;
+        bool changed=false;
+    for(auto entry:records){
+        const auto row=entry.toObject();
+        const auto number=row.value("id").toVariant().toString();
+        if(number.isEmpty()||row.value("isTest").toBool())continue;
+        const auto key=id+":"+number;
+        if(donations.contains(key)){++known;continue;}
+        const auto raw=row.value(pay||da?"created_at":"timestamp");
+        auto date=(raw.isObject()?raw.toObject().value("date"):raw).toString().replace(' ','T');
+        if(!QRegularExpression("(Z|[+-][0-9]{2}:[0-9]{2})$").match(date).hasMatch())date+=pay&&raw.toObject().value("timezone")!="UTC"?"+03:00":"Z";
+        const auto at=QDateTime::fromString(date,Qt::ISODate);
+        const bool rub=row.value("amountInRub").isDouble();
+        const auto amount=row.value(pay?"sum":rub?"amountInRub":"amount").toVariant().toDouble();
+        if(!at.isValid()||!std::isfinite(amount)||amount<=0)continue;
+        const auto vars=row.value("vars").toObject();
+        const auto currency=rub?QStringLiteral("RUB"):row.value("currency").toString(pay&&service(id).value("host")=="donatepay.eu"?"EUR":"RUB").toUpper();
+        auto name=pay?vars.value("name").toString(row.value("name").toString()):row.value("username").toString();
+        if(name.isEmpty())name=QStringLiteral("Аноним");
+        const QJsonObject donation{{"service",id},{"key",key},{"id",number},{"currency",currency},{"amount",amount},{"at",at.toMSecsSinceEpoch()},{"name",name},
+            {"message",pay?vars.value("comment").toString(row.value("comment").toString()):row.value("message").toString()}};
+        donations[key]=donation;changed=true;
+        // Old history fills the totals silently, only a live donation pops up.
+        if(at.toMSecsSinceEpoch()>recent)fresh.prepend(donation);
+    }
+    if(changed){
+        auto next=state;next["donations"]=donations;
+        const auto extra=state.value("goals").toArray();
+        for(const auto &d:fresh){
+            const auto goal=destination(d,extra);
+            if(d.value("at").toInteger()<startOf(goalObject(goal)))continue;
+            celebrate(goal,d.value("name").toString(),convert(state,d.value("amount").toDouble(),d.value("currency").toString(),state.value("goal").toObject().value("currency").toString("RUB")));
+        }
+        if(!save(next)){problems[id]=QStringLiteral("не удалось записать донаты на диск");return false;}
+    }
+        return true;
+    }
     void poll(const QString &id,int page=0,const QString &cursor={}){
         const auto cfg=service(id);
         if(!valid||busy.contains(id)||!cfg.value("enabled").toBool())return;
@@ -375,44 +418,8 @@ class Funds final:public QObject {
                 return;
             }
             const auto records=doc.isArray()?doc.array():body.value("data").toArray();
-            auto donations=state.value("donations").toObject();
-            const auto recent=QDateTime::currentMSecsSinceEpoch()-900000;
-            QList<QJsonObject> fresh;
             int known=0;
-            bool changed=false;
-            for(auto entry:records){
-                const auto row=entry.toObject();
-                const auto number=row.value("id").toVariant().toString();
-                if(number.isEmpty()||row.value("isTest").toBool())continue;
-                const auto key=id+":"+number;
-                if(donations.contains(key)){++known;continue;}
-                const auto raw=row.value(pay||da?"created_at":"timestamp");
-                auto date=(raw.isObject()?raw.toObject().value("date"):raw).toString().replace(' ','T');
-                if(!QRegularExpression("(Z|[+-][0-9]{2}:[0-9]{2})$").match(date).hasMatch())date+=pay&&raw.toObject().value("timezone")!="UTC"?"+03:00":"Z";
-                const auto at=QDateTime::fromString(date,Qt::ISODate);
-                const bool rub=row.value("amountInRub").isDouble();
-                const auto amount=row.value(pay?"sum":rub?"amountInRub":"amount").toVariant().toDouble();
-                if(!at.isValid()||!std::isfinite(amount)||amount<=0)continue;
-                const auto vars=row.value("vars").toObject();
-                const auto currency=rub?QStringLiteral("RUB"):row.value("currency").toString(pay&&service(id).value("host")=="donatepay.eu"?"EUR":"RUB").toUpper();
-                auto name=pay?vars.value("name").toString(row.value("name").toString()):row.value("username").toString();
-                if(name.isEmpty())name=QStringLiteral("Аноним");
-                const QJsonObject donation{{"service",id},{"key",key},{"id",number},{"currency",currency},{"amount",amount},{"at",at.toMSecsSinceEpoch()},{"name",name},
-                    {"message",pay?vars.value("comment").toString(row.value("comment").toString()):row.value("message").toString()}};
-                donations[key]=donation;changed=true;
-                // Old history fills the totals silently, only a live donation pops up.
-                if(at.toMSecsSinceEpoch()>recent)fresh.prepend(donation);
-            }
-            if(changed){
-                auto next=state;next["donations"]=donations;
-                const auto extra=state.value("goals").toArray();
-                for(const auto &d:fresh){
-                    const auto goal=destination(d,extra);
-                    if(d.value("at").toInteger()<startOf(goalObject(goal)))continue;
-                    celebrate(goal,d.value("name").toString(),convert(state,d.value("amount").toDouble(),d.value("currency").toString(),state.value("goal").toObject().value("currency").toString("RUB")));
-                }
-                if(!save(next)){problems[id]=QStringLiteral("не удалось записать донаты на диск");return;}
-            }
+            if(!record(id,records,known))return;
             problems.remove(id);synced[id]=QDateTime::currentMSecsSinceEpoch();
             const bool more=page?known<records.size():known==0;
             if(!more||records.isEmpty()||page>=19)return;
@@ -426,7 +433,11 @@ class Funds final:public QObject {
     void tick(){
         const auto now=QDateTime::currentMSecsSinceEpoch();
         // DonatePay accepts one request in 20 seconds.
-        static const QList<QPair<QString,int>> plan{{"donationalerts",15000},{"donatepay",25000},{"donatex",10000}};
+        const auto dx=service("donatex");
+        const bool wanted=dx.value("enabled").toBool()&&!hub.isEmpty();
+        live.use(wanted?hub:QUrl(),wanted?dx.value("token").toString():QString());
+        // DonateX tells about a donation at once, the poll is a safety net then.
+        const QList<QPair<QString,int>> plan{{"donationalerts",15000},{"donatepay",25000},{"donatex",live.ready()?120000:10000}};
         for(const auto &entry:plan){
             const auto &id=entry.first;
             if(due.value(id)>now||!service(id).value("enabled").toBool())continue;
@@ -434,7 +445,7 @@ class Funds final:public QObject {
             if(id=="donatepay"){const auto cursor=backlog;backlog.clear();poll(id,0,cursor);}
             else poll(id,backfill.take(id));
         }
-        if(due.value("goal")<=now){due["goal"]=now+30000;if(service("donatex").value("enabled").toBool())fetchGoal();}
+        if(due.value("goal")<=now){due["goal"]=now+(live.ready()?120000:30000);if(service("donatex").value("enabled").toBool())fetchGoal();}
     }
     QJsonObject goalObject(const QString &id) const {
         if(id=="main")return state.value("goal").toObject();
@@ -722,7 +733,7 @@ class Funds final:public QObject {
             const bool linked=!cfg.value(secretKey(id)).toString().isEmpty();
             const auto user=cfg.value("userName").toString();
             QString status=!linked?QStringLiteral("не подключён"):!cfg.value("enabled").toBool()?QStringLiteral("выключен"):problems.contains(id)?QStringLiteral("ошибка: ")+problems.value(id):
-                synced.contains(id)?QStringLiteral("работает, проверка в ")+QDateTime::fromMSecsSinceEpoch(synced.value(id)).toString("HH:mm:ss"):QStringLiteral("подключение…");
+                id=="donatex"&&live.ready()?QStringLiteral("донаты приходят мгновенно"):synced.contains(id)?QStringLiteral("работает, проверка в ")+QDateTime::fromMSecsSinceEpoch(synced.value(id)).toString("HH:mm:ss"):QStringLiteral("подключение…");
             if(!linked&&problems.contains(id))status=QStringLiteral("ошибка: ")+problems.value(id);
             if(linked&&!user.isEmpty())status=user+QStringLiteral(" • ")+status;
             auto secret=[&](const QString &key,const QString &label){return field(key,label,"",QJsonObject{{"secret",true},{"hint",cfg.value(key).toString().isEmpty()?QString():QStringLiteral("сохранён")}});};
@@ -789,6 +800,8 @@ class Funds final:public QObject {
 public:
     std::function<void()> onChange;
     std::function<void(QUrl)> open;
+    QUrl hub;                              // instant donations of DonateX, empty: only the poll
+    bool instant() const {return live.ready();}
     QList<QPair<QString,QString>> builtIn{{"jug",QStringLiteral("Кувшин с водой")},{"ring",QStringLiteral("Неоновое кольцо")}};
     explicit Funds(QString path,QObject *parent=nullptr,QNetworkAccessManager *manager=nullptr)
         :QObject(parent),owned(manager?nullptr:new QNetworkAccessManager),network(manager?*manager:*owned),file(path){
@@ -800,6 +813,23 @@ public:
         }
         state=merge(defaults(),state);
         valid=true;publish();
+        if(!manager)hub=QUrl("https://donatex.gg/api/public-donations-hub?affectsOnline=false");
+        live.onState=[this](bool on){
+            // Whatever came during the break is read from the history at once.
+            due["donatex"]=0;due["goal"]=0;
+            if(on)problems.remove("donatex");
+            if(onChange)onChange();
+        };
+        live.onDonation=[this](QJsonObject row){
+            if(!service("donatex").value("enabled").toBool())return;
+            if(row.value("timestamp").toString().isEmpty())row["timestamp"]=QDateTime::currentDateTimeUtc().toString(Qt::ISODate);
+            int known=0;
+            if(record("donatex",{row},known))synced["donatex"]=QDateTime::currentMSecsSinceEpoch();
+        };
+        live.onGoal=[this](QJsonObject row){
+            const QJsonValue goal=row.contains("goalAmount")?QJsonValue(row):QJsonValue(QJsonValue::Null);
+            if(service("donatex").value("lastGoal")!=goal)patchService("donatex",{{"lastGoal",goal}});
+        };
         loginLimit.setSingleShot(true);
         connect(&loginLimit,&QTimer::timeout,this,[this](){stopLogin();});
         connect(&login,&QTcpServer::newConnection,this,[this](){acceptLogin();});

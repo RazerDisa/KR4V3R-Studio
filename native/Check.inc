@@ -119,6 +119,23 @@ if(qEnvironmentVariable("KR4V3R_UI_CHECK")=="1"){
                 obs_leave_graphics();
                 StudioEngine::counters().run("timers");StudioEngine::counters().run("goals");
             }
+            {
+                OBSDataAutoRelease cfg=obs_data_create();
+                obs_data_set_bool(cfg,"show_idle",true);
+                OBSSourceAutoRelease wall=obs_source_create_private("kr4v3r_board","Native test board",cfg);
+                StudioNative::Board board;board.idle=true;
+                StudioNative::feed().publish("timers",sample.run("timers"));StudioNative::feed().publish("goals",reached);
+                obs_enter_graphics();
+                board.paint(QDateTime::currentMSecsSinceEpoch());
+                const bool drawn=board.texture&&gs_texture_get_height(board.texture)==board.height;
+                if(board.texture)gs_texture_destroy(board.texture);
+                obs_leave_graphics();
+                StudioEngine::counters().run("timers");StudioEngine::counters().run("goals");
+                const auto link=temp.filePath("Startup.lnk");
+                const bool on=StudioStartup::set(link,true)&&StudioStartup::enabled(link);
+                if(wall&&obs_source_get_width(wall)==800&&drawn&&on&&StudioStartup::set(link,false)&&!QFileInfo::exists(link)&&!StudioStartup::place().isEmpty())
+                    blog(LOG_INFO,"Studio common widget and startup shortcut verified");
+            }
             if(!tid.isEmpty()&&restored.run("timers").value("rows").toArray().at(0).toObject().value("status")=="paused"&&reached.value("events").toArray().size()==1&&restored.run("goals","event",{},{{"kind","sub"}}).value("events").toArray().isEmpty())
                 blog(LOG_INFO,"Studio native counters persisted and reached once");
             const auto gid=reached.value("rows").toArray().at(0).toObject().value("id").toString();

@@ -129,7 +129,12 @@ QWidget#ControlSurface QCheckBox::indicator:checked{border-color:#4cecc8;backgro
     };
     auto request=[studioOverlay,ensureOverlay,receive,key,worker,status,scroll,reload](QString op,QString id,QJsonObject fields){
         if(key=="timers"||key=="goals"){
-            const auto response=StudioEngine::counterCards(key,op,id,fields);
+            auto response=StudioEngine::counterCards(key,op,id,fields);
+            if(StudioEngine::standalone()&&response.contains("cards")){
+                auto list=response.value("cards").toArray();
+                list.append(QJsonObject{{"id","board"},{"title",QStringLiteral("Всё в одном виджете")},{"text",QStringLiteral("Один источник показывает все таймеры, цели и счётчики. Что именно показывать, выбирается в свойствах источника.")},{"link","http://127.0.0.1:3000/timer.html"}});
+                response["cards"]=list;
+            }
             if(!StudioEngine::standalone()&&key=="goals"&&op=="create"&&fields.value("source").toString("manual")!="manual"&&!response.contains("error"))ensureOverlay();
             receive->setData(QJsonDocument(response).toJson(QJsonDocument::Compact));
             QTimer::singleShot(0,receive,[receive](){receive->trigger();});
@@ -256,7 +261,8 @@ QWidget#ControlSurface QCheckBox::indicator:checked{border-color:#4cecc8;backgro
                 int place=0;
                 for(const auto entry:card.value("tiles").toArray()){
                     const auto item=entry.toObject();
-                    auto *tile=new QPushButton(item.value("icon").toString()+(item.value("icon").toString().isEmpty()?"":"\n")+item.value("name").toString(),frame);
+                    auto *tile=new StudioDeckTile(item.value("icon").toString()+(item.value("icon").toString().isEmpty()?"":"\n")+item.value("name").toString(),item.value("id").toString(),frame);
+                    tile->dropped=[request,item](QString other){request("deckMove",other,{{"place",item.value("id")}});};
                     tile->setObjectName("DeckTile");tile->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);
                     tile->setToolTip(item.value("name").toString()+(item.value("key").toString().isEmpty()?QString():"\n"+item.value("key").toString()));
                     auto paint=[tile,item](){
@@ -267,7 +273,7 @@ QWidget#ControlSurface QCheckBox::indicator:checked{border-color:#4cecc8;backgro
                         if(!base.isValid())base=QColor("#2a2a30");
                         if(lit==1&&on.isValid())base=on;
                         const bool pale=base.red()*299+base.green()*587+base.blue()*114>150000;
-                        tile->setStyleSheet(QString("QPushButton#DeckTile{background:%1;color:%2;border:3px solid %3;border-radius:9px;margin:0;padding:6px;min-height:66px;max-height:66px;font-weight:600;} QPushButton#DeckTile:hover{border-color:#9aa6b2;}").arg(base.name(),pale?"#101010":"#ffffff",lit==1?"#4cecc8":base.lighter(125).name()));
+                        tile->setStyleSheet(QString("QPushButton#DeckTile{background:%1;color:%2;border:3px solid %3;border-radius:9px;margin:0;padding:6px;min-height:66px;max-height:66px;font-weight:600;} QPushButton#DeckTile:hover{border-color:#9aa6b2;} QPushButton#DeckTile[drop=\"true\"]{border:3px dashed #4cecc8;}").arg(base.name(),pale?"#101010":"#ffffff",lit==1?"#4cecc8":base.lighter(125).name()));
                     };
                     paint();
                     auto *watch=new QTimer(tile);connect(watch,&QTimer::timeout,tile,[tile,paint](){if(tile->isVisible())paint();});watch->start(700);
@@ -306,7 +312,7 @@ QWidget#ControlSurface QCheckBox::indicator:checked{border-color:#4cecc8;backgro
                 auto v=field.value("value");
                 auto choices=field.value("options").toObject();
                 if(key=="clips"&&k=="micName"){
-                    choices.insert("",QStringLiteral("Выберите источник звука"));
+                    choices.insert("",QStringLiteral("Найти по названию"));
                     if(!v.toString().isEmpty())choices.insert(v.toString(),v);
                     obs_enum_sources([](void *ctx,obs_source_t *src){
                         if(obs_source_get_output_flags(src)&OBS_SOURCE_AUDIO){

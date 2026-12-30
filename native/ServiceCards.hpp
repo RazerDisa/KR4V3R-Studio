@@ -48,7 +48,7 @@ static QJsonArray serviceCards(const QString &page,const QJsonObject &state)
         fields.append(setting("replay",QStringLiteral("Сохранять повтор")));
         fields.append(setting("useMic",QStringLiteral("Учитывать микрофон")));
         if(state.value("native").toBool()){
-            fields.append(setting("micName",QStringLiteral("Имя источника микрофона")));
+            fields.append(setting("micName",QStringLiteral("Микрофон")));
             fields.append(setting("loud",QStringLiteral("Громкая реакция")));
             fields.append(setting("hype",QStringLiteral("Активность чата")));
             fields.append(setting("event",QStringLiteral("Рейды, подарки и биты")));
@@ -64,8 +64,8 @@ static QJsonArray serviceCards(const QString &page,const QJsonObject &state)
         }
         fields.append(setting("sensitivity",QStringLiteral("Чувствительность 1–10"),1,10));
         fields.append(setting("cooldown",QStringLiteral("Интервал, с"),20,3600));
-        fields.append(setting("maxPerStream",QStringLiteral("Лимит за эфир"),1,400));
-        if(state.value("native").toBool())card(QStringLiteral("Автоклипы и моменты"),fields,{save,action("testMoment",QStringLiteral("Проверить"))});
+        fields.append(setting("maxPerStream",QStringLiteral("Лимит за эфир"),1,500));
+        if(state.value("native").toBool())card(QStringLiteral("Автоклипы и моменты"),fields,{save,action("testMoment",QStringLiteral("Проверить")),action("clipsImport",QStringLiteral("Взять из Stream Panel"))});
         else card(QStringLiteral("Автоклипы и моменты"),fields,{save});
     }else if(page=="tts"){
         fields.append(setting("enabled",QStringLiteral("Озвучивать сообщения")));

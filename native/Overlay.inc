@@ -64,7 +64,7 @@ auto studioOverlay=[this,reloadStudio,pickStudioScenes](QUrl link,bool wide=fals
         if(route=="/timer.html"||route=="/goal.html"){
             const bool timer=route=="/timer.html";
             if(!timer)w=800;
-            base=timer?QStringLiteral("Таймеры"):QStringLiteral("Цели и счётчики");
+            base=recordId=="board"?QStringLiteral("Таймеры и цели"):timer?QStringLiteral("Таймеры"):QStringLiteral("Цели и счётчики");
             if(!params.isEmpty()){
                 if(params.size()!=1||params.first().first!="name")return {};
                 const auto label=params.first().second.simplified();
@@ -102,7 +102,7 @@ auto studioOverlay=[this,reloadStudio,pickStudioScenes](QUrl link,bool wide=fals
     const bool nativeMessages=recordId=="studio_chat"&&route=="/glass/index.html";
     const bool localSpeech=speech&&recordId=="speech",localAlerts=speech&&recordId=="alerts";
     const bool nativeFund=route=="/overlay"&&!recordId.isEmpty()&&link.port()==3777;
-    const QByteArray sourceType=nativeFund?"kr4v3r_fund":localSpeech?"kr4v3r_tts":localAlerts?"kr4v3r_alerts":nativeMessages?"kr4v3r_chat":nativeRecord?(route=="/timer.html"?"kr4v3r_timer":"kr4v3r_goal"):"browser_source";
+    const QByteArray sourceType=nativeFund?"kr4v3r_fund":localSpeech?"kr4v3r_tts":localAlerts?"kr4v3r_alerts":nativeMessages?"kr4v3r_chat":nativeRecord?recordId=="board"?"kr4v3r_board":(route=="/timer.html"?"kr4v3r_timer":"kr4v3r_goal"):"browser_source";
     struct OverlayLookup {QUrl url;obs_scene_t *scene;QString match;QByteArray type;QString record;};
     OverlayLookup lookup{link,scene,{},sourceType,recordId};
     obs_enum_sources([](void *data,obs_source_t *src){

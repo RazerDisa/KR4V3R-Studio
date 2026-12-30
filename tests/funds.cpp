@@ -8,6 +8,7 @@
 #include <limits>
 namespace StudioNative{struct Feed{QJsonArray rows;void publish(const QString&,const QJsonObject&m){rows=m.value("rows").toArray();}};static Feed&feed(){static Feed f;return f;}}
 namespace StudioDonate{struct D{QString id,name;};static const QList<D>&designs(){static QList<D> l;return l;}}
+#include "../native/Realtime.hpp"
 #include "../native/Funds.hpp"
 static int bad=0;
 #define OK(x) do{if(!(x)){++bad;qWarning("FAIL %d: %s",__LINE__,#x);}}while(0)

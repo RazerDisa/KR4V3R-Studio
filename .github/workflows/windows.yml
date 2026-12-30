@@ -27,6 +27,12 @@ jobs:
           g++ -O1 -std=c++17 -Wall -Wextra -fPIC tests/funds.cpp -o funds-test $(pkg-config --cflags --libs Qt6Gui Qt6Network)
           QT_QPA_PLATFORM=offscreen ./funds-test tests/funds-cases.json
       - run: |
+          g++ -O1 -std=c++17 -Wall -Wextra -fPIC tests/realtime.cpp -o realtime-test $(pkg-config --cflags --libs Qt6Gui Qt6Network)
+          dotnet publish tests/hub -c Release -o hub-server
+          ASPNETCORE_URLS=http://127.0.0.1:5057 ./hub-server/hub & server=$!
+          sleep 3; timeout 60 ./realtime-test http://127.0.0.1:5057; code=$?
+          kill $server; exit $code
+      - run: |
           g++ -O1 -std=c++17 -Wall -Wextra -fPIC tests/alerts.cpp -o alerts-test $(pkg-config --cflags --libs Qt6Gui)
           QT_QPA_PLATFORM=offscreen ./alerts-test tests/alerts-cases.json
           g++ -O1 -std=c++17 -Wall -Wextra -fPIC tests/moments.cpp -o moments-test $(pkg-config --cflags --libs Qt6Core)

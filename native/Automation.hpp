@@ -25,8 +25,20 @@ public:
         const int value=int(qMin(peak,1.f)*100000.f);
         if(value>self->micPeak.load())self->micPeak.store(value);
     }
+    // A microphone that nobody has chosen is recognised by its name.
+    static QString guessMic(){
+        QString name;
+        obs_enum_sources([](void *ctx,obs_source_t *item){
+            static const QRegularExpression mic(QStringLiteral("mic|микро|мик\\b|голос|voice|rode|shure|blue yeti|fifine|hyperx"),QRegularExpression::CaseInsensitiveOption|QRegularExpression::UseUnicodePropertiesOption);
+            const auto title=QString::fromUtf8(obs_source_get_name(item));
+            if(!(obs_source_get_output_flags(item)&OBS_SOURCE_AUDIO)||title.startsWith("KR4V3R")||!mic.match(title).hasMatch())return true;
+            *static_cast<QString *>(ctx)=title;return false;
+        },&name);
+        return name;
+    }
     void meter(bool enabled){
         auto name=clips.value("micName").toString().trimmed();
+        if(enabled&&name.isEmpty()&&clips.value("useMic").toBool())name=guessMic();
         auto *src=enabled&&clips.value("useMic").toBool()&&!name.isEmpty()?obs_get_source_by_name(name.toUtf8().constData()):nullptr;
         if(src==meterSource){if(src)obs_source_release(src);return;}
         if(meterSource){obs_source_remove_audio_capture_callback(meterSource,listen,this);obs_source_release(meterSource);}
@@ -136,6 +148,42 @@ public:
         const auto saved=QJsonDocument::fromJson(prefs.value(key).toByteArray()).object();
         for(auto it=saved.begin();it!=saved.end();++it)if(def.contains(it.key()))def.insert(it.key(),it.value());
         return def;
+    }
+    // Settings of the stream analyser from config.json of Stream Panel, both old and new.
+    static QJsonObject panelClips(const QJsonObject &from,QJsonObject to){
+        for(const char *key:{"enabled","marker","replay","clip","useMic"})if(from.value(QLatin1String(key)).isBool())to[QLatin1String(key)]=from.value(QLatin1String(key));
+        auto number=[&](const char *key,int low,int high){if(from.value(QLatin1String(key)).isDouble())to[QLatin1String(key)]=qBound(low,qRound(from.value(QLatin1String(key)).toDouble()),high);};
+        number("sensitivity",1,10);number("clipDuration",5,60);number("cooldown",20,3600);number("maxPerStream",1,500);
+        if(from.value("mic").isString())to["micName"]=from.value("mic").toString().left(200);
+        const auto kinds=from.value("kinds").toObject(),words=from.value("words").toObject();
+        for(auto it=kinds.begin();it!=kinds.end();++it)if(it->isBool()&&to.value(it.key()).isBool())to[it.key()]=it.value();
+        for(auto it=words.begin();it!=words.end();++it){
+            const auto key="words_"+it.key();
+            if(!to.contains(key))continue;
+            QStringList list;
+            if(it->isString())list=it->toString().split(QRegularExpression("[,\\n]"),Qt::SkipEmptyParts);
+            else for(const auto word:it->toArray())list<<word.toString();
+            for(auto &word:list)word=word.simplified();
+            list.removeAll(QString());
+            to[key]=list.join(", ");
+        }
+        return to;
+    }
+    // Empty text or the reason why nothing was taken.
+    QString importClips(const QString &path){
+        QFile in(path);
+        if(!in.open(QIODevice::ReadOnly)||in.size()>4*1024*1024)return QStringLiteral("Не удалось прочитать файл настроек");
+        const auto config=QJsonDocument::fromJson(in.readAll()).object();
+        const auto from=config.value("highlights").toObject(),wish=config.value("clipRequests").toObject();
+        if(from.isEmpty()&&wish.isEmpty())return QStringLiteral("В этом файле нет настроек автомоментов");
+        clips=panelClips(from,clips);
+        prefs.setValue("clips",QJsonDocument(clips).toJson(QJsonDocument::Compact));
+        for(auto it=wish.begin();it!=wish.end();++it)if(moments.settings.contains(it.key())&&moments.settings.value(it.key()).type()==it->type())moments.settings[it.key()]=it.value();
+        prefs.setValue("moments",QJsonDocument(moments.settings).toJson(QJsonDocument::Compact));prefs.sync();
+        return prefs.status()==QSettings::NoError?QString():QStringLiteral("Ошибка сохранения");
+    }
+    static QStringList panelConfigs(){
+        return {panelData("../config.json"),qEnvironmentVariable("APPDATA")+"/Stream Panel/config.json",qEnvironmentVariable("APPDATA")+"/Stream Panel Lite/config.json"};
     }
     void report(QString text){
         note=text;
@@ -261,12 +309,7 @@ public:
         obs_source_t *src=nullptr;
         if(enabled&&speech.value("enabled").toBool()&&speech.value("waitSilence").toBool()){
             auto name=speech.value("silenceMic").toString();
-            if(name.isEmpty())obs_enum_sources([](void *ctx,obs_source_t *item){
-                static const QRegularExpression mic(QStringLiteral("mic|микро|мик\\b|голос|voice|rode|shure|blue yeti|fifine|hyperx"),QRegularExpression::CaseInsensitiveOption|QRegularExpression::UseUnicodePropertiesOption);
-                const auto title=QString::fromUtf8(obs_source_get_name(item));
-                if(!(obs_source_get_output_flags(item)&OBS_SOURCE_AUDIO)||title.startsWith("KR4V3R")||!mic.match(title).hasMatch())return true;
-                *static_cast<QString *>(ctx)=title;return false;
-            },&name);
+            if(name.isEmpty())name=guessMic();
             if(!name.isEmpty())src=obs_get_source_by_name(name.toUtf8().constData());
             talkLevel.store(float(std::pow(10.,speech.value("silenceDb").toInt(-40)/20.)));
         }
@@ -528,7 +571,10 @@ public:
         games.call=[this](QString op,QJsonObject args){call(op,args);};games.notice=[this](QString text){report(text);};
         prepareSpeech();
         prepareAlerts();
+        const bool firstClips=!prefs.contains("clips");
         prepareMoments();
+        // Whoever comes from Stream Panel gets the same analyser at the first start.
+        if(firstClips&&QFileInfo::exists(panelConfigs().first()))importClips(panelConfigs().first());
         connect(qApp,&QCoreApplication::aboutToQuit,this,[this](){tick.stop();stageTick.stop();meter(false);watchTalk(false);moments.store();stats.store();});
         connect(&tick,&QTimer::timeout,this,[this](){step();});tick.start(1000);
         connect(&api,&QProcess::readyReadStandardOutput,this,[this](){while(api.canReadLine())handle(QJsonDocument::fromJson(api.readLine()).object());});
@@ -631,6 +677,14 @@ public:
             applySpeech();
         }
         if(op=="send"){if(account.isEmpty())return error(QStringLiteral("Подключите Twitch"));recommend(fields.value("login").toString());}
+        if(key=="clips"&&op=="clipsImport"){
+            QString path;
+            for(const auto &known:panelConfigs())if(path.isEmpty()&&QFileInfo::exists(known))path=known;
+            if(path.isEmpty())path=QFileDialog::getOpenFileName(QApplication::activeWindow(),QStringLiteral("Файл config.json от Stream Panel"),QDir::homePath(),"JSON (*.json)");
+            if(path.isEmpty())return error(QStringLiteral("Отменено"));
+            if(const auto problem=importClips(path);!problem.isEmpty())return error(problem);
+            note=QStringLiteral("Настройки взяты из Stream Panel • ")+QDir::toNativeSeparators(path);
+        }
         if(key=="clips"&&op=="testMoment"){
             StudioMoments::Wish wish;
             wish.note=QStringLiteral("Проверка автомоментов");wish.cause={{"kind","test"},{"score",100},{"reason",QStringLiteral("проверка анализатора")}};
@@ -1162,6 +1216,25 @@ static QJsonObject savedDeck(QString op,QString id,QLabel *status,const QJsonObj
             while(next>=0&&next<rows.size()&&rows.at(next).toObject().value("page")!=item.value("page"))next+=step;
             if(next>=0&&next<rows.size()){const auto other=rows.at(next);rows.replace(next,item);rows.replace(index,other);}
         }
+        QStringList order;for(const auto row:rows)order<<row.toObject().value("id").toString();
+        automation().prefs.setValue("deck/order",order);rows=savedRows();
+    }
+    if(op=="deckMove"){
+        // The button takes the place of the one it was dropped on, and its page as well.
+        const auto place=fields.value("place").toString();
+        int from=-1,to=-1;
+        for(int i=0;i<rows.size();++i){const auto key=rows.at(i).toObject().value("id").toString();if(key==id)from=i;if(key==place)to=i;}
+        if(id.isEmpty()||place.isEmpty()||from<0||to<0)return fail(QStringLiteral("Кнопка не найдена. Обновите страницу"));
+        auto item=rows.at(from).toObject();
+        const auto page=rows.at(to).toObject().value("page");
+        if(item.value("page")!=page){
+            item["page"]=page;
+            auto custom=QJsonDocument::fromJson(automation().prefs.value("deck/overrides").toByteArray()).array();
+            for(int i=int(custom.size())-1;i>=0;--i)if(custom.at(i).toObject().value("id")==id)custom.removeAt(i);
+            custom.append(item);
+            if(!storeDeck(custom,status))return fail(QStringLiteral("Не удалось сохранить кнопку"));
+        }
+        rows.removeAt(from);rows.insert(to,item);
         QStringList order;for(const auto row:rows)order<<row.toObject().value("id").toString();
         automation().prefs.setValue("deck/order",order);rows=savedRows();
     }

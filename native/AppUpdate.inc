@@ -1,5 +1,18 @@
 {
     auto *updatesMenu=ui->menu_File->addAction(QStringLiteral("Обновления KR4V3R Studio…"));
+    const auto startupLink=StudioStartup::place();
+    if(!startupLink.isEmpty()){
+        auto *withWindows=ui->menu_File->addAction(QStringLiteral("Запускать вместе с Windows"));
+        withWindows->setObjectName("StudioStartup");withWindows->setCheckable(true);
+        withWindows->setToolTip(QStringLiteral("Studio откроется свёрнутой в область уведомлений"));
+        connect(ui->menu_File,&QMenu::aboutToShow,withWindows,[withWindows,startupLink](){withWindows->setChecked(StudioStartup::enabled(startupLink));});
+        connect(withWindows,&QAction::triggered,this,[this,withWindows,startupLink](bool on){
+            const bool saved=StudioStartup::set(startupLink,on);
+            withWindows->setChecked(StudioStartup::enabled(startupLink));
+            if(!saved)QMessageBox::warning(this,QStringLiteral("Автозапуск"),QStringLiteral("Windows не дала изменить автозапуск. Проверьте антивирус и папку «Автозагрузка»."));
+            else statusBar()->showMessage(on?QStringLiteral("Studio будет запускаться вместе с Windows, свёрнутой в область уведомлений"):QStringLiteral("Автозапуск выключен"),6000);
+        });
+    }
     auto *box=new QDialog(this);
     box->setWindowTitle(QStringLiteral("Обновления KR4V3R Studio"));
     box->resize(580,420);
