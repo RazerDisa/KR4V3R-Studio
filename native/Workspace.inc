@@ -154,7 +154,15 @@ auto *homeDock = new QDockWidget(QStringLiteral("Чат"), this);
 homeDock->setObjectName("StudioQuick");
 auto *home = new QWidget(homeDock);
 home->setObjectName("StudioHome");
-homeDock->setWidget(home);
+// The buttons scroll: otherwise they do not let the main window fit a 768 pixel high screen.
+auto *homeScroll = new QScrollArea(homeDock);
+homeScroll->setObjectName("StudioHomeScroll");
+homeScroll->setFrameShape(QFrame::NoFrame);
+homeScroll->setWidgetResizable(true);
+homeScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+homeScroll->setMinimumHeight(120);
+homeScroll->setWidget(home);
+homeDock->setWidget(homeScroll);
 auto *homeLayout = new QVBoxLayout(home);
 homeLayout->setContentsMargins(12,12,12,12);
 homeLayout->setSpacing(9);

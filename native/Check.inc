@@ -1,4 +1,11 @@
 if(qEnvironmentVariable("KR4V3R_UI_CHECK")=="1"){
+    QTimer::singleShot(6000,this,[this](){
+        const auto least=minimumSizeHint();
+        blog(LOG_INFO,"Studio window minimum %dx%d",least.width(),least.height());
+        for(auto *dock:findChildren<QDockWidget *>(QString(),Qt::FindDirectChildrenOnly))
+            if(!dock->isFloating()&&!dock->isHidden())blog(LOG_INFO,"Studio dock %s minimum %dx%d",dock->objectName().toUtf8().constData(),dock->minimumSizeHint().width(),dock->minimumSizeHint().height());
+        if(least.height()<=720)blog(LOG_INFO,"Studio fits a small screen");
+    });
     if(qEnvironmentVariableIsSet("GITHUB_ACTIONS")){
         {
             auto *testLink=new StudioLink::Link(this);
