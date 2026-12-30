@@ -292,34 +292,43 @@ static void install(){
     info.create=[](obs_data_t *,obs_source_t *src)->void *{return src;};
     info.destroy=[](void *){};
     obs_register_source(&info);
-    struct Lines {gs_texture_t *texture=nullptr;quint64 seen=~quint64(0);bool visible=false;};
+    struct Lines final:StudioNative::Sizable {
+        gs_texture_t *texture=nullptr;quint64 seen=~quint64(0);bool visible=false;std::atomic<bool> again{false};
+        void resized() override {again=true;}
+    };
+    static constexpr QSize least{240,80},most{3840,2160};
     obs_source_info text{};
     text.id="kr4v3r_tts_text";text.type=OBS_SOURCE_TYPE_INPUT;text.output_flags=OBS_SOURCE_VIDEO;text.icon_type=OBS_ICON_TYPE_TEXT;
     text.get_name=[](void *)->const char *{return "KR4V3R TTS Text";};
-    text.create=[](obs_data_t *,obs_source_t *)->void *{return new Lines;};
+    text.create=[](obs_data_t *cfg,obs_source_t *src)->void *{auto *d=new Lines;d->bind(src,least,most);d->load(cfg);return d;};
+    text.get_defaults=[](obs_data_t *cfg){StudioNative::Sizable::defaults(cfg,900,200);};
+    text.update=[](void *ptr,obs_data_t *cfg){auto *d=static_cast<Lines *>(ptr);d->load(cfg);d->again=true;};
+    text.get_properties=[](void *){auto *props=obs_properties_create();StudioNative::Sizable::fields(props,least,most);return props;};
     text.destroy=[](void *ptr){auto *d=static_cast<Lines *>(ptr);if(d->texture){obs_enter_graphics();gs_texture_destroy(d->texture);obs_leave_graphics();}delete d;};
-    text.get_width=[](void *)->uint32_t{return 900;};
-    text.get_height=[](void *)->uint32_t{return 200;};
+    text.get_width=[](void *ptr)->uint32_t{return static_cast<Lines *>(ptr)->areaWidth;};
+    text.get_height=[](void *ptr)->uint32_t{return static_cast<Lines *>(ptr)->areaHeight;};
     text.video_render=[](void *ptr,gs_effect_t *){
         auto *d=static_cast<Lines *>(ptr);
         QString phrase;bool changed=false;
         {
             auto &now=caption();QMutexLocker lock(&now.guard);
-            if(d->seen!=now.revision){d->seen=now.revision;phrase=now.text;changed=true;}
+            if(d->again.exchange(false)||d->seen!=now.revision){d->seen=now.revision;phrase=now.text;changed=true;}
         }
         if(changed){
             d->visible=false;
             if(!phrase.isEmpty()){
-                QImage canvas(900,200,QImage::Format_ARGB32_Premultiplied);canvas.fill(Qt::transparent);
+                const int w=int(d->areaWidth),h=int(d->areaHeight);const QRect area(28,16,w-56,h-32);
+                QImage canvas(w,h,QImage::Format_ARGB32_Premultiplied);canvas.fill(Qt::transparent);
                 QPainter p(&canvas);p.setRenderHint(QPainter::Antialiasing);
                 QFont font(QStringLiteral("Segoe UI"));font.setWeight(QFont::DemiBold);
                 const int flags=Qt::AlignCenter|Qt::TextWordWrap;
                 QRect box;
-                for(int size=38;size>=20;size-=3){font.setPixelSize(size);p.setFont(font);box=p.fontMetrics().boundingRect(QRect(28,16,844,168),flags,phrase);if(box.height()<=160)break;}
+                for(int size=38;size>=20;size-=3){font.setPixelSize(size);p.setFont(font);box=p.fontMetrics().boundingRect(area,flags,phrase);if(box.height()<=h-40&&box.width()<=area.width())break;}
                 p.setPen(Qt::NoPen);p.setBrush(QColor(13,17,22,215));
-                p.drawRoundedRect(box.adjusted(-24,-12,24,12).intersected(QRect(0,0,900,200)),18,18);
-                p.setPen(Qt::white);p.drawText(QRect(28,16,844,168),flags,phrase);p.end();
-                if(!d->texture)d->texture=gs_texture_create(900,200,GS_BGRA,1,nullptr,GS_DYNAMIC);
+                p.drawRoundedRect(box.adjusted(-24,-12,24,12).intersected(QRect(0,0,w,h)),18,18);
+                p.setPen(Qt::white);p.drawText(area,flags,phrase);p.end();
+                if(d->texture&&(int(gs_texture_get_width(d->texture))!=w||int(gs_texture_get_height(d->texture))!=h)){gs_texture_destroy(d->texture);d->texture=nullptr;}
+                if(!d->texture)d->texture=gs_texture_create(uint32_t(w),uint32_t(h),GS_BGRA,1,nullptr,GS_DYNAMIC);
                 if(d->texture){gs_texture_set_image(d->texture,canvas.constBits(),uint32_t(canvas.bytesPerLine()),false);d->visible=true;}
             }
         }

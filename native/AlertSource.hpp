@@ -56,7 +56,7 @@ struct Mixer {
 static bool isPicture(const QString &path){
     return QStringList{"png","jpg","jpeg","gif","webp","bmp","apng"}.contains(QFileInfo(path).suffix().toLower());
 }
-class Source {
+class Source final:public StudioNative::Sizable {
     obs_source_t *source;
     struct Tap {Source *owner;int slot;float volume;} taps[2]{{this,0,1},{this,1,1}};
     OBSSource child[2];
@@ -111,7 +111,7 @@ class Source {
                 wake.wait_for(lock,std::chrono::milliseconds(shown?16:60),[this]{return stop;});
                 if(stop)return;
                 if(shown&&closing&&now()-closing>300)shown=false;
-                c=cue;size=QSize(int(width.load()),int(height.load()));start=opened;end=closing;on=shown;force=dirty;dirty=false;
+                c=cue;size=QSize(int(areaWidth),int(areaHeight));start=opened;end=closing;on=shown;force=dirty;dirty=false;
             }
             pump();
             if(!on){
@@ -171,11 +171,12 @@ class Source {
         return OBSSource(made);
     }
 public:
-    std::atomic<uint32_t> width{800},height{600};
     std::atomic<uint64_t> played{0};
     static std::mutex &listGuard(){static std::mutex m;return m;}
     static QList<Source *> &list(){static QList<Source *> all;return all;}
+    void resized() override {{std::lock_guard<std::mutex> lock(guard);dirty=true;}wake.notify_all();}
     Source(obs_data_t *cfg,obs_source_t *src):source(src){
+        bind(src,{200,120},{1920,1080},"width","height");
         update(cfg);
         {std::lock_guard<std::mutex> lock(listGuard());list().append(this);}
         worker=std::thread([this]{run();});
@@ -189,8 +190,7 @@ public:
     }
     bool active() const {return obs_source_active(source);}
     void update(obs_data_t *cfg){
-        width=uint32_t(qBound(qint64(200),qint64(obs_data_get_int(cfg,"width")),qint64(1920)));
-        height=uint32_t(qBound(qint64(120),qint64(obs_data_get_int(cfg,"height")),qint64(1080)));
+        load(cfg);
         std::lock_guard<std::mutex> lock(guard);dirty=true;
     }
     void play(const Cue &next){
@@ -233,7 +233,7 @@ public:
         }
         if(video){
             const float vw=float(obs_source_get_width(video)),vh=float(obs_source_get_height(video));
-            const float areaW=float(width.load()),areaH=float(height.load())*(text?.68f:1.f);
+            const float areaW=float(areaWidth),areaH=float(areaHeight)*(text?.68f:1.f);
             if(vw>0&&vh>0){
                 const float scale=qMin(areaW/vw,areaH/vh);
                 gs_matrix_push();
@@ -262,8 +262,8 @@ static void install(){
     info.create=[](obs_data_t *cfg,obs_source_t *src)->void *{return new Source(cfg,src);};
     info.destroy=[](void *ptr){delete static_cast<Source *>(ptr);};
     info.update=[](void *ptr,obs_data_t *cfg){static_cast<Source *>(ptr)->update(cfg);};
-    info.get_width=[](void *ptr)->uint32_t{return static_cast<Source *>(ptr)->width;};
-    info.get_height=[](void *ptr)->uint32_t{return static_cast<Source *>(ptr)->height;};
+    info.get_width=[](void *ptr)->uint32_t{return static_cast<Source *>(ptr)->areaWidth;};
+    info.get_height=[](void *ptr)->uint32_t{return static_cast<Source *>(ptr)->areaHeight;};
     info.video_render=[](void *ptr,gs_effect_t *){static_cast<Source *>(ptr)->render();};
     info.get_properties=[](void *){
         auto *props=obs_properties_create();

@@ -5,7 +5,7 @@ static const QList<StudioDesigns::Design> &designs(){
     static const auto list=StudioDesigns::parse(qUncompress(QByteArray::fromRawData(reinterpret_cast<const char *>(designData),qsizetype(sizeof(designData)))));
     return list;
 }
-class Source {
+class Source final:public StudioNative::Sizable {
     obs_source_t *source;
     std::mutex guard;
     std::condition_variable wake;
@@ -27,7 +27,7 @@ class Source {
                 std::unique_lock<std::mutex> lock(guard);
                 wake.wait_for(lock,std::chrono::milliseconds(obs_source_showing(source)&&still<60?33:200),[this]{return stop;});
                 if(stop)return;
-                id=record;kind=mode;size=QSize(int(width.load()),int(height.load()));
+                id=record;kind=mode;size=QSize(int(areaWidth),int(areaHeight));
             }
             QJsonObject row;
             {
@@ -50,8 +50,8 @@ class Source {
         }
     }
 public:
-    std::atomic<uint32_t> width{640},height{300};
-    Source(obs_data_t *cfg,obs_source_t *src):source(src){update(cfg);worker=std::thread([this]{run();});}
+    void resized() override {std::lock_guard<std::mutex> lock(guard);wake.notify_all();}
+    Source(obs_data_t *cfg,obs_source_t *src):source(src){bind(src,{160,90},{1920,1080},"width","height");update(cfg);worker=std::thread([this]{run();});}
     ~Source(){
         {std::lock_guard<std::mutex> lock(guard);stop=true;}
         wake.notify_all();worker.join();
@@ -61,8 +61,7 @@ public:
         std::lock_guard<std::mutex> lock(guard);
         record=QString::fromUtf8(obs_data_get_string(cfg,"record"));
         mode=QString::fromUtf8(obs_data_get_string(cfg,"view"));
-        width=uint32_t(qBound(qint64(160),qint64(obs_data_get_int(cfg,"width")),qint64(1920)));
-        height=uint32_t(qBound(qint64(90),qint64(obs_data_get_int(cfg,"height")),qint64(1080)));
+        load(cfg);
     }
     void render(){
         {
@@ -98,8 +97,8 @@ static void install(){
     info.create=[](obs_data_t *cfg,obs_source_t *src)->void *{return new Source(cfg,src);};
     info.destroy=[](void *ptr){delete static_cast<Source *>(ptr);};
     info.update=[](void *ptr,obs_data_t *cfg){static_cast<Source *>(ptr)->update(cfg);};
-    info.get_width=[](void *ptr)->uint32_t{return static_cast<Source *>(ptr)->width;};
-    info.get_height=[](void *ptr)->uint32_t{return static_cast<Source *>(ptr)->height;};
+    info.get_width=[](void *ptr)->uint32_t{return static_cast<Source *>(ptr)->areaWidth;};
+    info.get_height=[](void *ptr)->uint32_t{return static_cast<Source *>(ptr)->areaHeight;};
     info.video_render=[](void *ptr,gs_effect_t *){static_cast<Source *>(ptr)->render();};
     info.get_properties=[](void *){
         auto *props=obs_properties_create();

@@ -18,6 +18,7 @@ class Art {
     double em=0;
     QString look;
     bool face=true;
+    int wide=420;
     QImage flower,vine[4];
     static QPolygonF hexagon(double x,double y,double w,double h,double c){
         const double m=y+h/2;
@@ -43,25 +44,27 @@ public:
     // Finished messages. Only a new one is drawn, the rest are put in their new places.
     struct Tile {QImage picture;int above=0,step=0;};
     QHash<QString,Tile> ready,used;
-    int place(QPainter &p,const Tile &tile,int bottom){
-        if(!tile.step||bottom-tile.step<0)return -1;
-        p.drawImage(QPoint(0,bottom-tile.step-tile.above),tile.picture);return bottom-tile.step;
+    // The newest message is shown even if a low chat has no room for all of it.
+    int place(QPainter &p,const Tile &tile,int bottom,bool force){
+        if(!tile.step||(bottom-tile.step<0&&!force))return -1;
+        const int top=qMax(0,bottom-tile.step);
+        p.drawImage(QPoint(0,top-tile.above),tile.picture);return top;
     }
     Tile draw(const Line &m,QTextDocument &doc,double bodyHeight){
-        QImage page(420,720,QImage::Format_ARGB32_Premultiplied);page.fill(Qt::transparent);
+        QImage page(wide,720,QImage::Format_ARGB32_Premultiplied);page.fill(Qt::transparent);
         const int foot=qRound(.7*em);
         QPainter ink(&page);ink.setRenderHint(QPainter::Antialiasing);
-        const double top=paint(ink,m,doc,bodyHeight,720-foot,420);ink.end();
+        const double top=paint(ink,m,doc,bodyHeight,720-foot,wide);ink.end();
         if(top<0)return {};
         const int cut=qMax(0,int(top-.6*em));
-        return {page.copy(0,cut,420,720-cut),int(top)-cut,720-foot-int(top)};
+        return {page.copy(0,cut,wide,720-cut),int(top)-cut,720-foot-int(top)};
     }
     static constexpr double right=1.15,side=1.55;
     double left=4.45;
     double textWidth(double width) const {return width-(left+right+2*side)*em;}
-    void prepare(double size,const QString &key,bool avatars){
-        if(size!=em||key!=look||avatars!=face)ready.clear();
-        look=key;face=avatars;left=face?4.45:1.6;
+    void prepare(double size,const QString &key,bool avatars,int width){
+        if(width!=wide||size!=em||key!=look||avatars!=face)ready.clear();
+        look=key;face=avatars;wide=width;left=face?4.45:1.6;
         const bool same=size==em&&!flower.isNull();em=size;
         if(key!="clover"||same)return;
         auto load=[&](const unsigned char *data,int length,double w,double h){

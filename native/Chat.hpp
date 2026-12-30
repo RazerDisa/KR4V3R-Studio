@@ -281,7 +281,10 @@ public:
         ticker.start(1000);
     }
 };
-struct Layer final:StudioNative::Painted {
+struct Layer final:StudioNative::Painted,StudioNative::Sizable {
+    static constexpr QSize least{200,100},most{1920,2160};
+    QSize drawn;
+    void resized() override {next=0;}
     int seen=-1;
     qint64 expiry=0;
     StudioClover::Art art;
@@ -293,29 +296,32 @@ struct Layer final:StudioNative::Painted {
         QHash<QString,QImage> pictures;
         {
             QMutexLocker lock(&data.guard);
-            if(seen==data.revision&&(!expiry||now<expiry))return;
+            if(seen==data.revision&&drawn==QSize(int(areaWidth),int(areaHeight))&&(!expiry||now<expiry))return;
             seen=data.revision;messages=data.messages;cfg=data.prefs;pictures=data.images;
         }
+        const int wide=int(areaWidth),tall=int(areaHeight);
+        drawn=QSize(wide,tall);
         expiry=0;visible=false;
         if(messages.isEmpty())return;
         const int life=qBound(0,cfg.value("lifetime").toInt(30),3600);
         const int count=cfg.value("maxMessages").toInt();
         auto key=StudioClover::theme(cfg.value("theme").toString(),cfg.value("channel").toString());
         const bool clover=key=="clover";
-        const double em=16*qBound(40,cfg.value("fontSize").toInt(100),175)/100.;
+        // A narrow chat makes large letters smaller, otherwise no word would fit.
+        const double em=qMin(16*qBound(40,cfg.value("fontSize").toInt(100),175)/100.,wide/15.);
         if(!clover)key=QString::fromLatin1(StudioChatArt::look(key)->key);
         const double unit=em/24;                    // of the drawing of the other looks
         const bool faces=cfg.value("showAvatars").toBool(true);
-        art.prepare(em,key,faces);
-        QImage canvas(420,720,QImage::Format_ARGB32_Premultiplied);
+        art.prepare(em,key,faces,wide);
+        QImage canvas(wide,tall,QImage::Format_ARGB32_Premultiplied);
         canvas.fill(Qt::transparent);
         QPainter p(&canvas);p.setRenderHint(QPainter::Antialiasing);
         QFont font;
         font.setFamilies(clover?QStringList{QStringLiteral("Manrope"),QStringLiteral("Segoe UI")}:StudioChatArt::family(key));
         font.setPixelSize(qRound(em));p.setFont(font);
-        int bottom=clover?720-qRound(.35*em):720,shown=0;
+        int bottom=clover?tall-qRound(.35*em):tall,shown=0;
         art.used.clear();
-        for(auto it=messages.crbegin();it!=messages.crend()&&bottom>50;++it){
+        for(auto it=messages.crbegin();it!=messages.crend()&&(bottom>50||!shown);++it){
             if(count>0&&shown>=count)break;
             if(life>0){
                 const auto until=it->at+life*1000;
@@ -326,12 +332,12 @@ struct Layer final:StudioNative::Painted {
             auto tileKey=it->id+it->login+it->text+(face.isNull()?"-":"+")+(cfg.value("showTime").toBool()?"t":"");
             if(cfg.value("showEmotes").toBool(true))for(const auto &word:it->text.split(' '))tileKey+=pictures.contains(":"+word)?'1':'0';
             if(const auto old=art.ready.constFind(tileKey);old!=art.ready.cend()){
-                const int top=art.place(p,*old,bottom);
+                const int top=art.place(p,*old,bottom,!shown);
                 if(top<0)break;
                 art.used.insert(tileKey,*old);bottom=top;++shown;continue;
             }
             QTextDocument doc;
-            doc.setDocumentMargin(0);doc.setDefaultFont(font);doc.setTextWidth(clover?art.textWidth(420):StudioChatArt::Pen::textRoom(unit,faces)*unit);
+            doc.setDocumentMargin(0);doc.setDefaultFont(font);doc.setTextWidth(clover?art.textWidth(wide):StudioChatArt::Pen::textRoom(unit,faces,wide)*unit);
             QTextCursor cursor(&doc);
             QTextCharFormat format;
             format.setForeground(clover?QColor("#effff0"):StudioChatArt::textColor(key));
@@ -354,14 +360,14 @@ struct Layer final:StudioNative::Painted {
             else{
                 int lines=0;
                 for(auto block=doc.begin();block.isValid();block=block.next())lines+=block.layout()->lineCount();
-                StudioChatArt::Pen measure(p,unit,key);
+                StudioChatArt::Pen measure(p,unit,key,wide);
                 const int high=int(std::ceil(measure.height(bodyHeight/unit)*unit));
-                QImage page(420,high,QImage::Format_ARGB32_Premultiplied);page.fill(Qt::transparent);
+                QImage page(wide,high,QImage::Format_ARGB32_Premultiplied);page.fill(Qt::transparent);
                 QPainter ink(&page);ink.setRenderHint(QPainter::Antialiasing);
-                StudioChatArt::Pen(ink,unit,key).draw({it->name,it->role,time,face,faces},doc,bodyHeight/unit,qMin(5,lines));ink.end();
+                StudioChatArt::Pen(ink,unit,key,wide).draw({it->name,it->role,time,face,faces},doc,bodyHeight/unit,qMin(5,lines));ink.end();
                 tile={page,0,high};
             }
-            const int top=art.place(p,tile,bottom);
+            const int top=art.place(p,tile,bottom,!shown);
             if(top<0)break;
             art.used.insert(tileKey,tile);bottom=top;++shown;
         }
@@ -378,7 +384,10 @@ static void install(){
     obs_source_info info{};
     info.id="kr4v3r_chat";info.type=OBS_SOURCE_TYPE_INPUT;info.output_flags=OBS_SOURCE_VIDEO;info.icon_type=OBS_ICON_TYPE_TEXT;
     info.get_name=[](void *)->const char *{return "KR4V3R Chat";};
-    info.create=[](obs_data_t *,obs_source_t *)->void *{return new Layer;};
+    info.create=[](obs_data_t *cfg,obs_source_t *src)->void *{auto *d=new Layer;d->bind(src,Layer::least,Layer::most);d->load(cfg);return d;};
+    info.get_defaults=[](obs_data_t *cfg){StudioNative::Sizable::defaults(cfg,420,720);};
+    info.update=[](void *ptr,obs_data_t *cfg){auto *d=static_cast<Layer *>(ptr);d->load(cfg);d->next=0;};
+    info.get_properties=[](void *){auto *props=obs_properties_create();StudioNative::Sizable::fields(props,Layer::least,Layer::most);return props;};
     info.destroy=[](void *ptr){
         auto *d=static_cast<Layer *>(ptr);
         d->finish();
@@ -386,8 +395,8 @@ static void install(){
     };
     info.show=[](void *){++buffer().showing;};
     info.hide=[](void *){--buffer().showing;};
-    info.get_width=[](void *)->uint32_t{return 420;};
-    info.get_height=[](void *)->uint32_t{return 720;};
+    info.get_width=[](void *ptr)->uint32_t{return static_cast<Layer *>(ptr)->areaWidth;};
+    info.get_height=[](void *ptr)->uint32_t{return static_cast<Layer *>(ptr)->areaHeight;};
     info.video_render=[](void *ptr,gs_effect_t *){static_cast<Layer *>(ptr)->render();};
     obs_register_source(&info);
 }

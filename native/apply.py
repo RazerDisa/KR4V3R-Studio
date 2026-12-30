@@ -117,6 +117,31 @@ def clover():
         rows.append(f'static const unsigned char {name}Png[]={{\n{lines}}};')
     return 'namespace StudioClover {\n' + '\n'.join(rows) + '\n}'
 files[root/"frontend/StudioLook.hpp"] = read("StudioLook.hpp")
+files[root/"frontend/StudioResize.hpp"] = read("Resize.hpp")
+# Overlays of Studio get a real size from the handles on the scene, see Resize.hpp.
+preview="frontend/widgets/OBSBasicPreview.cpp"
+edit(preview,'#include <widgets/OBSBasic.hpp>\n','#include <widgets/OBSBasic.hpp>\n#include "../StudioResize.hpp"\n')
+edit(preview,'\twrapper = obs_scene_save_transform_states(main->GetCurrentScene(), true);\n\tchanged = false;','\twrapper = obs_scene_save_transform_states(main->GetCurrentScene(), true);\n\tStudioResize::take(wrapper, stretchHandle != ItemHandle::None ? stretchItem.Get() : nullptr);\n\tchanged = false;')
+edit(preview,'\t\tstretchItem = nullptr;\n\t\tstretchGroup = nullptr;\n\t\tmouseDown = false;','\t\tif (stretchItem && mouseMoved && !cropping)\n\t\t\tStudioResize::settle(stretchItem);\n\t\tstretchItem = nullptr;\n\t\tstretchGroup = nullptr;\n\t\tmouseDown = false;')
+edit(preview,'\tOBSDataAutoRelease rwrapper = obs_scene_save_transform_states(main->GetCurrentScene(), true);\n\n\tauto undo_redo = [](const std::string &data) {','\tOBSDataAutoRelease rwrapper = obs_scene_save_transform_states(main->GetCurrentScene(), true);\n\tStudioResize::write(rwrapper);\n\n\tauto undo_redo = [](const std::string &data) {\n\t\tStudioResize::restore(data.c_str());')
+edit(preview,'\t\tif (!shiftDown)\n\t\t\tClampAspect(tl, br, size, baseSize);\n\n\t\tvec2_div(&size, &size, &baseSize);\n\t\tobs_sceneitem_set_scale(stretchItem, &size);','''\t\tconst bool sides = stretchFlags & (ITEM_LEFT | ITEM_RIGHT), ends = stretchFlags & (ITEM_TOP | ITEM_BOTTOM);
+\t\tconst bool layout = (shiftDown || sides != ends) && StudioResize::overlay(stretchItem);
+\t\tif (layout && !StudioResize::web(source) && StudioResize::drag(stretchItem, size, sides, ends)) {
+\t\t\tif (stretchFlags & ITEM_LEFT)
+\t\t\t\ttl.x = br.x - size.x;
+\t\t\telse
+\t\t\t\tbr.x = tl.x + size.x;
+\t\t\tif (stretchFlags & ITEM_TOP)
+\t\t\t\ttl.y = br.y - size.y;
+\t\t\telse
+\t\t\t\tbr.y = tl.y + size.y;
+\t\t} else {
+\t\t\tif (!shiftDown && !layout)
+\t\t\t\tClampAspect(tl, br, size, baseSize);
+
+\t\t\tvec2_div(&size, &size, &baseSize);
+\t\t\tobs_sceneitem_set_scale(stretchItem, &size);
+\t\t}''')
 edit("frontend/OBSApp_Themes.cpp",'#include "OBSApp.hpp"', '#include "OBSApp.hpp"\n#include "StudioLook.hpp"')
 edit("frontend/OBSApp_Themes.cpp","setStyleSheet(stylesheet);",
      'StudioLook::applyApp(stylesheet, QStringLiteral(R"STUDIO(\n' + read("Studio.qss") + ')STUDIO"));')
@@ -156,7 +181,7 @@ if (root/plugin).exists():
         }, nullptr);''')
 headers = "QAbstractSpinBox QMap QDrag QMimeData QMouseEvent QDropEvent QtEndian QCryptographicHash QSslSocket QStyle QClipboard QGuiApplication QResizeEvent QRadialGradient QCursor QBoxLayout QStyle QColorDialog QPointer QDataStream media-io/audio-io.h QMenu QSpinBox QPainterPath QImageReader QFontMetricsF QRandomGenerator QDesktopServices QFileDialog QJsonDocument QJsonObject QTransform limits thread mutex condition_variable atomic chrono algorithm QSet QImage QMutex QMutexLocker QDir QDateTime QSaveFile QTemporaryDir QProcessEnvironment cmath QFormLayout QJsonArray QListWidget QProgressBar QDoubleSpinBox QAbstractButton QStackedWidget QFrame QLinearGradient QHash functional QScrollBar QPlainTextEdit QTabWidget QEvent memory util/platform.h util/source-profiler.h QAction QVariant vector QPainter QIcon QPen QPixmap QTimer QElapsedTimer QToolBar QToolButton QButtonGroup QRegularExpression QHBoxLayout QFont QProcess QScrollArea QCoreApplication QSettings QDialog QDialogButtonBox QCheckBox QComboBox QDockWidget QGridLayout QInputDialog QLabel QLineEdit QMessageBox QPushButton QSignalBlocker QSlider QUrl QUrlQuery QUuid QVBoxLayout"
 edit(ui, '#include "OBSBasic.hpp"', '#include "OBSBasic.hpp"\n' +
-     '\n'.join(f'#include <{h}>' for h in headers.split()) + '\n' + '#include "../StudioLook.hpp"\n' + read('Gpu.inc') + '\n' + read('MusicKit.hpp') + '\n' + read('Routing.hpp') + '\n' + read('Displays.hpp') + '\n' + read('Votes.hpp') + '\n' + read('Designs.hpp') + '\n' + read('DonateView.hpp') + '\n' + designs() + '\n' + read('DonateSource.hpp') + '\n' + clover() + '\n' + read('Clover.hpp') + '\n' + read('ChatArt.hpp') + '\n' + read('Chat.hpp') + '\n' + read('SignalGuard.hpp') + '\n' + read('Link.hpp') + '\n' + read('Engine.hpp').replace('namespace StudioEngine {','namespace StudioEngine {\n'+read('Counters.hpp') + '\n' + read('ServiceCards.hpp'),1).replace('// DIRECT_CONTROL',read('DirectControl.hpp')) + '\n' + read('Realtime.hpp') + '\n' + read('Funds.hpp') + '\n' + read('ChatBot.hpp') + '\n' + read('Voices.hpp') + '\n' + read('Mp3.hpp') + '\n' + read('Speech.hpp') + '\n' + read('Alerts.hpp') + '\n' + read('AlertSource.hpp') + '\n' + read('Channel.hpp') + '\n' + read('Category.hpp') + '\n' + read('Moments.hpp') + '\n' + read('Stats.hpp') + '\n' + read('LocalMusic.hpp') + '\n' + read('Events.hpp') + '\n' + read('Automation.hpp') + '\n' + read('Voice.hpp') + '\n' + read('DockPolicy.hpp') + '\n' + read('Startup.hpp') + '\n' + read('DeckTile.hpp'))
+     '\n'.join(f'#include <{h}>' for h in headers.split()) + '\n' + '#include "../StudioLook.hpp"\n#include "../StudioResize.hpp"\n' + read('Gpu.inc') + '\n' + read('MusicKit.hpp') + '\n' + read('Routing.hpp') + '\n' + read('Displays.hpp') + '\n' + read('Votes.hpp') + '\n' + read('Designs.hpp') + '\n' + read('DonateView.hpp') + '\n' + designs() + '\n' + read('DonateSource.hpp') + '\n' + clover() + '\n' + read('Clover.hpp') + '\n' + read('ChatArt.hpp') + '\n' + read('Chat.hpp') + '\n' + read('SignalGuard.hpp') + '\n' + read('Link.hpp') + '\n' + read('Engine.hpp').replace('namespace StudioEngine {','namespace StudioEngine {\n'+read('Counters.hpp') + '\n' + read('ServiceCards.hpp'),1).replace('// DIRECT_CONTROL',read('DirectControl.hpp')) + '\n' + read('Realtime.hpp') + '\n' + read('Funds.hpp') + '\n' + read('ChatBot.hpp') + '\n' + read('Voices.hpp') + '\n' + read('Mp3.hpp') + '\n' + read('Speech.hpp') + '\n' + read('Alerts.hpp') + '\n' + read('AlertSource.hpp') + '\n' + read('Channel.hpp') + '\n' + read('Category.hpp') + '\n' + read('Moments.hpp') + '\n' + read('Stats.hpp') + '\n' + read('LocalMusic.hpp') + '\n' + read('Events.hpp') + '\n' + read('Automation.hpp') + '\n' + read('Voice.hpp') + '\n' + read('DockPolicy.hpp') + '\n' + read('Startup.hpp') + '\n' + read('DeckTile.hpp'))
 edit(ui, "App()->loadAppModules(mfi);", r'''{
         QSettings prefs(QCoreApplication::applicationDirPath()+"/../../config/studio-deck.ini",QSettings::IniFormat);
         const bool standalone=qEnvironmentVariable("KR4V3R_NATIVE_ONLY")=="1";

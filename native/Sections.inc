@@ -173,6 +173,26 @@ QWidget#ControlSurface QCheckBox::indicator:checked{border-color:#4cecc8;backgro
             if(clover)themes.insert("clover",QStringLiteral("Клевер"));
             field("theme",QStringLiteral("Тема"),clover?QStringLiteral("clover"):QStringLiteral("glass"));
             field("fontSize",QStringLiteral("Размер шрифта, %"),100,40,175);   // as much as Chat.hpp draws
+            // The size belongs to the sources. They are changed only when these two fields were edited,
+            // otherwise a chat resized with the mouse would jump back.
+            QSize area(420,720);
+            bool present=false;
+            struct Areas {QSize *size;bool *found;bool set;} areas{&area,&present,false};
+            const auto eachChat=[](void *ptr,obs_source_t *src){
+                auto &all=*static_cast<Areas *>(ptr);
+                if(QByteArray(obs_source_get_unversioned_id(src))!="kr4v3r_chat")return true;
+                long long w=all.size->width(),h=all.size->height();
+                if(StudioResize::size(src,w,h,all.set)){*all.size=QSize(int(w),int(h));*all.found=true;}
+                return all.set;
+            };
+            obs_enum_sources(eachChat,&areas);
+            const auto shownArea=worker->property("chatArea").toSize();
+            if(!present&&shownArea.isValid())area=shownArea;
+            const auto wanted=op.isEmpty()?area:QSize(qBound(200,fields.value("chatWidth").toInt(area.width()),1920),qBound(100,fields.value("chatHeight").toInt(area.height()),2160));
+            const bool resizeChat=!op.isEmpty()&&(!present||wanted!=shownArea);
+            if(op.isEmpty()||resizeChat)area=wanted;
+            rows.append(QJsonObject{{"key","chatWidth"},{"label",QStringLiteral("Ширина чата, пикселей")},{"value",area.width()},{"min",200},{"max",1920}});
+            rows.append(QJsonObject{{"key","chatHeight"},{"label",QStringLiteral("Высота чата, пикселей")},{"value",area.height()},{"min",100},{"max",2160}});
             field("maxMessages",QStringLiteral("Сообщений (0 — авто)"),0,0,100);
             field("lifetime",QStringLiteral("Время показа, с (0 — постоянно)"),30,0,3600);
             field("showAvatars",QStringLiteral("Аватарки Twitch через IVR"),true);
@@ -201,8 +221,10 @@ QWidget#ControlSurface QCheckBox::indicator:checked{border-color:#4cecc8;backgro
                     return true;
                 },&url);
                 if(op=="add")studioOverlay(url,false,true,"studio_chat");
+                if(resizeChat){areas.set=true;obs_enum_sources(eachChat,&areas);}
                 if(op=="web"&&!studioOverlay(url,false,true).isEmpty())ensureOverlay();
             }
+            worker->setProperty("chatArea",area);
             QJsonArray actions{QJsonObject{{"key","save"},{"label",QStringLiteral("Сохранить")}},QJsonObject{{"key","add"},{"label",QStringLiteral("На сцены • нативный чат…")}},QJsonObject{{"key","web"},{"label",QStringLiteral("На сцены • веб-версия…")}}};
             QJsonObject card{{"title",QStringLiteral("KR4V3R Chat • Общие настройки канала. Настройки применяются ко всем сценам.")},{"fields",rows},{"actions",actions}};
             receive->setData(QJsonDocument(QJsonObject{{"cards",QJsonArray{card}}}).toJson(QJsonDocument::Compact));

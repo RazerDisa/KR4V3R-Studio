@@ -24,7 +24,7 @@ try {
     Get-Content $log.FullName -Tail 60
     Select-String -Path $log.FullName -Pattern 'Studio (window|dock .*) minimum|Studio look ' | ForEach-Object {$_.Line}
     if ($p.HasExited) {throw "Studio stopped: $($p.ExitCode)"}
-    foreach ($needle in 'Studio native-only startup verified','Studio looks verified','Studio native online voices and effects verified','Studio Link TLS game desktop and outage verified','Studio native automation and speech source verified','Studio native polls predictions and library verified','Studio native donation source and manual entry verified','Studio native donate designs verified','Studio native alert picture and sound verified','Studio fits a small screen','Studio common widget and startup shortcut verified') {
+    foreach ($needle in 'Studio native-only startup verified','Studio looks verified','Studio overlay sizes verified','Studio native online voices and effects verified','Studio Link TLS game desktop and outage verified','Studio native automation and speech source verified','Studio native polls predictions and library verified','Studio native donation source and manual entry verified','Studio native donate designs verified','Studio native alert picture and sound verified','Studio fits a small screen','Studio common widget and startup shortcut verified') {
         if (!(Select-String -Path $log.FullName -SimpleMatch -Pattern $needle -Quiet)) {throw "Missing check: $needle"}
     }
     if ($p.Modules | Where-Object { $_.ModuleName -in 'obs-browser.dll','libcef.dll' }) {throw 'Unexpected browser'}

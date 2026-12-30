@@ -33,6 +33,7 @@ class Pen {
     double halo=0;
     QColor haloColor;
     QPainterPath last;
+    const double wide;                 // of the source, in pixels
     using Paint=std::optional<QBrush>;
     static QColor rgba(const char *text){   // #rrggbbaa as in CSS
         const QByteArray t(text);
@@ -103,13 +104,13 @@ class Pen {
         for(int i=0;i<7;++i)oval(x-8+i%3*8,y-7+i/3*7,1.4,col("#ffda82"),{},1,2.4);
     }
 public:
-    Pen(QPainter &painter,double scale,QString theme):p(painter),k(scale),key(std::move(theme)){}
+    Pen(QPainter &painter,double scale,QString theme,double width):p(painter),k(scale),key(std::move(theme)),wide(width){}
     // The place without an avatar goes to the text.
     static double shift(bool face){return face?0:45;}
-    static double textRoom(double k,bool face){return 420/k-186+shift(face);}
+    static double textRoom(double k,bool face,double wide){return wide/k-186+shift(face);}
     double height(double body) const {return 39+63+body+37;}
     void draw(const Line &m,QTextDocument &doc,double body,int lines){
-        const double X=119,T=39,W=420/k+shift(m.face);
+        const double X=119,T=39,W=wide/k+shift(m.face);
         const QColor accent(QString::fromLatin1(look(key)->accent));
         const auto a=col(accent),white=QBrush(Qt::white),gold=col("#ffd890"),ink=col("#161328");
         p.save();p.scale(k,k);p.translate(-shift(m.face),0);

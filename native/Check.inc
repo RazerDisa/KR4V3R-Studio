@@ -152,6 +152,27 @@ if(qEnvironmentVariable("KR4V3R_UI_CHECK")=="1"){
                 blog(LOG_INFO,"Studio native counter actions verified");
         }
     }
+    // Overlays keep their earlier size, take a new one and remember it.
+    QTimer::singleShot(12000,this,[](){
+        struct Probe {const char *id;long long w,h;};
+        QStringList wrong;
+        for(const auto &probe:{Probe{"kr4v3r_chat",420,720},{"kr4v3r_timer",800,144},{"kr4v3r_goal",800,144},{"kr4v3r_donations",800,144},{"kr4v3r_board",800,144},
+                {"kr4v3r_poll",800,600},{"kr4v3r_prediction",800,600},{"kr4v3r_tts_text",900,200},{"kr4v3r_fund",640,300},{"kr4v3r_alerts",800,600}}){
+            OBSSourceAutoRelease overlay=obs_source_create_private(probe.id,"Size check",nullptr);
+            long long w=0,h=0;
+            bool good=StudioResize::size(overlay,w,h)&&w==probe.w&&h==probe.h;
+            w+=120;h+=60;
+            good=good&&StudioResize::size(overlay,w,h,true)&&w==probe.w+120&&h==probe.h+60&&
+                obs_source_get_width(overlay)==uint32_t(w)&&obs_source_get_height(overlay)==uint32_t(h);
+            OBSDataAutoRelease kept=obs_source_get_settings(overlay);
+            OBSSourceAutoRelease copy=obs_source_create_private(probe.id,"Size check 2",kept);
+            long long w2=0,h2=0;
+            good=good&&StudioResize::size(copy,w2,h2)&&w2==w&&h2==h;
+            if(!good)wrong<<probe.id;
+        }
+        if(wrong.isEmpty())blog(LOG_INFO,"Studio overlay sizes verified");
+        else blog(LOG_WARNING,"Studio overlay sizes failed: %s",wrong.join(", ").toUtf8().constData());
+    });
     // Every look on the real window: the menu entry works, the rail moves to its side, no long freeze.
     // Last of all checks: it takes seconds and must not overlap the ones that click and minimize.
     QTimer::singleShot(41000,this,[this,rail](){
