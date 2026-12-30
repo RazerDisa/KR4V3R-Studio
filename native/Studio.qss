@@ -52,7 +52,7 @@ QDialog QScrollArea > QWidget > QWidget {background:#0d1116;color:#eef4f8;}
 QDialog QGroupBox {background:#151b22; border-color:#2b343d; padding:16px 13px 10px 13px;}
 QDialog QGroupBox::title {background:#151b22;color:#eef4f8;font-size:15px;font-weight:600;}
 QDialog#OBSBasicSettings QListWidget#listWidget {background:#0d1116;border:1px solid #2b343d;padding:6px;}
-QDialog#OBSBasicSettings QListWidget#listWidget::item {border-radius:8px; padding:9px 5px; font-size:15px; color:#eef4f8;}
+QDialog#OBSBasicSettings QListWidget#listWidget::item {border-radius:8px; padding:7px 3px; font-size:15px; color:#eef4f8;}
 QDialog#OBSBasicSettings QListWidget#listWidget::item:selected {background:#1b423d;color:#80f5da;border:1px solid #4cecc8;}
 QDialog#OBSBasicSettings QComboBox,QDialog#OBSBasicSettings QLineEdit,QDialog#OBSBasicSettings QAbstractSpinBox {
   background:#0b0f14;border:1px solid #36414b;border-radius:8px;padding:5px 8px;min-height:20px;}

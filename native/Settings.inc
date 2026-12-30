@@ -2,7 +2,9 @@
     const auto available=screen()->availableGeometry();
     resize(qMin(1230,available.width()-52),qMin(810,available.height()-78));
     ui->listWidget->setMaximumWidth(244);
-    ui->listWidget->setMinimumWidth(192);
+    ui->listWidget->setMinimumWidth(210);
+    ui->listWidget->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    ui->listWidget->setTextElideMode(Qt::ElideRight);
     ui->listWidget->setIconSize(QSize(21,21));
     ui->listWidget->setSpacing(3);
     auto *studioHeading=new QWidget(this);
@@ -13,12 +15,13 @@
     StudioLook::style(studioIndex,"font-size:22px;font-weight:700;color:white;");
     auto *studioSectionName=new QLabel(studioHeading);
     studioSectionName->setTextFormat(Qt::PlainText);
+    studioSectionName->setWordWrap(true);
     StudioLook::style(studioSectionName,"font-size:22px;font-weight:600;color:#4cecc8;");
     studioHeadingRow->addWidget(studioIndex);
     studioHeadingRow->addWidget(studioSectionName,1);
     auto *studioCaption=new QLabel(QStringLiteral("KR4V3R Studio"),studioHeading);
     StudioLook::style(studioCaption,"color:#97a6b2;font-weight:600;");
-    auto *keepDocks=new QCheckBox(QStringLiteral("Не сворачивать плавающие док-панели вместе со Studio"),studioHeading);
+    auto *keepDocks=new QCheckBox(QStringLiteral("Оставлять док-панели открытыми"),studioHeading);
     keepDocks->setObjectName("StudioKeepDocks");
     keepDocks->setToolTip(QStringLiteral("Отдельные окна остаются видимыми при обычном сворачивании. Закреплённые панели сворачиваются вместе с главным окном."));
     keepDocks->setChecked(qApp->property("studioKeepDocks").toBool());

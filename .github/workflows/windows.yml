@@ -1,45 +1,213 @@
-name: Design preview on Windows
+name: KR4V3R Studio Windows
 on:
+  workflow_dispatch:
+    inputs:
+      measure_run:
+        description: 'Only compare the load: number of a finished run with the Native installer'
+        required: false
+        default: ''
   push:
-    branches: [design/gpt]
+    branches: [main, redesign/0.8.0]
+    paths: ['native/**', 'audio.hpp', 'test.cpp', 'donate*']
 permissions:
   contents: read
   actions: read
 jobs:
-  preview:
-    runs-on: windows-2022
+  checks:
+    if: ${{ !inputs.measure_run }}
+    runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: g++ -std=c++17 -Wall -Wextra -Werror test.cpp -o check && ./check
+      - run: g++ -std=c++17 -Wall -Wextra -Werror tests/signal.cpp -o signal-test && ./signal-test
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq qt6-base-dev libavcodec-dev
+      - run: |
+          g++ -O1 -std=c++17 -Wall -Wextra -fPIC tests/funds.cpp -o funds-test $(pkg-config --cflags --libs Qt6Gui Qt6Network)
+          QT_QPA_PLATFORM=offscreen ./funds-test tests/funds-cases.json
+      - run: |
+          g++ -O1 -std=c++17 -Wall -Wextra -fPIC tests/realtime.cpp -o realtime-test $(pkg-config --cflags --libs Qt6Gui Qt6Network)
+          dotnet publish tests/hub -c Release -o hub-server
+          ASPNETCORE_URLS=http://127.0.0.1:5057 ./hub-server/hub & server=$!
+          sleep 3; timeout 60 ./realtime-test http://127.0.0.1:5057; code=$?
+          kill $server; exit $code
+      - run: |
+          g++ -O1 -std=c++17 -Wall -Wextra -fPIC tests/alerts.cpp -o alerts-test $(pkg-config --cflags --libs Qt6Gui)
+          QT_QPA_PLATFORM=offscreen ./alerts-test tests/alerts-cases.json
+          g++ -O1 -std=c++17 -Wall -Wextra -fPIC tests/moments.cpp -o moments-test $(pkg-config --cflags --libs Qt6Core)
+          ./moments-test
+          g++ -O1 -std=c++17 -Wall -Wextra -fPIC tests/voices.cpp -o voices-test $(pkg-config --cflags --libs Qt6Core libavcodec libavutil)
+          ./voices-test tests/voices-cases.json tests/tone.mp3
+          g++ -O1 -std=c++17 -Wall -Wextra -fPIC tests/category.cpp -o category-test $(pkg-config --cflags --libs Qt6Core)
+          ./category-test tests/category-cases.json
+      - run: |
+          g++ -std=c++20 -fPIC native/runtime/main.cpp -o runtime-test $(pkg-config --cflags --libs Qt6Network)
+          ./runtime-test test
+          node tests/speech.mjs ./runtime-test
+      - run: node donate.test.cjs
+      - run: node tests/migrate.mjs
+      - run: node tests/updates.mjs
+      - run: node tests/app-update.mjs
+      - run: python3 -m pip install playwright==1.51.0 && python3 tests/glass.py
+      - run: python3 tests/goals.py
+      - uses: actions/checkout@v4
+        with:
+          repository: obsproject/obs-studio
+          ref: "32.1.2"
+          path: upstream
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: obsproject/obs-browser
+          ref: ea04212e4bbadd077f9e6038758c4e4779c24fa3
+          path: upstream/plugins/obs-browser
+          persist-credentials: false
+      - run: python3 native/apply.py upstream && python3 native/test_patch.py upstream && python3 tests/pacing.py upstream
+  build:
+    needs: checks
+    runs-on: windows-2022
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: obsproject/obs-studio
+          ref: '32.1.2'
+          path: upstream
+          submodules: recursive
+          fetch-depth: 0
+          persist-credentials: false
+      - run: python native/apply.py upstream
+      - run: cmake --preset windows-x64 -DENABLE_WHATSNEW=OFF -DENABLE_UPDATER=OFF -DENABLE_VIRTUALCAM=OFF
+        working-directory: upstream
+      - run: |
+          cmake --build build_x64 --config RelWithDebInfo --parallel 4
+          if ($LASTEXITCODE) {
+            # Parallel win-capture subbuilds can contend for the x86 ZERO_CHECK state file.
+            cmake --build build_x64 --config RelWithDebInfo --parallel 1
+          }
+        working-directory: upstream
+      - run: cmake --install build_x64 --config RelWithDebInfo --prefix ../package
+        working-directory: upstream
+      - shell: pwsh
+        run: |
+          if (!(Test-Path package/bin/64bit/obs64.exe)) { throw "Missing application" }
+          if (!(Test-Path package/obs-plugins/64bit/obs-browser.dll)) { throw "Missing browser" }
+          Copy-Item upstream/COPYING package/
+          Copy-Item README.md package/
+          New-Item package/portable_mode.txt -ItemType File
+          Set-Content package/KR4V3R-Studio.cmd '@echo off','cd /d "%~dp0bin\64bit"','start "" obs64.exe --portable' -Encoding ascii
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/checkout@v4
+        with:
+          repository: RazerDisa/obs-stream-panel
+          ref: '6caabe63ebd3d008c2e1060828c6ba488394ca5d'
+          path: panel
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: RazerDisa/donate-goal
+          ref: '05036d0ceac6cc813d9cd0e97079f1f90758f824'
+          path: donate
+          persist-credentials: false
+      - run: ./native/package.ps1
+        shell: pwsh
+      - run: node --check package/services/panel/lib/panel-server.js
+      - run: node tests/voice.mjs package/services/panel
+      - run: node tests/category.mjs package/services/panel
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KR4V3R-Studio-0.8.14-windows-x64
+          path: |
+            package/
+            !package/**/*.pdb
+      - name: Verify native Studio without Node or Python
+        run: ./native/native-package.ps1
+        shell: pwsh
+      - uses: actions/upload-artifact@v4
         with:
           name: KR4V3R-Studio-Native-x64
-          path: native-package
-          run-id: 52747165071
-          github-token: ${{ github.token }}
-      - name: Review each Studio appearance in a clean Windows profile
-        if: success()
+          path: |
+            native-package/
+            !native-package/**/*.pdb
+          if-no-files-found: error
+      - name: Build Windows installer
         shell: pwsh
         run: |
-          $bin=(Resolve-Path native-package/bin/64bit).Path
-          New-Item native-package/config/obs-studio -ItemType Directory -Force | Out-Null
-          Set-Content native-package/config/obs-studio/user.ini "[General]`nFirstRun=true" -Encoding ascii
-          New-Item "$bin/review" -ItemType Directory | Out-Null
-          $env:KR4V3R_NATIVE_ONLY="1"
-          $env:STUDIO_TEST_DESIGN="1"
-          $env:APPDATA="$env:RUNNER_TEMP/design-empty"
-          $p=Start-Process "$bin/obs64.exe" -WorkingDirectory $bin -ArgumentList '--portable --disable-updater --disable-shutdown-check' -PassThru
-          try {
-            for($i=0;$i -lt 135;$i++){
-              Start-Sleep 1
-              if($p.HasExited -or (Test-Path "$bin/review/done.png")){break}
-            }
-            Get-ChildItem native-package/config/obs-studio/logs -Filter '*.txt' | ForEach-Object {Get-Content $_.FullName -Tail 35}
-            if(!(Test-Path "$bin/review/done.png")){throw 'Theme checks incomplete'}
-          } finally {
-            if(!$p.HasExited){$p.Kill();$p.WaitForExit()}
-          }
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          & $iscc native/setup.iss
+          if ($LASTEXITCODE -ne 0) { throw 'Installer build failed' }
+          python tests/icon.py
+          if ($LASTEXITCODE) {throw 'Branding test failed'}
+          $exe = Get-Item installer/KR4V3R-Studio-Setup-x64.exe
+          $digest = (Get-FileHash $exe.FullName -Algorithm SHA256).Hash
+          Set-Content installer/SHA256.txt "$digest  $($exe.Name)" -Encoding ascii
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KR4V3R-Studio-Setup
+          path: installer/
+          if-no-files-found: error
+      - run: node native/pack-modules.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Studio-Modules
+          path: modules/
+          if-no-files-found: error
+
+      - name: Install and verify Native Studio and Link
+        shell: pwsh
+        run: |
+          ./native/split-web.ps1
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /DNativeOnly native/setup.iss
+          if ($LASTEXITCODE) {throw 'Native installer build failed'}
+          $exe = Get-Item native-installer/KR4V3R-Studio-Native-Setup-x64.exe
+          Set-Content native-installer/SHA256.txt "$((Get-FileHash $exe.FullName).Hash)  $($exe.Name)" -Encoding ascii
+          ./native/test-native.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KR4V3R-Studio-Native-Setup
+          path: native-installer/
+          if-no-files-found: error
+  load:
+    needs: build
+    if: ${{ !cancelled() && (needs.build.result == 'success' || inputs.measure_run) }}
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: KR4V3R-Studio-Native-Setup
+          path: native-installer
+          run-id: ${{ inputs.measure_run || github.run_id }}
+          github-token: ${{ github.token }}
+      - name: Compare the load with the original OBS
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $studio = Join-Path $env:RUNNER_TEMP 'LoadStudio'
+          $obs = Join-Path $env:RUNNER_TEMP 'LoadObs'
+          gh release download 32.1.2 -R obsproject/obs-studio -p 'OBS-Studio-*Windows-x64.zip' -O obs.zip
+          if ($LASTEXITCODE) {throw 'OBS download failed'}
+          Expand-Archive obs.zip $obs
+          $setup = Resolve-Path native-installer/KR4V3R-Studio-Native-Setup-x64.exe
+          $p = Start-Process $setup -Wait -PassThru -ArgumentList "/TYPE=standard /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$studio`""
+          if ($p.ExitCode) {throw "Installation failed: $($p.ExitCode)"}
+          python -m pip install --quiet psutil pillow pywin32
+          $env:PYTHONUTF8 = '1'
+          python native/compare-load.py $studio $obs load
+          if ($LASTEXITCODE) {throw 'Comparison failed'}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Design-Review
-          path: native-package/bin/64bit/review/*.png
-          retention-days: 3
+          name: Load-Comparison
+          path: load/
