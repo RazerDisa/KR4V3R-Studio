@@ -95,7 +95,7 @@ def measure(name, mode, turn):
     child = subprocess.Popen(args, cwd=folder, env=env)
     try:
         ready = None
-        while time.perf_counter() - began < 60:
+        while time.perf_counter() - began < 30:
             if child.poll() is not None:
                 raise RuntimeError(f'{name} stopped with code {child.returncode}')
             big = [w for w in windows(child.pid) if w[2] > 700 and w[3] > 400]
@@ -104,6 +104,10 @@ def measure(name, mode, turn):
                 break
             time.sleep(0.05)
         if ready is None:
+            ImageGrab.grab().save(out / f'{name}-{mode}-failed.png')
+            print([w[1:] for w in windows(child.pid)], [p.name() for p in family(psutil.Process(child.pid))])
+            for log in sorted(set(logs.glob('*.txt')) - before):
+                print(log.read_text(encoding='utf-8', errors='replace')[-6000:])
             raise RuntimeError(f'{name} has no main window')
         handle = big[0][0]
         time.sleep(1)
@@ -115,7 +119,7 @@ def measure(name, mode, turn):
         time.sleep(SETTLE)
         root = psutil.Process(child.pid)
         shown = windows(child.pid)
-        if turn == 0:
+        if turn <= 0:
             ImageGrab.grab().save(out / f'{name}-{mode}.png')
         cpu0, _, _ = usage(root)
         busy0 = psutil.cpu_times()
