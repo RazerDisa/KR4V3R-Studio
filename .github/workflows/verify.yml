@@ -51,7 +51,7 @@ jobs:
         run: |
           cd "$env:RUNNER_TEMP/Studio/services"
           $check = ./node.exe app-update.mjs ../config/studio-updates | ConvertFrom-Json
-          if ($check.current -ne '0.8.19' -or $check.error -or $check.tag) { throw "GitHub release check: $($check.error)" }
+          if ($check.current -ne '0.8.20' -or $check.error -or $check.tag) { throw "GitHub release check: $($check.error)" }
       - name: Verify installed offline speech runtime
         shell: pwsh
         run: |
@@ -259,7 +259,7 @@ jobs:
           }
       - uses: actions/upload-artifact@v4
         with:
-          name: Studio-0.8.19-Workspace
+          name: Studio-0.8.20-Workspace
           path: studio-*.png
 
       - name: Verify native startup after import and rollback
@@ -308,7 +308,7 @@ jobs:
         run: |
           $app = "$env:RUNNER_TEMP\PreviousStudio"
           $svc = "$env:RUNNER_TEMP/Studio/services"
-          (Get-Content "$svc/app-update.mjs" -Raw).Replace("current='0.8.19'","current='0.8.10'") | Set-Content "$svc/probe.mjs" -Encoding utf8
+          (Get-Content "$svc/app-update.mjs" -Raw).Replace("current='0.8.20'","current='0.8.10'") | Set-Content "$svc/probe.mjs" -Encoding utf8
           $asset = & "$svc/node.exe" "$svc/probe.mjs" "$pwd/previous" | ConvertFrom-Json
           if ($asset.tag -ne 'v0.8.11' -or !$asset.digest) {throw "Anonymous discovery failed $($asset.error)"}
           $download = & "$svc/node.exe" "$svc/probe.mjs" "$pwd/previous" $asset.tag $asset.digest | Select-Object -Last 1 | ConvertFrom-Json
@@ -317,7 +317,7 @@ jobs:
           if ('sha256:'+(Get-FileHash $exe.FullName).Hash.ToLowerInvariant() -ne $asset.digest) {throw 'Previous installer digest mismatch'}
           $p = Start-Process $exe.FullName -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=$app" -Wait -PassThru
           if ($p.ExitCode -ne 0 -or !(Select-String -Path "$app\services\app-update.mjs" -SimpleMatch "current='0.8.11'")) {throw 'Previous installation failed'}
-      - name: Exercise 0.8.18 to 0.8.19 update handoff, config preservation and restart
+      - name: Exercise 0.8.19 to 0.8.20 update handoff, config preservation and restart
         shell: pwsh
         run: |
           $app = "$env:RUNNER_TEMP\PreviousStudio"
