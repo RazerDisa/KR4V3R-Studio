@@ -135,18 +135,9 @@ class Artwork final:public QObject {
     }
     void image(QString key,QUrl url){
         if(!allowedImage(url))return;
-        fetch(key,url,768*1024,[key](QByteArray bytes){
-            QBuffer input(&bytes);input.open(QIODevice::ReadOnly);
-            QImageReader reader(&input);
-            auto size=reader.size();
-            if(!size.isValid()||size.width()>1024||size.height()>1024)return;
-            if(!QList<QByteArray>{"jpeg","png","webp","gif"}.contains(reader.format()))return;
-            reader.setScaledSize(size.scaled(72,72,Qt::KeepAspectRatio));
-            auto pic=reader.read();
-            if(pic.isNull())return;
-            auto &bus=buffer();QMutexLocker lock(&bus.guard);
-            if(bus.images.size()>=320)bus.images.erase(bus.images.begin());
-            bus.images.insert(key,pic);++bus.revision;
+        fetch(key,url,768*1024,[this,key](QByteArray bytes){
+            // A picture pushed out later may be loaded again at once when somebody needs it.
+            if(keep(key,bytes)){retry.remove(key);if(key.startsWith('@'))retry.remove("profile:"+key.mid(1));}
         });
     }
     void list(QString url,bool local,int type){
@@ -172,6 +163,27 @@ class Artwork final:public QObject {
     }
 public:
     explicit Artwork(QObject *owner):QObject(owner){}
+    // Animated pictures keep their first frame. At most 320 small pictures are stored:
+    // the ones of messages that are still in the chat are never thrown away for a new one.
+    static bool keep(const QString &key,QByteArray bytes){
+        QBuffer input(&bytes);input.open(QIODevice::ReadOnly);
+        QImageReader reader(&input);
+        const auto size=reader.size();
+        if(!size.isValid()||size.width()>1024||size.height()>1024)return false;
+        if(!QList<QByteArray>{"jpeg","png","webp","gif"}.contains(reader.format()))return false;
+        reader.setScaledSize(size.scaled(72,72,Qt::KeepAspectRatio));
+        const auto pic=reader.read();
+        if(pic.isNull())return false;
+        auto &bus=buffer();QMutexLocker lock(&bus.guard);
+        if(bus.images.size()>=320){
+            QSet<QString> used;
+            for(const auto &m:bus.messages){used.insert("@"+m.login);for(const auto &word:m.text.split(' ',Qt::SkipEmptyParts))used.insert(":"+word);}
+            for(auto it=bus.images.begin();it!=bus.images.end()&&bus.images.size()>=280;)it=used.contains(it.key())?std::next(it):bus.images.erase(it);
+            if(bus.images.size()>=320)return false;
+        }
+        bus.images.insert(key,pic);++bus.revision;
+        return true;
+    }
     void update(){
         auto &bus=buffer();
         QList<Message> messages;
