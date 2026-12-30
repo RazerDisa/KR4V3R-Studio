@@ -1,0 +1,96 @@
+name: Publish Studio 0.8.16
+on:
+  push:
+    branches: ['claude/native-donate-goal']
+    paths: ['.github/workflows/release-0816.yml']
+permissions:
+  contents: write
+  actions: read
+concurrency: studio-release-0816
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TARGET: '6e257a29a213e8ac5006749e77119a0e370b4950'
+      RUN: '52762788592'
+      TAG: v0.8.16
+    steps:
+      - name: Validate tested artifacts and publish a preview
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(gh api repos/$GH_REPO/actions/runs/$RUN --jq '.head_sha')" = "$TARGET"
+          test "$(gh api repos/$GH_REPO/actions/runs/$RUN/jobs --jq '[.jobs[]|select(.name=="checks" or .name=="build")|.conclusion]|join(" ")')" = "success success"
+          if gh release view "$TAG" >/dev/null 2>&1 || gh api repos/$GH_REPO/git/ref/tags/$TAG >/dev/null 2>&1; then
+            echo "Existing version, leaving it untouched"
+            exit 1
+          fi
+          gh api "repos/$GH_REPO/actions/runs/$RUN/artifacts?per_page=50" > artifacts.json
+          take() {
+            local id digest
+            id=$(jq -er --arg n "$1" '.artifacts[]|select(.name==$n)|.id' artifacts.json)
+            digest=$(jq -er --arg n "$1" '.artifacts[]|select(.name==$n)|.digest' artifacts.json)
+            gh api "repos/$GH_REPO/actions/artifacts/$id/zip" > "$2"
+            echo "${digest#sha256:}  $2" | sha256sum -c -
+          }
+          full=KR4V3R-Studio-0.8.16-windows-x64.zip
+          native=KR4V3R-Studio-Native-0.8.16-windows-x64.zip
+          take KR4V3R-Studio-0.8.16-windows-x64 "$full"
+          take KR4V3R-Studio-Native-x64 "$native"
+          take KR4V3R-Studio-Setup setup.zip
+          take KR4V3R-Studio-Native-Setup native-setup.zip
+          take Studio-Modules modules.zip
+          for part in setup native-setup; do
+            mkdir "$part"
+            unzip -q "$part.zip" -d "$part"
+            (cd "$part" && sha256sum -c SHA256.txt)
+            mv "$part"/KR4V3R-Studio-*.exe .
+          done
+          unzip -q modules.zip studio-panel-api3-r1.json.gz studio-donate-api3-r1.json.gz
+          gzip -t studio-*.json.gz
+          for zip in "$full" "$native"; do
+            unzip -tq "$zip"
+            unzip -Z1 "$zip" > paths.txt
+            grep -Fx bin/64bit/obs64.exe paths.txt
+            grep -Fx bin/64bit/studio-runtime.exe paths.txt
+          done
+          sha256sum KR4V3R-Studio-*.exe "$full" "$native" studio-*.json.gz > SHA256SUMS.txt
+          cat > notes.md <<NOTES
+          ## KR4V3R Studio 0.8.16 для Windows x64 · предварительная версия
+
+          Самостоятельная сборка на базе OBS Studio 32.1.2. Устанавливать OBS отдельно не нужно.
+          [Коммит сборки](https://github.com/$GH_REPO/commit/$TARGET) · [Сборка и проверки](https://github.com/$GH_REPO/actions/runs/$RUN)
+
+          ### Что скачать
+
+          - **KR4V3R-Studio-Native-Setup-x64.exe** — рекомендуемый установщик: всё внутри Studio, без Node.js и Python.
+          - **KR4V3R-Studio-Setup-x64.exe** — прежняя полная редакция с веб-панелями.
+          - Архивы **.zip** — портативные версии, распакуйте в папку с правом записи.
+
+          ### Что нового
+
+          - Четырнадцать новых тем встроенного чата: «Стекло», «Северное сияние», «Манга», «Терминал», «Сакура», «Лунное золото», «Аркада», «Блокнот», «Пламя», «Океан», «Минимализм», «Ягодный джем», «Киберпанк» и «Спорт».
+          - Рядом с ником видна роль: стример, модератор, VIP, подписчик или зритель.
+          - На крупном шрифте ник остаётся читаемым, длинные ссылки переносятся.
+          - Три оформления Studio: Carbon, Aurora и Minimal. Переключаются в меню «Вид → Оформление Studio» без перезапуска.
+          - Тема чата «Клевер» работает во встроенном чате. Доступна только каналу live_el.
+          - Музыка по адресу сервера одной кнопкой — с [версии 0.8.13](https://github.com/$GH_REPO/releases/tag/v0.8.13), остальные новые функции — в [версии 0.8.12](https://github.com/$GH_REPO/releases/tag/v0.8.12).
+
+          ### Перед установкой
+
+          - Закройте Studio и сохраните копию папки config.
+          - После обновления войдите в Twitch заново на странице «Пульт», чтобы выдать новые права.
+          - Для музыки обновите сервер KR4V3R Music до последней версии main, а при установке выберите «Студия, голоса и веб-источники».
+          - Файлы не подписаны, Windows SmartScreen может показать предупреждение. Контрольные суммы — в SHA256SUMS.txt.
+
+          Автоматически проверены сборка, установка и запуск. Эфир с реальным оборудованием, настоящие аккаунты Twitch и сервисов донатов не проверялись. Управления с телефона пока нет.
+          NOTES
+          gh release create "$TAG" KR4V3R-Studio-*.exe "$full" "$native" studio-*.json.gz SHA256SUMS.txt --target "$TARGET" --title 'KR4V3R Studio 0.8.16 · Windows x64' --notes-file notes.md --prerelease
+          mkdir downloaded
+          gh release download "$TAG" --dir downloaded
+          (cd downloaded && sha256sum -c ../SHA256SUMS.txt)
+          gh release view "$TAG" --json url,isPrerelease,assets --jq '{url,isPrerelease,files:[.assets[]|{name,size,state}]}'
+          test "$(gh api repos/$GH_REPO/releases/latest --jq .tag_name)" = "v0.8.11"
