@@ -37,6 +37,12 @@ QToolBar#StudioRail QToolButton:hover {background:#3b4855;color:white;}
 QToolBar#StudioRail QToolButton:checked {background:#1b423d;color:#4cecc8;border:1px solid #4cecc8;border-left:4px solid #4cecc8;}
 QToolBar#StudioRail {background:#0d1116;border-right:1px solid #2b343d;spacing:4px;}
 QToolBar#StudioTop {background:#0d1116;border-bottom:1px solid #2b343d;}
+QToolBar#StudioRail QScrollArea, QToolBar#StudioRail QWidget#StudioRailList {background:#0d1116;border:0;}
+QFrame#contextContainer {background:#151b22;border:1px solid #2b343d;border-radius:9px;}
+QFrame#contextContainer QLabel {background:transparent;color:#c3ced6;}
+QFrame#contextContainer QPushButton {background:#303a45;color:#eef4f8;border:1px solid #36414b;border-radius:9px;}
+QFrame#contextContainer QPushButton:hover {background:#3b4855;border-color:#4cecc8;}
+QFrame#contextContainer QPushButton:disabled {background:#1d252d;border-color:#1d252d;color:#66737e;}
 QWidget#StudioHead {background:#0d1116;font-size:15px;}
 QWidget#StudioHead QPushButton {font-weight:600;padding:8px 13px;}
 QWidget#StudioHome QPushButton {min-height:20px;}
@@ -252,6 +258,7 @@ sectionScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
 sectionScroll->setMinimumHeight(60);
 sectionScroll->setSizePolicy(QSizePolicy::Fixed,QSizePolicy::Expanding);
 auto *railList=new QWidget;
+railList->setObjectName("StudioRailList");
 auto *sectionButtons=new QVBoxLayout(railList);
 sectionButtons->setContentsMargins(0,0,0,0);sectionButtons->setSpacing(2);
 sectionButtons->setAlignment(Qt::AlignTop);
