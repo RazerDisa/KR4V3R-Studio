@@ -14,8 +14,7 @@ StudioLook::style(body,"QWidget { color:#eef4f8; background:#0d1116; } "
     "QSlider::sub-page:horizontal { background:#4cecc8; } "
     "QSlider::handle:horizontal { background:#e9fff8; width:12px; margin:-5px 0; border-radius:6px; }");
 auto *layoutStudio = new QVBoxLayout(body);
-layoutStudio->setContentsMargins(14,12,14,14);
-layoutStudio->setSpacing(9);
+StudioLook::density(layoutStudio,13,9);
 auto studioSection=[layoutStudio,body](QString name){
     auto *section=new QLabel(name,body);
     StudioLook::style(section,"font-weight:600;font-size:17px;color:#eef4f8;border-bottom:1px solid #36414b;padding:10px 0 9px;");

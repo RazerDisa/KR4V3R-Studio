@@ -9,8 +9,7 @@ deck->setWidget(deckScroll);
 StudioLook::style(deckBody,"QPushButton { background:#303a45; color:#eef4f8; border-radius:9px; padding:10px; } "
                          "QPushButton:hover { background:#3b4855; }");
 auto *deckRow=new QHBoxLayout(deckBody);
-deckRow->setContentsMargins(14,14,14,14);
-deckRow->setSpacing(18);
+StudioLook::density(deckRow,13,14);
 auto *keys=new QGridLayout;
 keys->setSpacing(14);
 deckRow->addLayout(keys,3);
@@ -30,6 +29,13 @@ side->setMaximumWidth(360);
 side->setObjectName("MacroSide");
 StudioLook::style(side,"QWidget#MacroSide{background:#0d1116;border-radius:12px;border:1px solid #2b343d;} QLineEdit,QComboBox,QKeySequenceEdit{padding:9px;color:white;background:#0b0f14;border:1px solid #36414b;border-radius:8px;}");
 deckRow->addWidget(side,2);
+StudioLook::density(form,11,8);
+new StudioLook::LayoutWatch(deckScroll->viewport(),deckRow,[deckRow,side,keys](int width){
+    const bool narrow=width<StudioLook::metric(820,880,760);
+    deckRow->setDirection(narrow?QBoxLayout::TopToBottom:QBoxLayout::LeftToRight);
+    side->setMaximumWidth(narrow?QWIDGETSIZE_MAX:StudioLook::metric(350,380,315));
+    keys->setSpacing(StudioLook::metric(10,14,6));
+});
 auto *heading=new QLabel(QStringLiteral("Редактор макроса"));
 StudioLook::style(heading,"font-weight:bold;font-size:18px;");
 form->addWidget(heading);

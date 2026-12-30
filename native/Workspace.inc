@@ -170,8 +170,7 @@ homeScroll->setMinimumHeight(120);
 homeScroll->setWidget(home);
 homeDock->setWidget(homeScroll);
 auto *homeLayout = new QVBoxLayout(home);
-homeLayout->setContentsMargins(12,12,12,12);
-homeLayout->setSpacing(9);
+StudioLook::density(homeLayout,12,9);
 auto *homeTitle = new QLabel(QStringLiteral("<b style='font-size:18px;color:#eef4f8'>Чат Twitch</b>"), home);
 homeLayout->addWidget(homeTitle);
 auto *channelBox = new QLineEdit(home);
@@ -366,7 +365,7 @@ if(StudioEngine::standalone()){
     nav(23,QStringLiteral("Канал"),QStringLiteral("Название, категория, опросы, прогнозы, баны и награды"),[localPanel](){localPanel(false,false,"channel",QStringLiteral("Канал Twitch"));});
     nav(26,QStringLiteral("События"),QStringLiteral("Фолловы, подписки, рейды и награды • подтвердить или вернуть баллы"),[localPanel](){localPanel(false,false,"events",QStringLiteral("События"));});
     nav(24,QStringLiteral("Моменты"),QStringLiteral("Отметки эфира и клипы по вашей просьбе"),[localPanel](){localPanel(false,false,"moments",QStringLiteral("Моменты"));});
-    nav(25,QStringLiteral("Статистика"),QStringLiteral("Эфиры, зрители, фолловеры и отписки"),[localPanel](){localPanel(false,false,"stats",QStringLiteral("Статистика эфиров"));});
+    nav(25,QStringLiteral("Аналитика"),QStringLiteral("Эфиры, зрители, фолловеры и отписки"),[localPanel](){localPanel(false,false,"stats",QStringLiteral("Статистика эфиров"));});
 }
 nav(4,QStringLiteral("Сборы"),QStringLiteral("Сборы Donate Goal"),[localPanel](){localPanel(true);});
 auto configureMusic=[musicDock,openPage]() {
@@ -377,7 +376,7 @@ auto configureMusic=[musicDock,openPage]() {
 connect(musicOptions,&QPushButton::clicked,pageHost,configureMusic);
 auto *musicKey=nav(5,QStringLiteral("Музыка"),QStringLiteral("Музыка и заказы"),configureMusic);
 #endif
-auto *statsKey=nav(6,QStringLiteral("Статистика"),QStringLiteral("Статистика"),[this,openPage]() {openPage(statsDock);});
+auto *statsKey=nav(6,QStringLiteral("Состояние"),QStringLiteral("Техническая статистика эфира"),[this,openPage]() {openPage(statsDock);});
 Q_UNUSED(statsKey);
 // PERFORMANCE_UI
 nav(7,QStringLiteral("Настройки"),QStringLiteral("Настройки"),[this]() {ui->action_Settings->trigger();});

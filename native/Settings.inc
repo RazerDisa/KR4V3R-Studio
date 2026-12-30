@@ -31,11 +31,14 @@
     });
     studioHeadingRow->addWidget(studioCaption);
     connect(keepDocks,&QCheckBox::toggled,this,[this](){ui->buttonBox->button(QDialogButtonBox::Apply)->setEnabled(true);});
-    ui->verticalLayout_32->setContentsMargins(16,12,16,16);
+    StudioLook::density(ui->verticalLayout_32,14,9);
     ui->verticalLayout_32->insertWidget(0,studioHeading);
     auto *runtimeBar=new QWidget(this);
     auto *runtimeRow=new QHBoxLayout(runtimeBar);
     runtimeRow->setContentsMargins(16,0,16,5);
+    new StudioLook::LayoutWatch(runtimeBar,runtimeRow,[runtimeRow](int width){
+        runtimeRow->setDirection(width<790?QBoxLayout::TopToBottom:QBoxLayout::LeftToRight);
+    });
     runtimeRow->addWidget(new QLabel(QStringLiteral("После перезапуска"),runtimeBar));
     QSettings runtimePrefs(QCoreApplication::applicationDirPath()+"/../../config/studio-deck.ini",QSettings::IniFormat);
     auto option=[&](QString name,QString key,QString label,QString hint){

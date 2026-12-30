@@ -1,14 +1,14 @@
 auto *inspector=new QDockWidget(QStringLiteral("Свойства источника"),this);
 inspector->setObjectName("StudioInspector");
 auto *propsPage=new QWidget;
-auto *propsLayout=new QVBoxLayout(propsPage);
+auto *propsLayout=new QVBoxLayout(propsPage);StudioLook::density(propsLayout,12,9);
 auto *picked=new QLabel(QStringLiteral("Выберите источник"));
 picked->setTextFormat(Qt::PlainText);
 picked->setWordWrap(true);
 StudioLook::style(picked,"font-weight:bold;font-size:16px;color:#4cecc8;padding:8px;");
 propsLayout->addWidget(picked);
 auto *fields=new QGridLayout;
-propsLayout->addLayout(fields);
+propsLayout->addLayout(fields);StudioLook::density(fields,2,8);
 std::array<QDoubleSpinBox *,9> editors{};
 const QStringList captions{QStringLiteral("X"),QStringLiteral("Y"),QStringLiteral("Ширина"),QStringLiteral("Высота"),QStringLiteral("Слева"),QStringLiteral("Справа"),QStringLiteral("Сверху"),QStringLiteral("Снизу"),QStringLiteral("Поворот")};
 auto *lockScale=new QCheckBox(QStringLiteral("Сохранять пропорции"));

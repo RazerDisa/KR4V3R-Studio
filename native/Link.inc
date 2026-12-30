@@ -54,12 +54,12 @@ connect(pcLink,&QPushButton::clicked,this,[this](){
     auto *scroll=new QScrollArea(&dlg);scroll->setWidgetResizable(true);
     auto *page=new QWidget;scroll->setWidget(page);outer->addWidget(scroll);
     dlg.resize(680,qMin(830,dlg.screen()->availableGeometry().height()-80));
-    auto *box=new QVBoxLayout(page);box->setSpacing(9);
+    auto *box=new QVBoxLayout(page);StudioLook::density(box,10,9);
     auto note=[&](QString text){
         auto *label=new QLabel(text,&dlg);label->setTextFormat(Qt::PlainText);label->setWordWrap(true);
         box->addWidget(label);return label;
     };
-    auto heading=[&](QString text){StudioLook::style(note(text),"font-size:16px;color:#4cecc8;font-weight:600");};
+    auto heading=[&](QString text){StudioLook::style(note(text),"font-size:16px;color:#4cecc8;font-weight:600;background:#151b22;border-radius:8px;padding:8px 10px;");};
     auto row=[&](){auto *line=new QHBoxLayout;box->addLayout(line);return line;};
     auto button=[&](QHBoxLayout *line,QString title,auto fn){
         auto *b=new QPushButton(title,&dlg);b->setAutoDefault(false);line->addWidget(b);

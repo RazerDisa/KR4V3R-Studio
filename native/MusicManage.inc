@@ -58,6 +58,7 @@ auto *rulesCard=manageCard(settingsPage,QStringLiteral("Правила зака�
 auto *rulesBody=new QWidget(settingsPage);auto *rulesForm=new QFormLayout(rulesBody);rulesCard->addWidget(rulesBody);
 rulesForm->setContentsMargins(0,0,0,0);rulesForm->setVerticalSpacing(8);rulesForm->setHorizontalSpacing(20);
 rulesForm->setRowWrapPolicy(QFormLayout::WrapLongRows);rulesForm->setFieldGrowthPolicy(QFormLayout::ExpandingFieldsGrow);
+StudioLook::formCard(rulesBody,rulesForm);
 struct MusicRule {QString key,label;int max;};
 const QList<MusicRule> musicRules{
     {"playerVolume",QStringLiteral("Громкость плеера, %"),100},
@@ -77,7 +78,9 @@ for(const auto &rule:musicRules){
     else if(rule.max==-2){auto *box=new QComboBox(rulesBody);box->addItem(QStringLiteral("Модераторам"),"mods");box->addItem(QStringLiteral("Фолловерам"),"followers");input=box;}
     else{auto *box=new QLineEdit(rulesBody);box->setMaxLength(rule.key=="prefix"?3:60);input=box;}
     input->setObjectName("MusicRule_"+rule.key);
-    rulesForm->addRow(rule.label,input);ruleInputs.insert(rule.key,input);
+    rulesForm->addRow(rule.label,input);
+    if(auto *caption=qobject_cast<QLabel *>(rulesForm->labelForField(input)))caption->setWordWrap(true);
+    ruleInputs.insert(rule.key,input);
 }
 auto *rulesLoaded=new QAction(settingsPage); // data: the last values received from the server
 auto *saveRules=StudioMusic::button(QStringLiteral("Сохранить правила"),"main",settingsPage);rulesCard->addWidget(saveRules);

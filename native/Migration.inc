@@ -10,8 +10,7 @@ if (App()->IsPortableMode() && qApp->property("studioTransferOwner").toBool()) {
         wizard.setWindowTitle(transferTitle);
         wizard.resize(qMin(width()-44,880),qMin(height()-42,695));
         auto *layout=new QVBoxLayout(&wizard);
-        layout->setContentsMargins(22,18,22,18);
-        layout->setSpacing(10);
+        StudioLook::density(layout,18,10);
         auto *banner=new QLabel(QStringLiteral("Перенос настроек из OBS"),&wizard);
         StudioLook::style(banner,"color:#eef4f8;font-size:23px;font-weight:700;padding-bottom:8px;border-bottom:1px solid #36414b;");
         layout->addWidget(banner);

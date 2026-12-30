@@ -5,6 +5,11 @@
 #include <QPointer>
 #include <QSettings>
 #include <QWidget>
+#include <QFormLayout>
+#include <QGridLayout>
+#include <QTimer>
+#include <functional>
+#include <utility>
 
 namespace StudioLook {
 inline QString path() { return QCoreApplication::applicationDirPath()+"/../../config/studio-look.ini"; }
@@ -46,6 +51,23 @@ inline QString render(QString qss)
     for(int r:{8,9,10,12,14})
         qss.replace(QStringLiteral("border-radius:%1px").arg(r),
                     QStringLiteral("border-radius:%1px").arg(aurora?r+3:minimal?6:4));
+    if(minimal){
+        qss.replace("padding:9px 13px","padding:5px 9px");
+        qss.replace("padding:8px 10px","padding:5px 8px");
+        qss.replace("padding:10px 20px","padding:6px 12px");
+        qss.replace("font-size:25px","font-size:21px");
+    }
+    if(qss.contains("QWidget#ControlSurface QFrame#NativeCard")){
+        if(aurora)qss+=QStringLiteral(R"LOOK(
+            QWidget#ControlSurface QFrame#NativeCard {border-top:2px solid #7463aa;}
+            QWidget#ControlSurface QLabel#NativeHeading {color:#ded6ff;padding-bottom:3px;}
+        )LOOK");
+        else if(minimal)qss+=QStringLiteral(R"LOOK(
+            QWidget#ControlSurface QFrame#NativeCard {border:0;border-bottom:1px solid #364044;}
+            QWidget#ControlSurface QLabel#NativeHeading {font-size:16px;}
+        )LOOK");
+        else qss+=QStringLiteral("QWidget#ControlSurface QFrame#NativeCard {border-left:3px solid #35887c;}");
+    }
     if(qss.contains("QToolBar#StudioRail")){
         if(aurora)qss+=QStringLiteral(R"LOOK(
             QWidget#StudioHead {background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #21193a,stop:0.65 #15152c,stop:1 #11272e);}
@@ -97,5 +119,100 @@ inline void select(const QString &name)
         if(w->property("studioOriginalQss").isValid())targets.append(QPointer<QWidget>(w));
     for(const auto &w:targets)
         if(w)w->setStyleSheet(render(w->property("studioOriginalQss").toString()));
+}
+
+// Each observer lives with its layout. Coalesce Qt style/resize notifications so
+// changes never rebuild form fields, move focus or reconnect action handlers.
+inline int metric(int carbon,int aurora,int minimal)
+{
+    return current()=="Minimal"?minimal:current()=="Carbon"?carbon:aurora;
+}
+class LayoutWatch final : public QObject {
+    QPointer<QWidget> view;
+    std::function<void(int)> update;
+    bool pending=false;
+    bool eventFilter(QObject *,QEvent *event) override
+    {
+        if(!pending && (event->type()==QEvent::Resize||event->type()==QEvent::StyleChange||
+                        event->type()==QEvent::Show||event->type()==QEvent::FontChange)){
+            pending=true;
+            QTimer::singleShot(0,this,[this](){
+                pending=false;
+                if(view)update(view->width());
+            });
+        }
+        return false;
+    }
+public:
+    LayoutWatch(QWidget *widget,QObject *owner,std::function<void(int)> fn)
+        :QObject(owner),view(widget),update(std::move(fn))
+    {
+        widget->installEventFilter(this);
+        update(widget->width());
+    }
+};
+inline void density(QLayout *layout,int margin,int gap)
+{
+    auto *view=layout->parentWidget();
+    if(!view)return;
+    new LayoutWatch(view,layout,[layout,margin,gap](int){
+        const int x=metric(margin,margin+3,margin/2);
+        const int y=metric(margin*4/5,margin,margin/2);
+        layout->setContentsMargins(x,y,x,y);
+        layout->setSpacing(metric(gap,gap+2,qMax(3,gap/2)));
+    });
+}
+inline int pageColumns(const QString &key,int width)
+{
+    // Keep chronological lists, long editors and the draggable deck in order.
+    if(key=="deck"||key=="events"||key=="moments"||key=="channel"||key=="bot")return 1;
+    const bool tiles=key=="stats"||key=="timers"||key=="goals";
+    const bool editor=key=="tts"||key=="alerts"||key=="donate"||key=="glass";
+    const int minimum=tiles?metric(480,520,440):editor?metric(630,680,580):metric(560,610,510);
+    return qBound(1,(width-12)/minimum,tiles?3:2);
+}
+// Keep the original widget and tab order. Only move layout items when the
+// number of columns changes. Hidden cards remain owned by the same surface.
+inline void reflow(QGridLayout *grid,int columns)
+{
+    if(grid->property("lookColumns").toInt()==columns)return;
+    grid->setProperty("lookColumns",columns);
+    QList<QLayoutItem *> items;
+    while(grid->count())items.append(grid->takeAt(0));
+    for(int col=0;col<qMax(columns,grid->columnCount());++col)
+        grid->setColumnStretch(col,col<columns?1:0);
+    for(int i=0;i<int(items.size());++i)grid->addItem(items.at(i),i/columns,i%columns);
+}
+inline void tabs(QWidget *viewport,QGridLayout *grid)
+{
+    new LayoutWatch(viewport,grid,[grid](int width){
+        int unit=metric(118,126,106);
+        for(int i=0;i<grid->count();++i)
+            unit=qMax(unit,grid->itemAt(i)->widget()->sizeHint().width()+grid->spacing());
+        reflow(grid,qBound(1,(width-44)/unit,grid->count()));
+    });
+}
+inline void cards(QWidget *viewport,QGridLayout *grid,const QString &key)
+{
+    grid->setAlignment(Qt::AlignTop);
+    grid->setContentsMargins(2,2,2,2);
+    new LayoutWatch(viewport,grid,[grid,key](int width){
+        grid->setSpacing(metric(12,16,8));
+        int columns=qMin(qMax(1,grid->count()),pageColumns(key,width));
+        int widest=0;
+        for(int i=0;i<grid->count();++i)
+            widest=qMax(widest,grid->itemAt(i)->minimumSize().width());
+        while(columns>1&&columns*(widest+grid->spacing())>width-4)--columns;
+        reflow(grid,columns);
+    });
+}
+inline void formCard(QWidget *frame,QFormLayout *form,QLayout *actions=nullptr)
+{
+    new LayoutWatch(frame,form,[form,actions](int width){
+        form->setHorizontalSpacing(metric(18,24,12));
+        form->setVerticalSpacing(metric(8,11,5));
+        form->setRowWrapPolicy(width<400?QFormLayout::WrapAllRows:QFormLayout::WrapLongRows);
+        if(actions)actions->setSpacing(metric(8,10,6));
+    });
 }
 }

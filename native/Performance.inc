@@ -9,8 +9,7 @@ perfDock->hide();
 perf->setWindowTitle(QStringLiteral("KR4V3R Studio  •  Производительность"));
 perf->resize(780,570);
 auto *perfLayout = new QVBoxLayout(perf);
-perfLayout->setContentsMargins(20,18,20,18);
-perfLayout->setSpacing(11);
+StudioLook::density(perfLayout,16,10);
 auto *perfTitle=new QLabel(QStringLiteral("Производительность"),perf);
 StudioLook::style(perfTitle,"font-size:25px;font-weight:700;color:white;");
 perfLayout->addWidget(perfTitle);
@@ -22,9 +21,11 @@ auto *desc = new QLabel(perf);
 desc->setWordWrap(true);
 auto *tabs = new QTabWidget(perf);
 auto *metricsPage=new QWidget;
-auto *metricsLayout=new QGridLayout(metricsPage);
-metricsLayout->setContentsMargins(12,14,12,12);
-metricsLayout->setSpacing(10);
+auto *metricsColumn=new QVBoxLayout(metricsPage);
+metricsColumn->setContentsMargins(0,0,0,0);
+auto *metricsLayout=new QGridLayout;
+metricsColumn->addLayout(metricsLayout);
+StudioLook::density(metricsLayout,10,9);
 std::array<QLabel *,6> metricValues{};
 const QStringList metricLabels{QStringLiteral("Процессор"),QStringLiteral("Видеокарта"),QStringLiteral("Память"),QStringLiteral("Частота кадров"),QStringLiteral("Отрисовка"),QStringLiteral("Пропущено кадров")};
 for(int i=0;i<6;++i){
@@ -32,7 +33,7 @@ for(int i=0;i<6;++i){
     tile->setObjectName("StudioMetric");
     StudioLook::style(tile,"QFrame#StudioMetric{background:#151b22;border-radius:14px;border:1px solid #2b343d;}QLabel{background:transparent;color:#c3ced6;}");
     auto *box=new QVBoxLayout(tile);
-    box->setContentsMargins(15,10,15,12);
+    StudioLook::density(box,12,6);
     box->addWidget(new QLabel(metricLabels.at(i)));
     auto *number=metricValues[i]=new QLabel(QStringLiteral("—"));
     StudioLook::style(number,QStringLiteral("font-size:21px;font-weight:700;color:%1;").arg(QStringList{"#4cecc8","#5aa9ff","#bd97f7","#f2f7f9","#f2f7f9","#f2f7f9"}.at(i)));
@@ -41,7 +42,10 @@ for(int i=0;i<6;++i){
     metricsLayout->setColumnStretch(i%3,1);
 }
 auto *summary = new QLabel(metricsPage);
-metricsLayout->addWidget(summary,2,0,1,3);
+metricsColumn->addWidget(summary);
+new StudioLook::LayoutWatch(metricsPage,metricsLayout,[metricsLayout](int width){
+    StudioLook::reflow(metricsLayout,width<StudioLook::metric(625,690,560)?2:3);
+});
 summary->setMargin(4);
 summary->setWordWrap(true);
 summary->setTextFormat(Qt::PlainText);

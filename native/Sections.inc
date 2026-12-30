@@ -34,7 +34,7 @@ QWidget#ControlSurface QCheckBox::indicator{width:14px;height:14px;border:1px so
 QWidget#ControlSurface QCheckBox::indicator:hover{border-color:#4cecc8;}
 QWidget#ControlSurface QCheckBox::indicator:checked{border-color:#4cecc8;background:qradialgradient(cx:0.5,cy:0.5,radius:0.5,fx:0.5,fy:0.5,stop:0 #07211c,stop:0.42 #07211c,stop:0.5 #4cecc8,stop:1 #4cecc8);}
 )QSS"));
-    auto *layout=new QVBoxLayout(surface);
+    auto *layout=new QVBoxLayout(surface);StudioLook::density(layout,10,9);
     auto *bar=new QHBoxLayout;
     auto *status=new QLabel(surface);
     status->setTextFormat(Qt::PlainText);
@@ -45,6 +45,9 @@ QWidget#ControlSurface QCheckBox::indicator:checked{border-color:#4cecc8;backgro
     if(StudioEngine::standalone()&&key!="glass")more->hide();
     bar->addWidget(status,1);bar->addWidget(reload);bar->addWidget(more);
     layout->addLayout(bar);
+    new StudioLook::LayoutWatch(surface,bar,[bar](int width){
+        bar->setDirection(width<510?QBoxLayout::TopToBottom:QBoxLayout::LeftToRight);
+    });
     if(key=="tts"&&StudioEngine::standalone()){
         auto *library=new QPushButton(QStringLiteral("Библиотека голосов • Windows и Silero"),surface);
         layout->addWidget(library);
@@ -90,6 +93,9 @@ QWidget#ControlSurface QCheckBox::indicator:checked{border-color:#4cecc8;backgro
         auto *connection=new QLabel(surface);
         connection->setTextFormat(Qt::PlainText);connection->setWordWrap(true);
         accountRow->addWidget(connection,1);accountRow->addWidget(linkButton);layout->addLayout(accountRow);
+        new StudioLook::LayoutWatch(surface,accountRow,[accountRow](int width){
+            accountRow->setDirection(width<550?QBoxLayout::TopToBottom:QBoxLayout::LeftToRight);
+        });
         auto refreshAccount=[connection,linkButton](){
             auto &client=StudioEngine::automation();
             if(client.auth)linkButton->setText(client.auth->text());
@@ -237,16 +243,14 @@ QWidget#ControlSurface QCheckBox::indicator:checked{border-color:#4cecc8;backgro
         if(data.contains("notice"))status->setText(data.value("notice").toString());
         const int offset=scroll->verticalScrollBar()->value();
         auto *content=new QWidget;content->setObjectName("SectionStack");
-        auto *stack=new QVBoxLayout(content);
-        stack->setSpacing(14);
+        auto *stack=new QGridLayout(content);
         for(const auto value:cards){
             const auto card=value.toObject();
             const auto id=card.value("id").toString();
             auto *frame=new QFrame(content);
             frame->setObjectName("NativeCard");
             auto *inside=new QVBoxLayout(frame);
-            inside->setContentsMargins(18,15,18,16);
-            inside->setSpacing(12);
+            StudioLook::density(inside,16,10);
             auto *heading=new QLabel(card.value("title").toString(),frame);
             heading->setObjectName("NativeHeading");heading->setTextFormat(Qt::PlainText);
             heading->setWordWrap(true);
@@ -378,12 +382,12 @@ QWidget#ControlSurface QCheckBox::indicator:checked{border-color:#4cecc8;backgro
                 }
                 widget->setObjectName("Field_"+k);
                 auto *label=new QLabel(field.value("label").toString(),frame);
-                label->setTextFormat(Qt::PlainText);label->setBuddy(widget);
+                label->setTextFormat(Qt::PlainText);label->setWordWrap(true);label->setBuddy(widget);
                 // The label stands on the line of its field, not above it.
                 if(!qobject_cast<QCheckBox *>(widget)){label->setMinimumHeight(widget->sizeHint().height());label->setAlignment(Qt::AlignLeft|Qt::AlignVCenter);}
                 form->addRow(label,widget);
             }
-            auto *actions=new QGridLayout;
+            auto *actions=new StudioMusic::Flow;
             inside->addLayout(actions);
             int i=0;
             for(const auto entry:card.value("actions").toArray()){
@@ -393,7 +397,7 @@ QWidget#ControlSurface QCheckBox::indicator:checked{border-color:#4cecc8;backgro
                 const bool confirm=op=="manual"||op=="remove"||op=="delete"||op=="clear"||op=="reset"||op=="forget"||op=="removeManual"||op=="designRemove"||op=="commandDelete"||op=="timerDelete"||op=="rewardDelete"||op=="voiceDelete"||op=="forgetGame"||op=="forgetAzure"||op=="momentDelete"||op=="momentsClear"||op=="unfollowsClear"||op=="ban"||op=="pollCancel"||op=="predictionCancel"||op=="predictionResolve"||op=="clearChat"||op=="rewardRefund";
                 if(confirm)btn->setObjectName("NativeRemove");
                 else if(!i&&op!="eventsClear")btn->setObjectName("NativePrimary");
-                actions->addWidget(btn,i/3,i%3);++i;
+                actions->addWidget(btn);++i;
                 connect(btn,&QPushButton::clicked,frame,[request,id,op,values,confirm,btn](){
                     if(confirm&&QMessageBox::question(btn,btn->text(),QStringLiteral("Подтвердить действие?"),QMessageBox::Yes|QMessageBox::No,QMessageBox::No)!=QMessageBox::Yes)return;
                     request(op,id,*values);
@@ -401,14 +405,15 @@ QWidget#ControlSurface QCheckBox::indicator:checked{border-color:#4cecc8;backgro
             }
             if(card.contains("link")){
                 auto *add=new QPushButton(QStringLiteral("＋ На сцены…"),frame);
-                actions->addWidget(add,i/3,i%3);
+                actions->addWidget(add);
                 connect(add,&QPushButton::clicked,frame,[studioOverlay,card,key,id](){
                     studioOverlay(QUrl(card.value("link").toString()),false,false,(key=="timers"||key=="goals"||(key=="donate"&&StudioEngine::standalone()))?id:(key=="alerts"?QStringLiteral("alerts"):key=="tts"&&StudioEngine::standalone()?QStringLiteral("speech"):QString()));
                 });
             }
-            stack->addWidget(frame);
+            StudioLook::formCard(frame,form,actions);
+            stack->addWidget(frame,stack->count(),0,Qt::AlignTop);
         }
-        stack->addStretch();
+        StudioLook::cards(scroll->viewport(),stack,key);
         scroll->setWidget(content);
         QTimer::singleShot(0,scroll,[scroll,offset](){scroll->verticalScrollBar()->setValue(offset);});
     });

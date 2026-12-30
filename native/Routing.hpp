@@ -133,8 +133,7 @@ class Routing final : public QWidget {
         auto *page=new QWidget;
         page->setMinimumWidth(790);
         auto *grid=new QGridLayout(page);
-        grid->setContentsMargins(0,0,0,0);
-        grid->setSpacing(6);
+        StudioLook::density(grid,0,6);
         const QStringList heads{QStringLiteral("Я слышу"),QStringLiteral("Зрители  ·  1"),QStringLiteral("Запись  ·  2")};
         for(int bus=0;bus<3;++bus){
             auto *title=new QLabel(heads.at(bus));
@@ -232,7 +231,7 @@ public:
     Routing(QSettings *settings,std::function<void()> store,std::function<void(QString,QString)> changeDevice)
         :prefs(settings),save(store),saveDevice(changeDevice) {
         auto *layout=new QVBoxLayout(this);
-        layout->setContentsMargins(16,16,16,16);layout->setSpacing(12);
+        StudioLook::density(layout,14,11);
         auto *top=new QHBoxLayout;
         auto *title=new QLabel(QStringLiteral("Микшер — Расширенная маршрутизация"));
         StudioLook::style(title,"font-size:24px;font-weight:700;color:#eef4f8;");
@@ -240,6 +239,9 @@ public:
         top->addWidget(new QLabel(QStringLiteral("Наушники")));
         device=new QComboBox;device->setMaximumWidth(330);device->setMinimumWidth(165);
         top->addWidget(device);layout->addLayout(top);
+        new StudioLook::LayoutWatch(this,top,[top](int width){
+            top->setDirection(width<820?QBoxLayout::TopToBottom:QBoxLayout::LeftToRight);
+        });
         connect(device,&QComboBox::activated,this,[this](int i){
             const auto id=device->itemData(i).toString(), name=device->itemText(i);
             if (!obs_set_audio_monitoring_device(name.toUtf8().constData(),id.toUtf8().constData())) {

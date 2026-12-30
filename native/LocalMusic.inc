@@ -3,17 +3,18 @@
     auto *box=new QWidget(musicBody);box->setObjectName("StudioLibrary");
     musicLayout->insertWidget(2,box);
     auto *layout=new QVBoxLayout(box);layout->setContentsMargins(0,0,0,0);layout->setSpacing(12);
-    auto *tabs=new QHBoxLayout;tabs->setSpacing(4);layout->addLayout(tabs);
+    auto *tabs=new QGridLayout;tabs->setSpacing(4);layout->addLayout(tabs);
     auto *group=new QButtonGroup(box);
     auto *status=StudioMusic::label(QString(),"MusicMuted",box,true);status->hide();layout->addWidget(status);
     auto say=[status](QString text){status->setText(text);status->setVisible(!text.isEmpty());};
     QList<QWidget *> views;
     for(const auto &title:{QStringLiteral("Плеер"),QStringLiteral("История"),QStringLiteral("Заказы")}){
         auto *tab=StudioMusic::button(title,"tab",box);tab->setCheckable(true);tab->setChecked(views.isEmpty());
-        tab->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Fixed);group->addButton(tab,int(views.size()));tabs->addWidget(tab,1);
+        tab->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Fixed);group->addButton(tab,int(views.size()));tabs->addWidget(tab,0,tabs->count());
         auto *view=new QWidget(box);auto *stack=new QVBoxLayout(view);stack->setContentsMargins(0,0,0,0);stack->setSpacing(12);
         view->setVisible(views.isEmpty());layout->addWidget(view);views.append(view);
     }
+    StudioLook::tabs(musicScroll->viewport(),tabs);
     connect(group,&QButtonGroup::idClicked,box,[views](int id){for(int i=0;i<views.size();++i)views.at(i)->setVisible(i==id);});
     auto *page=views.at(0);
     auto *folds=new QBoxLayout(QBoxLayout::LeftToRight);folds->setSpacing(12);
@@ -50,13 +51,15 @@
     auto *trackView=StudioMusic::list(page);trackView->setObjectName("StudioLibraryTracks");trackStack->addWidget(trackView);
     auto *trackMore=StudioMusic::label(QString(),"MusicMuted",page,true);trackMore->hide();trackStack->addWidget(trackMore);
     auto fitLibrary=[folds,art](int width){
-        folds->setDirection(width>=820?QBoxLayout::LeftToRight:QBoxLayout::TopToBottom);
-        const int side=width>=640?200:width>=460?130:88;
+        folds->setSpacing(StudioLook::metric(12,16,8));
+        folds->setDirection(width>=StudioLook::metric(820,890,790)?QBoxLayout::LeftToRight:QBoxLayout::TopToBottom);
+        const int side=width>=640?StudioLook::metric(168,200,116):width>=460?StudioLook::metric(116,130,92):78;
         if(art->width()==side&&!art->pixmap().isNull())return;
         art->setFixedSize(side,side);art->setPixmap(StudioMusic::cover({},side));
     };
     fitLibrary(musicScroll->viewport()->width());
     musicScroll->sized=[fitMusic,fitLibrary](int width){fitMusic(width);fitLibrary(width);};
+    new StudioLook::LayoutWatch(musicScroll->viewport(),musicScroll,musicScroll->sized);
     auto *player=new StudioLibrary::Player(box);
     auto settle=[](QJsonObject m,bool refund){
         if(!m["automatic"].toBool())return;
@@ -293,6 +296,7 @@
     limitCard->addWidget(StudioMusic::label(QStringLiteral("Ограничения"),"MusicHead",orders));
     auto *limits=new QFormLayout;limitCard->addLayout(limits);
     limits->setVerticalSpacing(8);limits->setHorizontalSpacing(20);limits->setRowWrapPolicy(QFormLayout::WrapLongRows);limits->setFieldGrowthPolicy(QFormLayout::ExpandingFieldsGrow);
+    StudioLook::formCard(limitCard->parentWidget(),limits);
     auto *blocked=new QLineEdit(musicPrefs->value("library/blocked").toString(),orders);
     blocked->setPlaceholderText(QStringLiteral("Логины через запятую"));
     connect(blocked,&QLineEdit::textChanged,box,[musicPrefs](QString v){musicPrefs->setValue("library/blocked",v);});

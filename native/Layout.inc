@@ -15,7 +15,7 @@ auto *layoutKey=nav(12,QStringLiteral("Панели"),QStringLiteral("Редак
     dialog.setWindowTitle(QStringLiteral("Рабочее пространство"));
     dialog.resize(qMin(width()-40,1100),qMin(height()-50,670));
     StudioLook::style(&dialog,"QDialog#StudioLayoutWindow {background:#0d1116;color:white;} QCheckBox{padding:10px;font-size:15px;border-bottom:1px solid #2b343d;} QCheckBox:checked{color:#4cecc8;} QScrollArea{border:1px solid #2b343d;border-radius:10px;} QPushButton{padding:9px 13px;}");
-    auto *v=new QVBoxLayout(&dialog);
+    auto *v=new QVBoxLayout(&dialog);StudioLook::density(v,15,10);
     auto *title=new QLabel(QStringLiteral("Редактор рабочего пространства"));
     StudioLook::style(title,"font-size:23px;font-weight:700;");
     v->addWidget(title);

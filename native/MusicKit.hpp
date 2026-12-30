@@ -128,7 +128,7 @@ static QPushButton *button(const QString &text,const char *kind,QWidget *parent)
 }
 static QVBoxLayout *card(QBoxLayout *into,QWidget *parent,const char *name="MusicCard"){
     auto *frame=new QFrame(parent);frame->setObjectName(QLatin1String(name));
-    auto *stack=new QVBoxLayout(frame);stack->setContentsMargins(15,13,15,14);stack->setSpacing(10);
+    auto *stack=new QVBoxLayout(frame);StudioLook::density(stack,14,10);
     into->addWidget(frame);return stack;
 }
 // "Artist — Song" as sent by the server.

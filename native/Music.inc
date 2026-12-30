@@ -8,10 +8,10 @@ musicBody->setObjectName("StudioMusicBody");musicBody->setAttribute(Qt::WA_Style
 StudioLook::style(musicBody,StudioMusic::sheet());
 musicScroll->setWidget(musicBody);musicDock->setWidget(musicScroll);
 auto *musicLayout=new QVBoxLayout(musicBody);
-musicLayout->setSpacing(12);musicLayout->setContentsMargins(14,12,14,14);
+StudioLook::density(musicLayout,13,11);
 // Everything about the web panel and the browser. Shown on the "Settings" tab.
 auto *webCard=new QFrame(musicBody);webCard->setObjectName("MusicCard");
-auto *musicLinks=new QVBoxLayout(webCard);musicLinks->setContentsMargins(15,13,15,14);
+auto *musicLinks=new QVBoxLayout(webCard);StudioLook::density(musicLinks,14,10);
 musicLinks->addWidget(StudioMusic::label(QStringLiteral("Веб-панель и браузер"),"MusicHead",webCard));
 auto addMusicButton=[webCard,musicLinks](QString title,auto callback){
     auto *btn=new QPushButton(title,webCard);
@@ -137,15 +137,16 @@ connect(reloadMusic,&QPushButton::clicked,musicBody,[this,openMusicPanelStudio](
 auto *remoteMusic=new QWidget(musicBody);
 auto *remoteLayout=new QVBoxLayout(remoteMusic);
 remoteLayout->setContentsMargins(0,0,0,0);remoteLayout->setSpacing(12);
-auto *tabRow=new QHBoxLayout;tabRow->setSpacing(4);remoteLayout->addLayout(tabRow);
+auto *tabRow=new QGridLayout;tabRow->setSpacing(4);remoteLayout->addLayout(tabRow);
 auto *musicTabs=new QButtonGroup(remoteMusic);musicTabs->setExclusive(true);
 QList<QWidget *> musicPages;
 for(const auto &title:{QStringLiteral("Плеер"),QStringLiteral("Плейлисты"),QStringLiteral("История"),QStringLiteral("Баны"),QStringLiteral("Настройки")}){
     auto *tab=StudioMusic::button(title,"tab",remoteMusic);tab->setCheckable(true);tab->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Fixed);
-    musicTabs->addButton(tab,int(musicPages.size()));tabRow->addWidget(tab,1);
+    musicTabs->addButton(tab,int(musicPages.size()));tabRow->addWidget(tab,0,tabRow->count());
     auto *page=new QWidget(remoteMusic);auto *stack=new QVBoxLayout(page);stack->setContentsMargins(0,0,0,0);stack->setSpacing(12);
     page->setVisible(musicPages.isEmpty());musicPages.append(page);
 }
+StudioLook::tabs(musicScroll->viewport(),tabRow);
 musicTabs->button(0)->setChecked(true);
 auto *musicStatus=StudioMusic::label(QStringLiteral("Откройте панель музыки и войдите в канал. Управление очередью появится здесь."),"MusicMuted",remoteMusic,true);
 remoteLayout->addWidget(musicStatus);
@@ -231,7 +232,9 @@ auto setCover=[coverArt,coverNetwork](QString link){
 // Two columns in the page, one in a narrow dock.
 auto *sceneKeys=new QGridLayout;
 auto fitMusic=[columns,coverArt,sceneKeys,musicLink,musicChannel](int width){
-    const bool wide=width>=820;const int side=width>=640?200:width>=460?130:88;
+    const bool wide=width>=StudioLook::metric(820,890,790);
+    const int side=width>=640?StudioLook::metric(168,200,116):width>=460?StudioLook::metric(116,130,92):78;
+    columns->setSpacing(StudioLook::metric(12,16,8));
     columns->setDirection(wide?QBoxLayout::LeftToRight:QBoxLayout::TopToBottom);
     // The channel and the state of the connection give way to the choice of the service.
     musicLink->setMaximumWidth(width<520?14:QWIDGETSIZE_MAX);musicChannel->setMaximumWidth(width<520?0:QWIDGETSIZE_MAX);

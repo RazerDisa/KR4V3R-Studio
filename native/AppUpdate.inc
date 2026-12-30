@@ -16,7 +16,7 @@
     auto *box=new QDialog(this);
     box->setWindowTitle(QStringLiteral("Обновления KR4V3R Studio"));
     box->resize(580,420);
-    auto *column=new QVBoxLayout(box);
+    auto *column=new QVBoxLayout(box);StudioLook::density(column,16,10);
     auto *info=new QLabel(QStringLiteral("Установлена версия 0.8.14"),box);
     info->setWordWrap(true);
     info->setTextFormat(Qt::PlainText);
