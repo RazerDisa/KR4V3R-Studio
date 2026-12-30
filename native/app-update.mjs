@@ -4,7 +4,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createHash,randomUUID} from 'node:crypto';
 import {githubRequest} from './updates.mjs';
-export const current='0.8.14';
+export const current='0.8.15';
 const api='https://api.github.com/repos/RazerDisa/KR4V3R-Studio/releases';
 const filename='KR4V3R-Studio-Setup-x64.exe';
 const parse=s=>/^v(0|[1-9]\d{0,6})\.(0|[1-9]\d{0,6})\.(0|[1-9]\d{0,6})$/.test(s)?s.slice(1).split('.').map(Number):null;

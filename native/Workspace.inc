@@ -170,7 +170,7 @@ auto updateHead = [this, headRow, sceneBadge, fpsBadge, liveBadge, btnRec, btnLi
         btnLive->setEnabled(!busy);
         btnLive->setText(liveNow ? QStringLiteral("Завершить эфир") : (StudioTwitchSlot().isEmpty()?QStringLiteral("Начать эфир"):QStringLiteral("Эфир Twitch")));
         btnRec->setText(recNow ? QStringLiteral("■  Стоп записи") : QStringLiteral("●  Запись"));
-        btnLive->setStyleSheet(liveNow ? "QPushButton {color:#eef4f8;border:2px solid #4cecc8;background:#303a45;}" :
+        StudioLook::style(btnLive,liveNow ? "QPushButton {color:#eef4f8;border:2px solid #4cecc8;background:#303a45;}" :
             "QPushButton {background:#4cecc8;color:#07211c;font-weight:bold;} QPushButton:hover {background:#80f5da;}");
         StudioLook::style(liveBadge,liveNow ? "QLabel {background:#a81d38;color:white;padding:6px;border-radius:5px;font-weight:bold;}" :
             "QLabel {color:#97a6b2;padding:6px;}");

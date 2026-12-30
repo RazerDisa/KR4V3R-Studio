@@ -18,13 +18,13 @@ try {
         Start-Sleep 1
         $log=Get-ChildItem "$app/config/obs-studio/logs" -Filter '*.txt' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1
         if ($p.HasExited) {break}
-        if ($log -and (Select-String -Path $log.FullName -SimpleMatch -Pattern 'Studio native-only startup verified' -Quiet) -and (Select-String -Path $log.FullName -SimpleMatch -Pattern 'Studio Link TLS game desktop and outage verified' -Quiet) -and (Select-String -Path $log.FullName -SimpleMatch -Pattern 'Studio native alert' -Quiet)) {break}
+        if ($log -and (Select-String -Path $log.FullName -SimpleMatch -Pattern 'Studio native-only startup verified' -Quiet) -and (Select-String -Path $log.FullName -SimpleMatch -Pattern 'Studio looks verified' -Quiet) -and (Select-String -Path $log.FullName -SimpleMatch -Pattern 'Studio Link TLS game desktop and outage verified' -Quiet) -and (Select-String -Path $log.FullName -SimpleMatch -Pattern 'Studio native alert' -Quiet)) {break}
     }
     if (!$log) {throw 'No startup log'}
     Get-Content $log.FullName -Tail 60
-    Select-String -Path $log.FullName -Pattern 'Studio (window|dock .*) minimum' | ForEach-Object {$_.Line}
+    Select-String -Path $log.FullName -Pattern 'Studio (window|dock .*) minimum|Studio look ' | ForEach-Object {$_.Line}
     if ($p.HasExited) {throw "Studio stopped: $($p.ExitCode)"}
-    foreach ($needle in 'Studio native-only startup verified','Studio native online voices and effects verified','Studio Link TLS game desktop and outage verified','Studio native automation and speech source verified','Studio native polls predictions and library verified','Studio native donation source and manual entry verified','Studio native donate designs verified','Studio native alert picture and sound verified','Studio fits a small screen','Studio common widget and startup shortcut verified') {
+    foreach ($needle in 'Studio native-only startup verified','Studio looks verified','Studio native online voices and effects verified','Studio Link TLS game desktop and outage verified','Studio native automation and speech source verified','Studio native polls predictions and library verified','Studio native donation source and manual entry verified','Studio native donate designs verified','Studio native alert picture and sound verified','Studio fits a small screen','Studio common widget and startup shortcut verified') {
         if (!(Select-String -Path $log.FullName -SimpleMatch -Pattern $needle -Quiet)) {throw "Missing check: $needle"}
     }
     if ($p.Modules | Where-Object { $_.ModuleName -in 'obs-browser.dll','libcef.dll' }) {throw 'Unexpected browser'}

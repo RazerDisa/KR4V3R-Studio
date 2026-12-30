@@ -410,8 +410,9 @@ QWidget#ControlSurface QCheckBox::indicator:checked{border-color:#4cecc8;backgro
                     studioOverlay(QUrl(card.value("link").toString()),false,false,(key=="timers"||key=="goals"||(key=="donate"&&StudioEngine::standalone()))?id:(key=="alerts"?QStringLiteral("alerts"):key=="tts"&&StudioEngine::standalone()?QStringLiteral("speech"):QString()));
                 });
             }
+            inside->addStretch(1); // cards of one row have the same height, the content stays on top
             StudioLook::formCard(frame,form,actions);
-            stack->addWidget(frame,stack->count(),0,Qt::AlignTop);
+            stack->addWidget(frame,stack->count(),0);
         }
         StudioLook::cards(scroll->viewport(),stack,key);
         scroll->setWidget(content);

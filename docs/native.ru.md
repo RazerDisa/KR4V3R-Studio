@@ -77,3 +77,8 @@ Studio сама запускает studio-runtime.exe из bin/64bit для ав
 - **Озвучка чата**: 32 голоса из Stream Panel (Edge, Azure, Google, Piper, Windows), Silero, эффекты через плюс («дмитрий+эхо»), команды !голос, !голоса и !tts, чтение битсов и награды за баллы. Озвучка ждёт паузу в вашей речи. Edge и Google — неофициальные бесплатные адреса, они могут перестать отвечать: тогда Studio читает запасным голосом. Надёжнее ключ Azure или Piper, который работает без интернета. Текст сообщений для онлайн-голосов уходит этим сервисам.
 
 Настройки хранятся в тех же файлах, что и у Stream Panel: config/studio-services/panel/data/chatbot.json и config/studio-services/panel/data/tts/settings.json.
+
+## Оформление
+
+Меню «Вид → Оформление Studio»: Carbon, Aurora (по умолчанию) и Minimal. Выбор хранится в `config/studio-look.ini` и применяется без перезапуска.
+Стили пишутся один раз в цветах исходной темы и задаются через `StudioLook::style(...)`, а не `setStyleSheet`: `native/StudioLook.hpp` переводит их в цвета выбранной темы.

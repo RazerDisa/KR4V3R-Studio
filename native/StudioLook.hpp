@@ -6,6 +6,8 @@
 #include <QSettings>
 #include <QWidget>
 #include <QFormLayout>
+#include <QCheckBox>
+#include <QLabel>
 #include <QGridLayout>
 #include <QTimer>
 #include <functional>
@@ -181,7 +183,7 @@ inline void reflow(QGridLayout *grid,int columns)
     while(grid->count())items.append(grid->takeAt(0));
     for(int col=0;col<qMax(columns,grid->columnCount());++col)
         grid->setColumnStretch(col,col<columns?1:0);
-    for(int i=0;i<int(items.size());++i)grid->addItem(items.at(i),i/columns,i%columns);
+    for(int i=0;i<int(items.size());++i)grid->addItem(items.at(i),i/columns,i%columns,1,1,items.at(i)->alignment());
 }
 inline void tabs(QWidget *viewport,QGridLayout *grid)
 {
@@ -213,6 +215,15 @@ inline void formCard(QWidget *frame,QFormLayout *form,QLayout *actions=nullptr)
         form->setVerticalSpacing(metric(8,11,5));
         form->setRowWrapPolicy(width<400?QFormLayout::WrapAllRows:QFormLayout::WrapLongRows);
         if(actions)actions->setSpacing(metric(8,10,6));
+        // A row is as high as its field: give a label of several lines the room it needs.
+        for(int row=0;row<form->rowCount();++row){
+            auto *head=form->itemAt(row,QFormLayout::LabelRole),*field=form->itemAt(row,QFormLayout::FieldRole);
+            auto *label=head?qobject_cast<QLabel *>(head->widget()):nullptr;
+            if(!label||!label->wordWrap()||!field||!field->widget())continue;
+            const int line=qobject_cast<QCheckBox *>(field->widget())?0:field->widget()->sizeHint().height();
+            const int need=qMax(line,label->heightForWidth(qMin(label->sizeHint().width(),qMax(80,width-40))));
+            if(need>0&&label->minimumHeight()!=need)label->setMinimumHeight(need);
+        }
     });
 }
 }
