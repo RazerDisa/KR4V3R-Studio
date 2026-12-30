@@ -63,6 +63,7 @@ public:
         report(QStringLiteral("Подключение Twitch…"));
         QStringList args{"automation",login?(prefs.value("deck/extended",false).toBool()?"extended":"login"):"resume"};
         if(prefs.value("music/readRewards",false).toBool())args<<"--music";
+        if(prefs.value("deck/votes",false).toBool())args<<"--votes";
         if(args.contains("--music")&&prefs.value("music/manage",false).toBool())args<<"--manage-music";
         api.start(QCoreApplication::applicationDirPath()+"/studio-runtime.exe",args);
     }
@@ -123,6 +124,7 @@ public:
     }
     std::function<void(QJsonObject)> musicRequest;
     void handle(QJsonObject m){
+        if(m.contains("voteCard")){StudioVotes::state().update(m["voteCard"]=="prediction"?1:0,m);return;}
         if(m.contains("localSong")||m["done"].toString().startsWith("music")||m["failed"].toString().startsWith("music")){if(musicRequest)musicRequest(m);return;}
         if(m.contains("code")){
             report(QStringLiteral("Код Twitch • ")+m.value("code").toString());
@@ -131,7 +133,7 @@ public:
         if(m.contains("connected")){
             grants=m.value("grants").toArray();account=m.value("connected").toString();nextTotals=0;report(QStringLiteral("Twitch подключён"));return;
         }
-        if(m.contains("disconnected")){account.clear();applied.clear();waiting.clear();report(QStringLiteral("Переподключение Twitch…"));return;}
+        if(m.contains("disconnected")){StudioVotes::clear();account.clear();applied.clear();waiting.clear();report(QStringLiteral("Переподключение Twitch…"));return;}
         if(m.contains("error")){report(QStringLiteral("Ошибка входа Twitch. Повторите подключение."));return;}
         if(m.contains("kind")){
             counters().run("goals","event",{},m);
@@ -262,7 +264,7 @@ public:
         connect(&tick,&QTimer::timeout,this,[this](){step();});tick.start(1000);
         connect(&api,&QProcess::readyReadStandardOutput,this,[this](){while(api.canReadLine())handle(QJsonDocument::fromJson(api.readLine()).object());});
         connect(&api,&QProcess::finished,this,[this](int code,QProcess::ExitStatus){
-            account.clear();waiting.clear();applied.clear();
+            StudioVotes::clear();account.clear();waiting.clear();applied.clear();
             if(auth)auth->setText(QStringLiteral("Подключить Twitch для автоматизации"));
             report(code?QStringLiteral("Ошибка подключения Twitch"):QStringLiteral("Twitch отключён"));
         });

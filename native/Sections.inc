@@ -57,6 +57,10 @@ auto openNativeSection=[this,openPage,studioOverlay](QProcess *worker,QString ke
             extra->setChecked(runtime.prefs.value("deck/extended",false).toBool());
             connect(extra,&QCheckBox::toggled,surface,[](bool on){StudioEngine::automation().prefs.setValue("deck/extended",on);});
             layout->addWidget(extra);
+            auto *votesBox=new QCheckBox(QStringLiteral("Читать опросы и прогнозы Twitch для источников KR4V3R Twitch Polls и Predictions"),surface);
+            votesBox->setChecked(runtime.prefs.value("deck/votes",false).toBool());
+            connect(votesBox,&QCheckBox::toggled,surface,[](bool on){StudioEngine::automation().prefs.setValue("deck/votes",on);});
+            layout->addWidget(votesBox);
         }
         auto *accountRow=new QHBoxLayout;
         auto *linkButton=new QPushButton(surface);

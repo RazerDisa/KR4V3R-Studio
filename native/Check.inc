@@ -129,6 +129,13 @@ if(qEnvironmentVariable("KR4V3R_UI_CHECK")=="1"){
         }
     }
     if(qEnvironmentVariable("KR4V3R_NATIVE_ONLY")=="1"){
+        {
+            OBSSourceAutoRelease pollCard=obs_source_create_private("kr4v3r_poll","Test poll",nullptr);
+            OBSSourceAutoRelease predictionCard=obs_source_create_private("kr4v3r_prediction","Test prediction",nullptr);
+            OBSSourceAutoRelease musicCard=obs_source_create_private("kr4v3r_library","Test library",nullptr);
+            if(pollCard&&predictionCard&&musicCard&&obs_source_get_width(pollCard)==800&&obs_source_get_height(predictionCard)==600&&(obs_source_get_output_flags(musicCard)&OBS_SOURCE_AUDIO))
+                blog(LOG_INFO,"Studio native polls predictions and library verified");
+        }
         if(StudioEngine::savedStep({{"type","source"}},false).isEmpty()&&!StudioEngine::savedStep({{"type","unknown"}},false).isEmpty())
             blog(LOG_INFO,"Studio native macro preflight verified");
         QString ruleProblem;

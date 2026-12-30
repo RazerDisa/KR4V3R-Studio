@@ -1,0 +1,92 @@
+namespace StudioVotes {
+struct State {
+    QMutex guard;
+    QJsonObject data[2];
+    quint64 revision[2]{};
+    qint64 hideAt[2]{};
+    void update(int i,QJsonObject value){
+        QMutexLocker lock(&guard);
+        data[i]=value;++revision[i];
+        hideAt[i]=value["end"].toBool()?QDateTime::currentMSecsSinceEpoch()+15000:0;
+    }
+};
+static State &state(){static State instance;return instance;}
+static void clear(){state().update(0,{});state().update(1,{});}
+struct Card {
+    int index=0;
+    gs_texture_t *texture=nullptr;
+    quint64 version=0;
+    qint64 expiry=0,next=0;
+    bool visible=false;
+    void refresh(qint64 now){
+        next=now+200;
+        auto &feed=state();
+        QJsonObject snapshot;
+        {
+            QMutexLocker lock(&feed.guard);
+            if(version==feed.revision[index])return;
+            snapshot=feed.data[index];expiry=feed.hideAt[index];version=feed.revision[index];
+        }
+        auto rows=snapshot["rows"].toArray();
+        visible=false;if(rows.isEmpty())return;
+        QImage canvas(800,600,QImage::Format_ARGB32_Premultiplied);
+        canvas.fill(Qt::transparent);
+        QPainter p(&canvas);p.setRenderHint(QPainter::Antialiasing);
+        p.setPen(Qt::NoPen);p.setBrush(QColor(13,20,35,230));
+        p.drawRoundedRect(QRectF(0,0,800,102+48*rows.size()),22,22);
+        QFont font(QStringLiteral("Segoe UI"));font.setPixelSize(20);font.setBold(true);
+        p.setFont(font);p.setPen(QColor(105,220,210));
+        QString heading=index?QStringLiteral("ПРОГНОЗ • БАЛЛЫ"):QStringLiteral("ОПРОС • ГОЛОСА");
+        if(snapshot["end"].toBool())heading+=QStringLiteral("   /   ЗАВЕРШЕНО");
+        else if(snapshot["locked"].toBool())heading+=QStringLiteral("   /   СТАВКИ ЗАКРЫТЫ");
+        p.drawText(24,30,heading);
+        font.setPixelSize(28);p.setFont(font);p.setPen(Qt::white);
+        p.drawText(24,69,p.fontMetrics().elidedText(snapshot["title"].toString(),Qt::ElideRight,752));
+        font.setPixelSize(21);p.setFont(font);
+        double total=0;
+        for(auto raw:rows)total+=raw.toObject()["amount"].toDouble();
+        int y=82;
+        for(auto raw:rows){
+            auto row=raw.toObject();auto amount=row["amount"].toInteger();
+            auto color=row["winner"].toBool()?QColor(87,229,161):QColor(140,167,255);
+            p.setPen(Qt::NoPen);p.setBrush(QColor(255,255,255,28));
+            p.drawRoundedRect(QRectF(24,y+34,752,6),3,3);
+            p.setBrush(color);
+            if(total>0&&amount>0)p.drawRoundedRect(QRectF(24,y+34,752.*amount/total,6),3,3);
+            p.setPen(row["winner"].toBool()?color:QColor(Qt::white));
+            p.drawText(24,y+25,p.fontMetrics().elidedText(row["name"].toString(),Qt::ElideRight,515));
+            p.drawText(QRect(542,y,234,32),Qt::AlignRight|Qt::AlignVCenter,QString::number(amount)+"  ·  "+QString::number(total?qRound(100.*amount/total):0)+"%");
+            y+=48;
+        }
+        p.end();
+        if(!texture)texture=gs_texture_create(800,600,GS_BGRA,1,nullptr,GS_DYNAMIC);
+        if(!texture){version=0;return;}
+        gs_texture_set_image(texture,canvas.constBits(),uint32_t(canvas.bytesPerLine()),false);visible=true;
+    }
+};
+static void install(){
+    for(int i=0;i<2;++i){
+        obs_source_info info{};
+        info.id=i?"kr4v3r_prediction":"kr4v3r_poll";info.type=OBS_SOURCE_TYPE_INPUT;info.output_flags=OBS_SOURCE_VIDEO;
+        info.get_name=i?+[](void *)->const char *{return "KR4V3R Twitch Predictions";}:
+                        +[](void *)->const char *{return "KR4V3R Twitch Polls";};
+        info.create=[](obs_data_t *,obs_source_t *src)->void *{
+            auto *card=new Card;
+            card->index=QByteArray(obs_source_get_unversioned_id(src))=="kr4v3r_prediction"?1:0;return card;
+        };
+        info.get_width=[](void *)->uint32_t{return 800;};
+        info.get_height=[](void *)->uint32_t{return 600;};
+        info.destroy=[](void *ptr){
+            auto *card=static_cast<Card *>(ptr);
+            if(card->texture){obs_enter_graphics();gs_texture_destroy(card->texture);obs_leave_graphics();}
+            delete card;
+        };
+        info.video_render=[](void *ptr,gs_effect_t *){
+            auto *card=static_cast<Card *>(ptr);auto now=QDateTime::currentMSecsSinceEpoch();
+            if(now>=card->next||card->next>now+200)card->refresh(now);
+            if(card->visible&&(!card->expiry||now<card->expiry))obs_source_draw(card->texture,0,0,0,0,false);
+        };
+        obs_register_source(&info);
+    }
+}
+}
