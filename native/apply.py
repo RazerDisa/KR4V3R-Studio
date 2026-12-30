@@ -96,6 +96,13 @@ edit("frontend/OBSApp.cpp", lang, 'if (!config_has_user_value(userConfig, "Gener
 resources = Path(__file__).parent
 def read(name):
     return (resources/name).read_text(encoding="utf-8")
+def designs():
+    # qUncompress expects the size of the original in front of the zlib stream.
+    import zlib
+    raw = (resources/'designs/designs.json').read_bytes()
+    packed = len(raw).to_bytes(4, 'big') + zlib.compress(raw, 9)
+    rows = [','.join(map(str, packed[i:i+32])) for i in range(0, len(packed), 32)]
+    return 'namespace StudioDonate {\nstatic const unsigned char designData[]={\n' + ',\n'.join(rows) + '};\n}'
 edit("frontend/OBSApp_Themes.cpp","setStyleSheet(stylesheet);",
      'setStyleSheet(stylesheet + QStringLiteral(R"STUDIO(\n' + read("Studio.qss") + ')STUDIO"));')
 # No system-wide changes. Only the embedded browser receives the optional PAC.
@@ -132,9 +139,9 @@ if (root/plugin).exists():
             if (_eventHandler)
                 _eventHandler->ProcessSubscriptionChange(calldata_bool(args,"active"), EventSubscription::InputVolumeMeters);
         }, nullptr);''')
-headers = "QImage QMutex QMutexLocker QDir QDateTime QSaveFile QTemporaryDir QProcessEnvironment cmath QFormLayout QJsonArray QListWidget QProgressBar QDoubleSpinBox QAbstractButton QStackedWidget QFrame QLinearGradient QHash functional QScrollBar QPlainTextEdit QTabWidget QEvent memory util/platform.h util/source-profiler.h QAction QVariant vector QPainter QIcon QPen QPixmap QTimer QElapsedTimer QToolBar QToolButton QButtonGroup QRegularExpression QHBoxLayout QFont QProcess QScrollArea QCoreApplication QSettings QDialog QDialogButtonBox QCheckBox QComboBox QDockWidget QGridLayout QInputDialog QLabel QLineEdit QMessageBox QPushButton QSignalBlocker QSlider QUrl QUrlQuery QUuid QVBoxLayout"
+headers = "QPointer QMenu QSpinBox QPainterPath QImageReader QFontMetricsF QRandomGenerator QDesktopServices QFileDialog QJsonDocument QJsonObject QTransform limits thread mutex condition_variable atomic chrono algorithm QSet QImage QMutex QMutexLocker QDir QDateTime QSaveFile QTemporaryDir QProcessEnvironment cmath QFormLayout QJsonArray QListWidget QProgressBar QDoubleSpinBox QAbstractButton QStackedWidget QFrame QLinearGradient QHash functional QScrollBar QPlainTextEdit QTabWidget QEvent memory util/platform.h util/source-profiler.h QAction QVariant vector QPainter QIcon QPen QPixmap QTimer QElapsedTimer QToolBar QToolButton QButtonGroup QRegularExpression QHBoxLayout QFont QProcess QScrollArea QCoreApplication QSettings QDialog QDialogButtonBox QCheckBox QComboBox QDockWidget QGridLayout QInputDialog QLabel QLineEdit QMessageBox QPushButton QSignalBlocker QSlider QUrl QUrlQuery QUuid QVBoxLayout"
 edit(ui, '#include "OBSBasic.hpp"', '#include "OBSBasic.hpp"\n' +
-     '\n'.join(f'#include <{h}>' for h in headers.split()) + '\n' + read('Gpu.inc') + '\n' + read('Routing.hpp') + '\n' + read('Displays.hpp') + '\n' + read('Votes.hpp') + '\n' + read('Chat.hpp') + '\n' + read('SignalGuard.hpp') + '\n' + read('Link.hpp') + '\n' + read('Engine.hpp').replace('namespace StudioEngine {','namespace StudioEngine {\n'+read('Counters.hpp') + '\n' + read('ServiceCards.hpp'),1).replace('// DIRECT_CONTROL',read('DirectControl.hpp')) + '\n' + read('Funds.hpp') + '\n' + read('Speech.hpp') + '\n' + read('LocalMusic.hpp') + '\n' + read('Automation.hpp') + '\n' + read('Voice.hpp') + '\n' + read('DockPolicy.hpp'))
+     '\n'.join(f'#include <{h}>' for h in headers.split()) + '\n' + read('Gpu.inc') + '\n' + read('Routing.hpp') + '\n' + read('Displays.hpp') + '\n' + read('Votes.hpp') + '\n' + read('Designs.hpp') + '\n' + read('DonateView.hpp') + '\n' + designs() + '\n' + read('DonateSource.hpp') + '\n' + read('Chat.hpp') + '\n' + read('SignalGuard.hpp') + '\n' + read('Link.hpp') + '\n' + read('Engine.hpp').replace('namespace StudioEngine {','namespace StudioEngine {\n'+read('Counters.hpp') + '\n' + read('ServiceCards.hpp'),1).replace('// DIRECT_CONTROL',read('DirectControl.hpp')) + '\n' + read('Funds.hpp') + '\n' + read('Speech.hpp') + '\n' + read('LocalMusic.hpp') + '\n' + read('Automation.hpp') + '\n' + read('Voice.hpp') + '\n' + read('DockPolicy.hpp'))
 edit(ui, "App()->loadAppModules(mfi);", r'''{
         QSettings prefs(QCoreApplication::applicationDirPath()+"/../../config/studio-deck.ini",QSettings::IniFormat);
         const bool standalone=qEnvironmentVariable("KR4V3R_NATIVE_ONLY")=="1";
@@ -148,7 +155,7 @@ edit(ui, "cef = obs_browser_init_panel();", 'cef = qApp->property("studioNoBrows
 import shutil
 shutil.copytree(resources/"runtime", root/"frontend/studio-runtime", dirs_exist_ok=True)
 edit("frontend/CMakeLists.txt", "add_executable(obs-studio)", "add_executable(obs-studio)\nfind_package(Qt6 REQUIRED COMPONENTS Network)\ntarget_link_libraries(obs-studio PRIVATE Qt6::Network)\nadd_subdirectory(studio-runtime)\nadd_dependencies(obs-studio studio-runtime)")
-edit(ui, "InitOBSCallbacks();", "StudioNative::registerDisplays(); StudioChat::install(); StudioSpeech::install(); StudioLibrary::install(); StudioVotes::install();\n\tInitOBSCallbacks();")
+edit(ui, "InitOBSCallbacks();", "StudioNative::registerDisplays(); StudioDonate::install(); StudioChat::install(); StudioSpeech::install(); StudioLibrary::install(); StudioVotes::install();\n\tInitOBSCallbacks();")
 edit(ui, 'setWindowTitle(QT_UTF8(name.str().c_str()));',
      'setWindowTitle(QStringLiteral("KR4V3R Studio  •  ") + QT_UTF8(name.str().c_str()));')
 settings = 'frontend/settings/OBSBasicSettings.cpp'
@@ -168,7 +175,7 @@ dock = Path(__file__).with_name("Studio.inc").read_text(encoding="utf-8")
 dock = dock.replace("// STUDIO_OVERLAY", read("Overlay.inc"))
 dock = dock.replace("// MUSIC_PROVIDERS", read("Music.inc"))
 dock = dock.replace("// MUSIC_PAC_UI", read("ProxyUI.inc"))
-dock = dock.replace("// MUSIC_ACTIONS", read("MusicActions.inc")+"\n"+read("LocalMusic.inc"))
+dock = dock.replace("// MUSIC_ACTIONS", read("MusicActions.inc")+"\n"+read("MusicManage.inc")+"\n"+read("LocalMusic.inc"))
 dock = dock.replace("layoutStudio->addStretch();", Path(__file__).with_name("Services.inc").read_text(encoding="utf-8") + "\n" + read("Link.inc") + "\nlayoutStudio->addStretch();")
 dock += "\n" + Path(__file__).with_name("Deck.inc").read_text(encoding="utf-8")
 dock += "\n" + Path(__file__).with_name("Workspace.inc").read_text(encoding="utf-8")

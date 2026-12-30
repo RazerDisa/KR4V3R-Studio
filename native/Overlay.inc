@@ -99,7 +99,7 @@ auto studioOverlay=[this,reloadStudio,pickStudioScenes](QUrl link,bool wide=fals
     const bool nativeMessages=recordId=="studio_chat"&&route=="/glass/index.html";
     const bool localSpeech=speech&&recordId=="speech";
     const bool nativeFund=route=="/overlay"&&!recordId.isEmpty()&&link.port()==3777;
-    const QByteArray sourceType=nativeFund?"kr4v3r_donations":localSpeech?"kr4v3r_tts":nativeMessages?"kr4v3r_chat":nativeRecord?(route=="/timer.html"?"kr4v3r_timer":"kr4v3r_goal"):"browser_source";
+    const QByteArray sourceType=nativeFund?"kr4v3r_fund":localSpeech?"kr4v3r_tts":nativeMessages?"kr4v3r_chat":nativeRecord?(route=="/timer.html"?"kr4v3r_timer":"kr4v3r_goal"):"browser_source";
     struct OverlayLookup {QUrl url;obs_scene_t *scene;QString match;QByteArray type;QString record;};
     OverlayLookup lookup{link,scene,{},sourceType,recordId};
     obs_enum_sources([](void *data,obs_source_t *src){

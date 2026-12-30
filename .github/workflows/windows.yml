@@ -15,6 +15,10 @@ jobs:
           persist-credentials: false
       - run: g++ -std=c++17 -Wall -Wextra -Werror test.cpp -o check && ./check
       - run: g++ -std=c++17 -Wall -Wextra -Werror tests/signal.cpp -o signal-test && ./signal-test
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq qt6-base-dev
+      - run: |
+          g++ -O1 -std=c++17 -Wall -Wextra -fPIC tests/funds.cpp -o funds-test $(pkg-config --cflags --libs Qt6Gui Qt6Network)
+          QT_QPA_PLATFORM=offscreen ./funds-test tests/funds-cases.json
       - run: node donate.test.cjs
       - run: node tests/migrate.mjs
       - run: node tests/updates.mjs

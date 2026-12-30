@@ -85,15 +85,30 @@ for(bool overlay:{false,true}){
     auto updateButton=[add,remoteMusic](){add->setVisible(remoteMusic->property("direct").toBool());};
     updateButton();
     connect(musicPulse,&QTimer::timeout,add,updateButton);
-    connect(add,&QPushButton::clicked,remoteMusic,[remoteMusic,overlay,addMusicSource](){
+    connect(add,&QPushButton::clicked,remoteMusic,[remoteMusic,overlay,addMusicSource,networkMusic,tokenMusic,add](){
         const auto host=remoteMusic->property("host").toString();
         if(host.isEmpty()||!remoteMusic->property("direct").toBool())return;
-        bool ok=false;
-        const auto input=QInputDialog::getText(remoteMusic,QStringLiteral("KR4V3R Music"),
-            overlay?QStringLiteral("Вставьте ссылку оверлея с подключённого сервера"):QStringLiteral("Вставьте ссылку плеера с подключённого сервера"),
-            QLineEdit::Password,{},&ok).trimmed();
-        if(ok&&!input.isEmpty()&&remoteMusic->property("host").toString()==host)
-            addMusicSource(QUrl(host),QUrl(input,QUrl::StrictMode),overlay,false);
+        QNetworkRequest req{QUrl(host+"/studio/sources")};
+        req.setAttribute(QNetworkRequest::RedirectPolicyAttribute,QNetworkRequest::ManualRedirectPolicy);
+        req.setHeader(QNetworkRequest::ContentTypeHeader,"application/json");
+        req.setRawHeader("Authorization","Bearer "+tokenMusic->text().toLatin1());
+        req.setTransferTimeout(15000);
+        add->setEnabled(false);
+        auto *reply=networkMusic->post(req,QByteArray("{}"));
+        QObject::connect(reply,&QNetworkReply::finished,remoteMusic,[reply,remoteMusic,overlay,addMusicSource,host,add](){
+            reply->deleteLater();add->setEnabled(true);
+            if(remoteMusic->property("host").toString()!=host||!remoteMusic->property("direct").toBool())return;
+            auto link=QJsonDocument::fromJson(reply->read(65536)).object().value(overlay?"overlay":"player").toString();
+            if(link.isEmpty()){
+                // An older server cannot hand out links: ask for one from its web panel.
+                bool ok=false;
+                link=QInputDialog::getText(remoteMusic,QStringLiteral("KR4V3R Music"),
+                    overlay?QStringLiteral("Вставьте ссылку оверлея с подключённого сервера"):QStringLiteral("Вставьте ссылку плеера с подключённого сервера"),
+                    QLineEdit::Password,{},&ok).trimmed();
+                if(!ok)return;
+            }
+            if(!link.isEmpty()&&remoteMusic->property("host").toString()==host)addMusicSource(QUrl(host),QUrl(link,QUrl::StrictMode),overlay,false);
+        });
     });
 }
 auto *musicBridge = new QAction(qApp);

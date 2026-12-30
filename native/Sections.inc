@@ -188,7 +188,7 @@ auto openNativeSection=[this,openPage,studioOverlay](QProcess *worker,QString ke
         const auto data=QJsonDocument::fromJson(receive->data().toByteArray()).object();
         reload->setEnabled(true);scroll->setEnabled(true);
         if(data.contains("error")){status->setText(data.value("error").toString());return;}
-        const auto cards=data.contains("state")?StudioEngine::serviceCards(key,data.value("state").toObject()):data.value("cards").toArray();
+        const auto cards=data.contains("state")&&!data.contains("cards")?StudioEngine::serviceCards(key,data.value("state").toObject()):data.value("cards").toArray();
         status->setText((key=="timers"||key=="goals")&&!data.value("cards").toArray().isEmpty()?QStringLiteral("Локально • Studio"):key=="glass"?QStringLiteral("Glass Chat • Qt"):cards.isEmpty()?QStringLiteral("Настройте действия в расширенных настройках"):QStringLiteral("●  Подключено"));
         if(data.contains("notice"))status->setText(data.value("notice").toString());
         const int offset=scroll->verticalScrollBar()->value();
@@ -221,6 +221,11 @@ auto openNativeSection=[this,openPage,studioOverlay](QProcess *worker,QString ke
                 if(card.value("running").toBool())tick->start(1000);
                 refreshClock();
             }
+            if(card.contains("site")){
+                auto *site=new QPushButton(QStringLiteral("Открыть сайт за ключом"),frame);
+                site->setFlat(true);inside->addWidget(site,0,Qt::AlignLeft);
+                connect(site,&QPushButton::clicked,frame,[address=card.value("site").toString()](){QDesktopServices::openUrl(QUrl(address));});
+            }
             auto values=std::make_shared<QJsonObject>();
             auto *form=new QFormLayout;
             form->setHorizontalSpacing(26);form->setVerticalSpacing(9);
@@ -244,7 +249,17 @@ auto openNativeSection=[this,openPage,studioOverlay](QProcess *worker,QString ke
                 }
                 if(key!="goals"||id.isEmpty())values->insert(k,v);
                 QWidget *widget=nullptr;
-                if(!choices.isEmpty()){
+                if(field.value("choices").isArray()){
+                    // Ordered list: pairs of value and label.
+                    auto *input=new QComboBox(frame);
+                    input->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+                    input->setMinimumContentsLength(18);
+                    for(const auto choice:field.value("choices").toArray())input->addItem(choice.toArray().at(1).toString(),choice.toArray().at(0).toString());
+                    input->setCurrentIndex(qMax(0,input->findData(v.toString())));
+                    values->insert(k,input->currentData().toString());
+                    connect(input,&QComboBox::currentIndexChanged,frame,[values,k,input](int){values->insert(k,input->currentData().toString());});
+                    widget=input;
+                }else if(!choices.isEmpty()){
                     auto *input=new QComboBox(frame);
                     for(auto it=choices.begin();it!=choices.end();++it)input->addItem(it.value().toString(),it.key());
                     input->setCurrentIndex(input->findData(v.toString()));
@@ -257,11 +272,23 @@ auto openNativeSection=[this,openPage,studioOverlay](QProcess *worker,QString ke
                 }else if(v.isDouble()){
                     auto *input=new QDoubleSpinBox(frame);input->setRange(k=="value"?-1.e9:0,1.e9);
                     if(field.contains("max"))input->setRange(field.value("min").toInt(),field.value("max").toInt());
-                    input->setDecimals(k=="amount"||k=="minutes"||k=="target"||k=="value"?2:0);input->setValue(v.toDouble());
+                    input->setDecimals(field.contains("decimals")?field.value("decimals").toInt():k=="amount"||k=="minutes"||k=="target"||k=="value"?2:0);input->setValue(v.toDouble());
                     connect(input,&QDoubleSpinBox::valueChanged,frame,[values,k](double num){values->insert(k,num);});
                     widget=input;
                 }else{
                     auto *input=new QLineEdit(v.toString(),frame);input->setMaxLength(500);
+                    if(field.value("secret").toBool()){input->setEchoMode(QLineEdit::Password);input->setPlaceholderText(field.value("hint").toString());}
+                    input->setReadOnly(field.value("readOnly").toBool());
+                    if(field.value("file").toBool()){
+                        input->setReadOnly(true);
+                        auto *choose=input->addAction(QIcon(":/res/images/sources/image.svg"),QLineEdit::TrailingPosition);
+                        choose->setToolTip(QStringLiteral("Выбрать картинку"));
+                        input->setPlaceholderText(QStringLiteral("Нажмите на значок справа"));
+                        connect(choose,&QAction::triggered,input,[input](){
+                            const auto path=QFileDialog::getOpenFileName(input,QStringLiteral("Картинка"),{},QStringLiteral("Картинки (*.png *.jpg *.jpeg *.gif *.webp)"));
+                            if(!path.isEmpty())input->setText(path);
+                        });
+                    }
                     connect(input,&QLineEdit::textChanged,frame,[values,k](QString str){values->insert(k,str);});
                     widget=input;
                 }
@@ -275,7 +302,7 @@ auto openNativeSection=[this,openPage,studioOverlay](QProcess *worker,QString ke
                 auto act=entry.toObject();
                 auto op=act.value("key").toString();
                 auto *btn=new QPushButton(act.value("label").toString(),frame);
-                const bool confirm=op=="manual"||op=="remove"||op=="delete"||op=="clear"||op=="reset";
+                const bool confirm=op=="manual"||op=="remove"||op=="delete"||op=="clear"||op=="reset"||op=="forget"||op=="removeManual"||op=="designRemove";
                 if(confirm)btn->setObjectName("NativeRemove");
                 else if(!i)btn->setObjectName("NativePrimary");
                 actions->addWidget(btn,i/3,i%3);++i;
@@ -297,6 +324,7 @@ auto openNativeSection=[this,openPage,studioOverlay](QProcess *worker,QString ke
         scroll->setWidget(content);
         QTimer::singleShot(0,scroll,[scroll,offset](){scroll->verticalScrollBar()->setValue(offset);});
     });
+    if(key=="donate"&&StudioEngine::standalone())StudioFunds::funds().onChange=[guard=QPointer<QPushButton>(reload)](){if(guard)guard->click();};
     openPage(dock);
     reload->click();
 };

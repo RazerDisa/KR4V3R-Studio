@@ -285,9 +285,9 @@ auto attachMusic=[=](QString host,QByteArray token){
 };
 const auto storedMusicHost=queueHost(endpointMusic->text());
 attachMusic(storedMusicHost,musicCredential(storedMusicHost,"read"));
-auto submitMusic=[this,remoteMusic,musicStatus,songList,songQuery,networkMusic,renderQueue,tokenMusic,playlists,songSeek](QString op){
+auto submitMusic=[this,remoteMusic,musicStatus,songList,songQuery,networkMusic,renderQueue,tokenMusic,playlists,songSeek](QString op,QJsonObject extra=QJsonObject()){
     if(remoteMusic->property("pending").toBool()){if(op!="state")musicStatus->setText(QStringLiteral("Дождитесь ответа сервера и повторите действие"));return;}
-    if(op=="state"&&songSeek->isSliderDown())return;
+    if(op=="state"&&extra.isEmpty()&&songSeek->isSliderDown())return;
     if(op!="state"&&!remoteMusic->property("synced").toBool()){musicStatus->setText(QStringLiteral("Нажмите «Обновить очередь»."));return;}
     if((op=="add"||op=="playlist")&&songQuery->text().trimmed().isEmpty()){songQuery->setFocus();return;}
     if((op=="remove"||op=="up"||op=="down")&&!songList->currentItem())return;
@@ -295,6 +295,7 @@ auto submitMusic=[this,remoteMusic,musicStatus,songList,songQuery,networkMusic,r
     QJsonObject data{{"op",op},{"uid",remoteMusic->property("track").toString()},{"channel",remoteMusic->property("channel").toString()},
         {"item",songList->currentItem()?songList->currentItem()->data(Qt::UserRole).toString():QString()},
         {"query",op=="add"||op=="playlist"?songQuery->text().trimmed().left(500):QString()}};
+    for(auto it=extra.begin();it!=extra.end();++it)data[it.key()]=QJsonValue(it.value());
     if(op=="seek"){
         if(songSeek->property("seekingUid")!=remoteMusic->property("track"))return;
         data["pos"]=songSeek->value();
@@ -314,11 +315,18 @@ auto submitMusic=[this,remoteMusic,musicStatus,songList,songQuery,networkMusic,r
         remoteMusic->setProperty("pending",true);
         auto *reply=networkMusic->post(req,QJsonDocument(data).toJson(QJsonDocument::Compact));
         QObject::connect(reply,&QNetworkReply::readyRead,reply,[reply](){if(reply->bytesAvailable()>512000)reply->abort();});
-        QObject::connect(reply,&QNetworkReply::finished,remoteMusic,[reply,remoteMusic,renderQueue,host](){
+        QObject::connect(reply,&QNetworkReply::finished,remoteMusic,[reply,remoteMusic,renderQueue,host,musicStatus](){
             reply->deleteLater();remoteMusic->setProperty("pending",false);
             if(!remoteMusic->property("direct").toBool()||remoteMusic->property("host").toString()!=host)return;
             const int http=reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
             const auto response=QJsonDocument::fromJson(reply->readAll()).object();
+            if(auto *details=remoteMusic->findChild<QAction *>("StudioMusicDetails")){
+                auto shown=response;
+                if(http!=200&&!shown.contains("error"))shown["error"]=http==401?QStringLiteral("Ключ Studio отозван. Подключите сервер заново."):QStringLiteral("Музыкальный сервер не отвечает");
+                details->setData(QJsonDocument(shown).toJson(QJsonDocument::Compact));details->trigger();
+            }
+            // A rejected action is not a lost connection: the queue stays on screen.
+            if(http==400&&response.contains("error")){musicStatus->setText(response.value("error").toString().left(160));return;}
             if(http!=200||!response.value("items").isArray()){
                 renderQueue(QJsonObject{{"error",http==401?QStringLiteral("Проверьте ключ Studio. Отключите и подключите сервер заново."):response.value("error").toString(QStringLiteral("Сервер не отвечает или не поддерживает прямое подключение"))}});return;
             }
