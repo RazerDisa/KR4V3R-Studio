@@ -151,7 +151,7 @@ QWidget#ControlSurface QCheckBox::indicator:checked{border-color:#4cecc8;backgro
         }
         if(key=="glass"){
             QSettings prefs(QCoreApplication::applicationDirPath()+"/../../config/studio-glass.ini",QSettings::IniFormat);
-            const QJsonObject themes{{"clover",QStringLiteral("Клевер")},{"glass",QStringLiteral("Стекло")},{"aurora",QStringLiteral("Северное сияние")},{"manga",QStringLiteral("Манга")},{"console",QStringLiteral("Терминал")},{"sakura",QStringLiteral("Сакура")},{"lunar",QStringLiteral("Лунное золото")},{"arcade",QStringLiteral("Аркада")},{"paper",QStringLiteral("Блокнот")},{"ember",QStringLiteral("Пламя")},{"ocean",QStringLiteral("Океан")},{"minimal",QStringLiteral("Минимализм")},{"berry",QStringLiteral("Ягодный джем")},{"cyber",QStringLiteral("Киберпанк")},{"broadcast",QStringLiteral("Спорт")}};
+            QJsonObject themes{{"glass",QStringLiteral("Стекло")},{"aurora",QStringLiteral("Северное сияние")},{"manga",QStringLiteral("Манга")},{"console",QStringLiteral("Терминал")},{"sakura",QStringLiteral("Сакура")},{"lunar",QStringLiteral("Лунное золото")},{"arcade",QStringLiteral("Аркада")},{"paper",QStringLiteral("Блокнот")},{"ember",QStringLiteral("Пламя")},{"ocean",QStringLiteral("Океан")},{"minimal",QStringLiteral("Минимализм")},{"berry",QStringLiteral("Ягодный джем")},{"cyber",QStringLiteral("Киберпанк")},{"broadcast",QStringLiteral("Спорт")}};
             auto saved=QJsonDocument::fromJson(prefs.value("chat").toByteArray()).object();
             QJsonArray rows;
             QUrl url("http://127.0.0.1:3000/glass/index.html");
@@ -168,7 +168,10 @@ QWidget#ControlSurface QCheckBox::indicator:checked{border-color:#4cecc8;backgro
                 query.addQueryItem(k,val.toVariant().toString());
             };
             field("channel",QStringLiteral("Канал Twitch без ссылки"),QString());
-            field("theme",QStringLiteral("Тема"),QStringLiteral("clover"));
+            // The clover belongs to one channel, others do not see it in the list.
+            const bool clover=StudioClover::allowed(saved.value("channel").toString());
+            if(clover)themes.insert("clover",QStringLiteral("Клевер"));
+            field("theme",QStringLiteral("Тема"),clover?QStringLiteral("clover"):QStringLiteral("glass"));
             field("fontSize",QStringLiteral("Размер шрифта, %"),100,40,300);
             field("maxMessages",QStringLiteral("Сообщений (0 — авто)"),0,0,100);
             field("lifetime",QStringLiteral("Время показа, с (0 — постоянно)"),30,0,3600);

@@ -342,9 +342,17 @@
   }
 
   function updateVisibility() {
+    const view = Object.assign({}, S, { theme: GC.skin(S) });
     fields.forEach(({ row, item }) => {
-      row.hidden = item.showIf ? !item.showIf(S) : false;
+      row.hidden = item.showIf ? !item.showIf(view) : false;
     });
+    // «Клевер» виден в списке только своему каналу
+    const list = document.getElementById('f-theme');
+    const clover = list && list.querySelector('option[value="clover"]');
+    if (clover) {
+      clover.hidden = clover.disabled = S.channel !== GC.CLOVER_CHANNEL;
+      list.value = view.theme;
+    }
   }
 
   /* ---------------- Ссылки ---------------- */

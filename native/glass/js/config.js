@@ -191,7 +191,14 @@
       if (params.has(key)) settings[key] = coerce(key, params.get(key));
     }
     settings.channel = normalizeChannel(settings.channel);
+    settings.theme = skin(settings);
     return settings;
+  }
+
+  // Тема «Клевер» принадлежит одному каналу, остальные вместо неё получают «Стекло»
+  const CLOVER_CHANNEL = 'live_el';
+  function skin(settings) {
+    return settings.theme === 'clover' && settings.channel !== CLOVER_CHANNEL ? 'glass' : settings.theme;
   }
 
   function overlayUrl(settings, mode) {
@@ -230,6 +237,8 @@
     encode,
     decode,
     normalizeChannel,
+    CLOVER_CHANNEL,
+    skin,
     overlayUrl,
     createBus,
   };

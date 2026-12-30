@@ -18,6 +18,15 @@ static bool allowedImage(const QUrl &url){
     static const QSet<QString> hosts{"static-cdn.jtvnw.net","cdn.7tv.app","cdn.betterttv.net","cdn.frankerfacez.com"};
     return url.scheme()=="https"&&hosts.contains(url.host())&&url.userInfo().isEmpty()&&url.port(443)==443&&!url.hasFragment();
 }
+static QString roleOf(const QByteArray &badges){
+    QSet<QByteArray> have;
+    for(const auto &badge:badges.split(','))have.insert(badge.split('/').first());
+    if(have.contains("broadcaster"))return QStringLiteral("Стример|#ff4d6d");
+    if(have.contains("moderator")||have.contains("lead_moderator"))return QStringLiteral("Модератор|#2ee59d");
+    if(have.contains("vip"))return QStringLiteral("VIP|#e05dff");
+    if(have.contains("subscriber")||have.contains("founder"))return QStringLiteral("Подписчик|#8c7bff");
+    return QStringLiteral("Зритель|#c8d6e6");
+}
 static QHash<QString,QString> twitchCodes(const QString &body,const QByteArray &tags){
     QHash<QString,QString> out;
     if(tags.isEmpty())return out;
@@ -40,6 +49,7 @@ struct Message {
     QString id,user,login,name,text;
     qint64 at;
     QHash<QString,QString> icons;
+    QString role; // "label|color"
 };
 struct Buffer {
     QMutex guard;
@@ -84,7 +94,7 @@ struct Buffer {
         if(!id.isEmpty())for(const auto &m:messages)if(m.id==id)return;
         auto name=QString::fromUtf8(tags.value("display-name")).replace("\\s"," ");
         roomId=QString::fromLatin1(tags.value("room-id"));
-        messages.append(Message{id,QString::fromUtf8(tags.value("user-id")),login,name.isEmpty()?login:name.left(40),body,QDateTime::currentMSecsSinceEpoch(),twitchCodes(body,tags.value("emotes"))});
+        messages.append(Message{id,QString::fromUtf8(tags.value("user-id")),login,name.isEmpty()?login:name.left(40),body,QDateTime::currentMSecsSinceEpoch(),twitchCodes(body,tags.value("emotes")),roleOf(tags.value("badges"))});
         while(messages.size()>100)messages.removeFirst();
         ++revision;
     }
@@ -260,6 +270,7 @@ public:
 struct Layer final:StudioNative::Painted {
     int seen=-1;
     qint64 expiry=0;
+    StudioClover::Art art;
     void draw(qint64 now) override {
         next=now+100;
         auto &data=buffer();
@@ -278,7 +289,7 @@ struct Layer final:StudioNative::Painted {
         const int size=qBound(14,22*qBound(40,cfg.value("fontSize").toInt(100),300)/100,54);
         struct Theme{const char *bg,*accent;int radius;};
         static const QHash<QString,Theme> themes{
-            {"clover",{"#10271f","#7cff8a",18}},{"glass",{"#263044","#bbdcff",26}},
+            {"glass",{"#263044","#bbdcff",26}},
             {"aurora",{"#191138","#56fce2",20}},{"manga",{"#181820","#ff565f",2}},
             {"console",{"#03150c","#42ff79",0}},{"sakura",{"#401d31","#ffa7d4",24}},
             {"lunar",{"#191939","#ffd579",22}},{"arcade",{"#280d47","#e572ff",4}},
@@ -286,15 +297,20 @@ struct Layer final:StudioNative::Painted {
             {"ocean",{"#04243a","#59cbff",24}},{"minimal",{"#151719","#dadada",8}},
             {"berry",{"#400e2f","#ff76a4",28}},{"cyber",{"#0b1128","#d2ff46",0}},
             {"broadcast",{"#112846","#5ea0ff",5}}};
-        const auto key=cfg.value("theme").toString("clover");
-        const auto style=themes.value(key,themes.value("clover"));
+        const auto key=StudioClover::theme(cfg.value("theme").toString(),cfg.value("channel").toString());
+        const bool clover=key=="clover";
+        const auto style=themes.value(key,themes.value("glass"));
+        const double em=16*qBound(40,cfg.value("fontSize").toInt(100),175)/100.;
+        if(clover)art.prepare(em);
         QColor bg(QString::fromLatin1(style.bg)),accent(QString::fromLatin1(style.accent));
         bg.setAlpha(key=="glass"?170:226);
         QImage canvas(420,720,QImage::Format_ARGB32_Premultiplied);
         canvas.fill(Qt::transparent);
         QPainter p(&canvas);p.setRenderHint(QPainter::Antialiasing);
         QFont font(key=="console"?QStringLiteral("Consolas"):QStringLiteral("Segoe UI"));
-        int bottom=717,shown=0;
+        if(clover)font.setFamilies({QStringLiteral("Manrope"),QStringLiteral("Segoe UI")});
+        int bottom=clover?720-qRound(.35*em):717,shown=0;
+        if(clover)art.used.clear();
         for(auto it=messages.crbegin();it!=messages.crend()&&bottom>50;++it){
             if(count>0&&shown>=count)break;
             if(life>0){
@@ -302,12 +318,23 @@ struct Layer final:StudioNative::Painted {
                 if(until<=now)break;
                 expiry=until;
             }
-            font.setPixelSize(size);font.setBold(false);p.setFont(font);
+            QString tileKey;
+            const auto face=clover&&cfg.value("showAvatars").toBool(true)?pictures.value("@"+it->login):QImage();
+            if(clover){
+                tileKey=it->id+it->login+it->text+(face.isNull()?"-":"+")+(cfg.value("showTime").toBool()?"t":"");
+                if(cfg.value("showEmotes").toBool(true))for(const auto &word:it->text.split(' '))tileKey+=pictures.contains(":"+word)?'1':'0';
+                if(const auto old=art.ready.constFind(tileKey);old!=art.ready.cend()){
+                    const int top=art.place(p,*old,bottom);
+                    if(top<0)break;
+                    art.used.insert(tileKey,*old);bottom=top;++shown;continue;
+                }
+            }
+            font.setPixelSize(clover?qRound(em):size);font.setBold(false);p.setFont(font);
             QTextDocument doc;
-            doc.setDocumentMargin(0);doc.setDefaultFont(font);doc.setTextWidth(378);
+            doc.setDocumentMargin(0);doc.setDefaultFont(font);doc.setTextWidth(clover?StudioClover::Art::textWidth(em,420):378);
             QTextCursor cursor(&doc);
             QTextCharFormat format;
-            format.setForeground(key=="paper"?QColor("#241b17"):QColor(Qt::white));
+            format.setForeground(key=="paper"?QColor("#241b17"):clover?QColor("#effff0"):QColor(Qt::white));
             const auto words=it->text.split(' ');
             int number=0;
             for(const auto &word:words){
@@ -316,11 +343,19 @@ struct Layer final:StudioNative::Painted {
                 if(icon.isNull()){cursor.insertText(word,format);continue;}
                 const auto ref=QString("studio-image:%1").arg(number);
                 doc.addResource(QTextDocument::ImageResource,QUrl(ref),icon);
-                QTextImageFormat img;img.setName(ref);img.setHeight(size+5);
-                img.setWidth(qMin(120.,(size+5.)*icon.width()/icon.height()));
+                QTextImageFormat img;img.setName(ref);const double tall=clover?1.6*em:size+5.;
+                img.setHeight(tall);img.setWidth(qMin(120.,tall*icon.width()/icon.height()));
                 cursor.insertImage(img);
             }
             const auto bodyHeight=qMin(5*p.fontMetrics().height(),int(std::ceil(doc.size().height())));
+            if(clover){
+                StudioClover::Line line{it->name,it->role,cfg.value("showTime").toBool()?QDateTime::fromMSecsSinceEpoch(it->at).toString("HH:mm"):QString(),it->id+it->login,
+                    face};
+                const auto tile=art.draw(line,doc,bodyHeight);
+                const int top=art.place(p,tile,bottom);
+                if(top<0)break;
+                art.used.insert(tileKey,tile);bottom=top;++shown;continue;
+            }
             const int h=bodyHeight+size+38;
             if(bottom<h+2)break;
             const int y=bottom-h;
@@ -345,6 +380,7 @@ struct Layer final:StudioNative::Painted {
             bottom=y-10;++shown;
         }
         p.end();
+        if(clover)art.ready.swap(art.used);
         if(!shown)return;
         picture=canvas;fresh=true;visible=true;
     }

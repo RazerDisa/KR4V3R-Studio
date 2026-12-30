@@ -192,6 +192,7 @@
       const pinned = GC.load();
       for (const key of Object.keys(GC.DEFAULTS)) if (params.has(key)) next[key] = pinned[key];
     }
+    next.theme = GC.skin(next);
     S = next;
     applySettings();
   }
