@@ -432,7 +432,7 @@ if(qEnvironmentVariable("KR4V3R_UI_CHECK")=="1"){
             QTimer::singleShot(600,this,[this,homeKey,pageHost](){
                 auto *chatDock=pageHost->findChild<QDockWidget *>("NativeSection_glass");
                 auto *themesBox=chatDock?chatDock->findChild<QComboBox *>("Field_theme"):nullptr;
-                if(themesBox&&themesBox->isVisible()&&themesBox->count()==15&&!extraBrowserDockNames.contains(QStringLiteral("Glass Chat")))
+                if(themesBox&&themesBox->isVisible()&&themesBox->findData("broadcast")>=0&&themesBox->count()==(themesBox->findData("clover")>=0?15:14)&&!extraBrowserDockNames.contains(QStringLiteral("Glass Chat")))
                     blog(LOG_INFO,"Studio native chat themes verified");
                 homeKey->click();
             });
