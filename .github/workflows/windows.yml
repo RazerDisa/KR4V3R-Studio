@@ -122,7 +122,7 @@ jobs:
       - run: node tests/category.mjs package/services/panel
       - uses: actions/upload-artifact@v4
         with:
-          name: KR4V3R-Studio-0.8.16-windows-x64
+          name: KR4V3R-Studio-0.8.17-windows-x64
           path: |
             package/
             !package/**/*.pdb
