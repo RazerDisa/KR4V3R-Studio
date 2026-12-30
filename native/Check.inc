@@ -250,14 +250,14 @@ if(qEnvironmentVariable("KR4V3R_UI_CHECK")=="1"){
             QImage donationFrame(640,300,QImage::Format_ARGB32_Premultiplied);
             donationFrame.fill(Qt::transparent);
             {
-                StudioDonate::View donationView(StudioDonate::designs());
+                StudioDonate::View donationView(StudioDonate::design);
                 QPainter donationPainter(&donationFrame);
                 donationView.frame(donationPainter,donationFrame.size(),rows.at(0).toObject(),"bar",1);
             }
             OBSSourceAutoRelease overlaySource=obs_source_create_private("kr4v3r_fund","Test donate goal",nullptr);
             bool donationPainted=false;
             for(int y=0;y<300&&!donationPainted;++y)for(int x=0;x<300;++x)if(qAlpha(donationFrame.pixel(x,y))>200){donationPainted=true;break;}
-            if(StudioDonate::designs().size()==30&&donationPainted&&overlaySource&&obs_source_get_width(overlaySource)==640)
+            if(StudioDonate::catalog().size()==30&&!StudioDonate::design("city").nodes.isEmpty()&&donationPainted&&overlaySource&&obs_source_get_width(overlaySource)==640)
                 blog(LOG_INFO,"Studio native donate designs verified");
             StudioNative::feed().publish("funds",{{"rows",StudioFunds::funds().section("",{},{}).value("state").toObject().value("goals")}});
         }

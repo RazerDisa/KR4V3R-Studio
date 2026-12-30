@@ -79,6 +79,7 @@ protected:
     bool fresh=false;
     virtual void draw(qint64 now)=0;       // called with the guard held; sets next, visible and maybe picture
     virtual void taken(const QSize &){}
+    bool ready() const {return texture||!picture.isNull();}
     void upload(){
         if(!fresh||picture.isNull())return;
         const auto w=uint32_t(picture.width()),h=uint32_t(picture.height());
@@ -87,6 +88,7 @@ protected:
         if(!texture)return;
         gs_texture_set_image(texture,picture.constBits(),uint32_t(picture.bytesPerLine()),false);
         size=picture.size();fresh=false;taken(size);
+        picture=QImage();                  // the texture keeps it, a second copy only takes memory
     }
 public:
     gs_texture_t *texture=nullptr;
@@ -225,7 +227,7 @@ struct Display final:Painted,Sizable {
         const int across=qRound(areaW/zoom);
         const int length=qRound(qBound(0.,fraction,1.)*(across-64));
         const auto signature=QString::number(areaW)+'x'+QString::number(areaH)+label+'\n'+value+'\n'+QString::number(length)+'/'+QString::number(fade);
-        if(!picture.isNull()&&previous==signature){visible=true;return;}
+        if(ready()&&previous==signature){visible=true;return;}
         QImage canvas(areaW,areaH,QImage::Format_ARGB32_Premultiplied);
         canvas.fill(Qt::transparent);
         QPainter painter(&canvas);
@@ -311,7 +313,7 @@ struct Board final:Painted,Sizable {
         int tall=-gap;
         for(const auto &line:list){signature+=line.label+'\n'+line.value+'\n'+QString::number(qRound(line.part*(across-64)))+'\n';tall+=(line.bar?144:104)+gap;}
         if(natural!=tall){natural=tall;areaHeight=tallFor(tall,row,areaW);}
-        if(!picture.isNull()&&signature==previous)return;
+        if(ready()&&signature==previous)return;
         QImage canvas(int(areaW),int(tallFor(tall,row,areaW)),QImage::Format_ARGB32_Premultiplied);
         canvas.fill(Qt::transparent);
         {

@@ -9,7 +9,10 @@ static QString money(double amount,const QString &currency){
     return digits+QChar(0xa0)+signs.value(currency,currency);
 }
 class View {
-    const QList<StudioDesigns::Design> &designs;
+    std::function<StudioDesigns::Design(const QString &)> load;
+    StudioDesigns::Design current;         // the only unpacked one
+    QString chosen;
+    bool picked=false;
     StudioDesigns::Clock clock;
     QJsonObject row;
     QString record;
@@ -106,9 +109,12 @@ class View {
         QColor tint(options.value("textColor").toString());if(!tint.isValid())tint=Qt::white;
         const auto wanted=row.value("design").toString();
         const auto own=row.value("custom").toObject();
-        const StudioDesigns::Design *design=nullptr;
-        for(const auto &d:designs)if(d.id==wanted)design=&d;
-        if(!design&&own.isEmpty())for(const auto &d:designs)if(d.id=="jug")design=&d;
+        const auto name=wanted+(own.isEmpty()?"":"/own");
+        if(!picked||name!=chosen){
+            picked=true;chosen=name;current=load(wanted);
+            if(current.id.isEmpty()&&own.isEmpty())current=load("jug");
+        }
+        const StudioDesigns::Design *design=current.id.isEmpty()?nullptr:&current;
         const bool side=own.isEmpty()?design&&design->row:own.value("layout")!="column";
         const double pad=3*unit;
         QRectF stage(pad,pad,width-2*pad,height-2*pad),art=stage;
@@ -248,7 +254,7 @@ class View {
         fromPart=shownPart;fromTotal=shownTotal;toPart=part;toTotal=total;moveAt=now;moveTime=time;
     }
 public:
-    explicit View(const QList<StudioDesigns::Design> &all):designs(all){}
+    explicit View(std::function<StudioDesigns::Design(const QString &)> source):load(std::move(source)){}
     // mode: auto, bar or top. next is the latest snapshot of the goal.
     void frame(QPainter &p,QSize size,const QJsonObject &next,const QString &mode,double now){
         width=size.width();height=size.height();unit=qMin(width,height)/100.;

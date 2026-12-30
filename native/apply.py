@@ -103,12 +103,19 @@ files[locale_ru] = locale_text.rstrip()+"\n"+"".join(
     line+"\n" for line in read("Mixer.ru.ini").splitlines()
     if line.partition("=")[0] not in existing_keys)
 def designs():
+    # Every design is packed on its own: only the ones on the scene are unpacked.
     # qUncompress expects the size of the original in front of the zlib stream.
-    import zlib
-    raw = (resources/'designs/designs.json').read_bytes()
-    packed = len(raw).to_bytes(4, 'big') + zlib.compress(raw, 9)
-    rows = [','.join(map(str, packed[i:i+32])) for i in range(0, len(packed), 32)]
-    return 'namespace StudioDonate {\nstatic const unsigned char designData[]={\n' + ',\n'.join(rows) + '};\n}'
+    import json, zlib
+    def packed(value):
+        raw = json.dumps(value, ensure_ascii=False, separators=(',', ':')).encode()
+        return len(raw).to_bytes(4, 'big') + zlib.compress(raw, 9)
+    def array(name, data):
+        return f'static const unsigned char {name}[]={{\n' + ',\n'.join(','.join(map(str, data[i:i+32])) for i in range(0, len(data), 32)) + '};'
+    every = json.loads((resources/'designs/designs.json').read_bytes())
+    parts = [array(f'design{n}', packed([d])) for n, d in enumerate(every)]
+    parts.append(array('designNames', packed([[d['id'], d['name']] for d in every])))
+    parts.append('static const struct {const unsigned char *data;int size;} designParts[]={' + ','.join(f'{{design{n},int(sizeof(design{n}))}}' for n in range(len(every))) + '};')
+    return 'namespace StudioDonate {\n' + '\n'.join(parts) + '\n}'
 def clover():
     rows = []
     for name in ('clover', 'vine'):

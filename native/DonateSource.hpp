@@ -1,9 +1,24 @@
 // OBS side of the donation overlay. Painting happens on the source's own thread;
 // the graphics thread only uploads a finished frame, so a detailed design cannot stall the scene.
 namespace StudioDonate {
-static const QList<StudioDesigns::Design> &designs(){
-    static const auto list=StudioDesigns::parse(qUncompress(QByteArray::fromRawData(reinterpret_cast<const char *>(designData),qsizetype(sizeof(designData)))));
+static QByteArray unpack(const unsigned char *data,int size){return qUncompress(data,size);}
+// Names of all designs, in the order of designParts.
+static const QList<QPair<QString,QString>> &catalog(){
+    static const auto list=[]{
+        QList<QPair<QString,QString>> out;
+        for(const auto row:QJsonDocument::fromJson(unpack(designNames,int(sizeof(designNames)))).array())out.append({row.toArray().at(0).toString(),row.toArray().at(1).toString()});
+        return out;
+    }();
     return list;
+}
+// Thousands of small strings each: a design lives only while an overlay shows it.
+static StudioDesigns::Design design(const QString &id){
+    const auto &names=catalog();
+    for(qsizetype i=0;i<names.size();++i)if(names.at(i).first==id){
+        const auto list=StudioDesigns::parse(unpack(designParts[i].data,designParts[i].size));
+        if(!list.isEmpty())return list.first();
+    }
+    return {};
 }
 class Source final:public StudioNative::Sizable {
     obs_source_t *source;
@@ -15,10 +30,11 @@ class Source final:public StudioNative::Sizable {
     QImage front;
     gs_texture_t *texture=nullptr;
     void run(){
-        View view(designs());
+        View view(design);
         QElapsedTimer time;time.start();
         QImage canvas;
         int still=0;
+        size_t shown=0;                    // of the last picture handed over
         QJsonObject last;
         const double base=double(QDateTime::currentMSecsSinceEpoch()%100000)/1000;
         for(;;){
@@ -36,15 +52,25 @@ class Source final:public StudioNative::Sizable {
                 row=bus.funds.value(id);
             }
             // Hidden sources keep listening once in a while and do not paint.
-            if(!obs_source_showing(source)){still=0;continue;}
+            if(!obs_source_showing(source)){
+                still=0;canvas=QImage();
+                std::lock_guard<std::mutex> lock(guard);if(!fresh)front=QImage();
+                continue;
+            }
             if(row!=last){last=row;still=0;}
             if(canvas.size()!=size)canvas=QImage(size,QImage::Format_ARGB32_Premultiplied);
             if(canvas.isNull())continue;
             canvas.fill(Qt::transparent);
             {QPainter painter(&canvas);view.frame(painter,size,row,kind,base+double(time.elapsed())/1000);}
             // A design at rest is checked five times a second instead of thirty. Only this thread writes the front image.
-            if(canvas==front){if(still<60)++still;continue;}
-            still=0;
+            // The picture itself stays in the texture; its size is a part of the key.
+            const auto key=qHashBits(canvas.constBits(),size_t(canvas.sizeInBytes()),size_t(size.width())*4099+size_t(size.height())+1);
+            if(key==shown){
+                if(still<60)++still;
+                else{std::lock_guard<std::mutex> lock(guard);if(!fresh)front=QImage();}
+                continue;
+            }
+            still=0;shown=key;
             std::lock_guard<std::mutex> lock(guard);
             front.swap(canvas);fresh=true;
         }

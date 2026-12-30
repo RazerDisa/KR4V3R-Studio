@@ -854,8 +854,7 @@ static Funds &funds(){
     static auto *service=[]{
         auto *made=new Funds(QCoreApplication::applicationDirPath()+"/../../config/studio-services/donate/state.json",qApp);
         made->open=[](QUrl url){QDesktopServices::openUrl(url);};
-        made->builtIn.clear();
-        for(const auto &d:StudioDonate::designs())made->builtIn.append({d.id,d.name});
+        made->builtIn=StudioDonate::catalog();
         return made;
     }();
     return *service;

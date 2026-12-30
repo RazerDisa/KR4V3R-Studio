@@ -7,7 +7,7 @@
 #include <functional>
 #include <limits>
 namespace StudioNative{struct Feed{QJsonArray rows;void publish(const QString&,const QJsonObject&m){rows=m.value("rows").toArray();}};static Feed&feed(){static Feed f;return f;}}
-namespace StudioDonate{struct D{QString id,name;};static const QList<D>&designs(){static QList<D> l;return l;}}
+namespace StudioDonate{static const QList<QPair<QString,QString>>&catalog(){static QList<QPair<QString,QString>> l;return l;}}
 #include "../native/Realtime.hpp"
 #include "../native/Funds.hpp"
 static int bad=0;
