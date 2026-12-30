@@ -1,0 +1,52 @@
+name: Long recording memory check
+on:
+  push:
+    branches: ['claude/native-donate-goal']
+    paths: ['.github/workflows/soak.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency: studio-soak
+jobs:
+  soak:
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [studio, obs]
+    runs-on: windows-2022
+    timeout-minutes: 345
+    env:
+      # Build of the released 0.8.16
+      RUN: '52762788592'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        if: matrix.app == 'studio'
+        with:
+          name: KR4V3R-Studio-Native-Setup
+          path: native-installer
+          run-id: ${{ env.RUN }}
+          github-token: ${{ github.token }}
+      - name: Record for five hours
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOAK_MINUTES: '300'
+          SOAK_APP: ${{ matrix.app }}
+          PYTHONUTF8: '1'
+        run: |
+          $app = Join-Path $env:RUNNER_TEMP 'Soak'
+          if ($env:SOAK_APP -eq 'studio') {
+            $setup = Resolve-Path native-installer/KR4V3R-Studio-Native-Setup-x64.exe
+            $p = Start-Process $setup -Wait -PassThru -ArgumentList "/TYPE=standard /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$app`""
+            if ($p.ExitCode) {throw "Installation failed: $($p.ExitCode)"}
+          } else {
+            gh release download 32.1.2 -R obsproject/obs-studio -p 'OBS-Studio-*Windows-x64.zip' -O obs.zip
+            if ($LASTEXITCODE) {throw 'OBS download failed'}
+            Expand-Archive obs.zip $app
+          }
+          python -m pip install --quiet psutil pillow pywin32
+          python native/compare-load.py $app $app soak
+          if ($LASTEXITCODE) {throw 'Long recording failed'}

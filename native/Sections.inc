@@ -172,7 +172,7 @@ QWidget#ControlSurface QCheckBox::indicator:checked{border-color:#4cecc8;backgro
             const bool clover=StudioClover::allowed(saved.value("channel").toString());
             if(clover)themes.insert("clover",QStringLiteral("Клевер"));
             field("theme",QStringLiteral("Тема"),clover?QStringLiteral("clover"):QStringLiteral("glass"));
-            field("fontSize",QStringLiteral("Размер шрифта, %"),100,40,300);
+            field("fontSize",QStringLiteral("Размер шрифта, %"),100,40,175);   // as much as Chat.hpp draws
             field("maxMessages",QStringLiteral("Сообщений (0 — авто)"),0,0,100);
             field("lifetime",QStringLiteral("Время показа, с (0 — постоянно)"),30,0,3600);
             field("showAvatars",QStringLiteral("Аватарки Twitch через IVR"),true);

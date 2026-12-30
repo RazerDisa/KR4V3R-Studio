@@ -56,7 +56,7 @@ def widgets():
     data = base / 'studio-services/panel/data'
     data.mkdir(parents=True, exist_ok=True)
     now = int(time.time() * 1000)
-    (data / 'timers.json').write_text(json.dumps([{'id': f't{n}', 'name': f'Timer {n}', 'status': 'running', 'duration': 7200000, 'left': 7200000, 'endsAt': now + 7200000} for n in range(4)]), encoding='utf-8')
+    (data / 'timers.json').write_text(json.dumps([{'id': f't{n}', 'name': f'Timer {n}', 'status': 'running', 'duration': 36000000, 'left': 36000000, 'endsAt': now + 36000000} for n in range(4)]), encoding='utf-8')
     (data / 'goals.json').write_text(json.dumps([{'id': f'g{n}', 'name': f'Goal {n}', 'kind': 'goal', 'source': 'manual', 'value': 10 * n, 'target': 100, 'createdAt': now} for n in range(4)]), encoding='utf-8')
     file = base / 'obs-studio/basic/scenes/Load.json'
     doc = json.loads(file.read_text(encoding='utf-8'))
@@ -151,7 +151,11 @@ def measure(name, mode, turn):
         cpu0, private0, _ = usage(root)
         busy0 = psutil.cpu_times()
         t0 = time.perf_counter()
-        time.sleep(WINDOW)
+        while (left := t0 + WINDOW - time.perf_counter()) > 0:
+            time.sleep(min(left, 300))
+            if WINDOW > 300:
+                _, now, _ = usage(root)
+                print(f'{name} {(time.perf_counter() - t0) / 60:.0f} min: {now / 1048576:.1f} MB, {root.num_threads()} threads, {root.num_handles()} handles', flush=True)
         cpu1, private, names = usage(root)
         spent = time.perf_counter() - t0
         busy1 = psutil.cpu_times()
@@ -186,6 +190,15 @@ def measure(name, mode, turn):
     return row
 
 
+# A long recording of one program: does the memory grow?
+if os.environ.get('SOAK_MINUTES'):
+    app = os.environ['SOAK_APP']
+    configure(apps[app])
+    if app == 'studio':
+        widgets()
+    WINDOW = int(os.environ['SOAK_MINUTES']) * 60
+    measure(app, 'record', 0)
+    sys.exit()
 for app in apps.values():
     configure(app)
 # The first start reads everything from the disk and fills the caches of both programs. It is not counted.
