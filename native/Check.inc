@@ -450,13 +450,19 @@ if(qEnvironmentVariable("KR4V3R_UI_CHECK")=="1"){
         });
         QTimer::singleShot(17500,this,[this,localPanel,homeKey,pageHost](){
             localPanel(false,false,"glass",QStringLiteral("Glass Chat"));
-            QTimer::singleShot(600,this,[this,homeKey,pageHost](){
+            // A busy PC may need more than one look before the section is on screen.
+            auto *look=new QTimer(this);look->setInterval(600);
+            connect(look,&QTimer::timeout,this,[this,look,homeKey,pageHost,tries=0]() mutable {
                 auto *chatDock=pageHost->findChild<QDockWidget *>("NativeSection_glass");
                 auto *themesBox=chatDock?chatDock->findChild<QComboBox *>("Field_theme"):nullptr;
-                if(themesBox&&themesBox->isVisible()&&themesBox->findData("broadcast")>=0&&themesBox->count()==(themesBox->findData("clover")>=0?15:14)&&!extraBrowserDockNames.contains(QStringLiteral("Glass Chat")))
-                    blog(LOG_INFO,"Studio native chat themes verified");
-                homeKey->click();
+                const bool shown=themesBox&&themesBox->isVisible(),web=extraBrowserDockNames.contains(QStringLiteral("Glass Chat"));
+                const bool good=shown&&!web&&themesBox->findData("broadcast")>=0&&themesBox->count()==(themesBox->findData("clover")>=0?15:14);
+                if(!good&&++tries<10)return;
+                if(good)blog(LOG_INFO,"Studio native chat themes verified");
+                else blog(LOG_WARNING,"Studio chat themes: dock %d field %d visible %d themes %d web %d",int(chatDock!=nullptr),int(themesBox!=nullptr),int(shown),themesBox?themesBox->count():0,int(web));
+                look->stop();look->deleteLater();homeKey->click();
             });
+            look->start();
         });
         QTimer::singleShot(33600,this,[this,openStudioDock,pageHost,webStack,homeKey](){
             openStudioDock(QStringLiteral("Stream Panel TTS"),QStringLiteral("http://127.0.0.1:3000/tts/"));

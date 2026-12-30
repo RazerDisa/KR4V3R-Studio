@@ -220,7 +220,7 @@ inline void formCard(QWidget *frame,QFormLayout *form,QLayout *actions=nullptr)
             auto *head=form->itemAt(row,QFormLayout::LabelRole),*field=form->itemAt(row,QFormLayout::FieldRole);
             auto *label=head?qobject_cast<QLabel *>(head->widget()):nullptr;
             if(!label||!label->wordWrap()||!field||!field->widget())continue;
-            const int line=qobject_cast<QCheckBox *>(field->widget())?0:field->widget()->sizeHint().height();
+            const int line=qobject_cast<QCheckBox *>(field->widget())?0:qMin(field->widget()->sizeHint().height(),field->widget()->maximumHeight());
             const int need=qMax(line,label->heightForWidth(qMin(label->sizeHint().width(),qMax(80,width-40))));
             if(need>0&&label->minimumHeight()!=need)label->setMinimumHeight(need);
         }

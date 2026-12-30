@@ -41,8 +41,8 @@ QWidget#StudioMusicBody QPushButton[look="heart"][on="true"]{background:#56304a;
 QWidget#StudioMusicBody QPushButton[look="left"]{text-align:left;}
 QWidget#StudioMusicBody QPushButton[look="leftMain"]{text-align:left;background:#4cecc8;border-color:#4cecc8;color:#07211c;}
 QWidget#StudioMusicBody QPushButton[look="leftMain"]:hover{background:#80f5da;}
-QWidget#StudioMusicBody QLineEdit,QWidget#StudioMusicBody QComboBox,QWidget#StudioMusicBody QSpinBox{background:#0b0f14;color:#eef4f8;border:1px solid #36414b;border-radius:8px;padding:8px 10px;selection-background-color:#1f6f61;}
-QWidget#StudioMusicBody QLineEdit:focus,QWidget#StudioMusicBody QComboBox:hover,QWidget#StudioMusicBody QSpinBox:focus{border-color:#4cecc8;}
+QWidget#StudioMusicBody QLineEdit,QWidget#StudioMusicBody QComboBox,QWidget#StudioMusicBody QSpinBox,QWidget#StudioMusicBody QPlainTextEdit{background:#0b0f14;color:#eef4f8;border:1px solid #36414b;border-radius:8px;padding:8px 10px;selection-background-color:#1f6f61;}
+QWidget#StudioMusicBody QLineEdit:focus,QWidget#StudioMusicBody QComboBox:hover,QWidget#StudioMusicBody QSpinBox:focus,QWidget#StudioMusicBody QPlainTextEdit:focus{border-color:#4cecc8;}
 QWidget#StudioMusicBody QLineEdit:read-only{color:#97a6b2;}
 QWidget#StudioMusicBody QComboBox::drop-down{background:transparent;border:0;width:24px;}
 QWidget#StudioMusicBody QComboBox QAbstractItemView{background:#151b22;border:1px solid #36414b;selection-background-color:#1b423d;}

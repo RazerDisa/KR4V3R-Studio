@@ -59,63 +59,143 @@ auto *rulesBody=new QWidget(settingsPage);auto *rulesForm=new QFormLayout(rulesB
 rulesForm->setContentsMargins(0,0,0,0);rulesForm->setVerticalSpacing(8);rulesForm->setHorizontalSpacing(20);
 rulesForm->setRowWrapPolicy(QFormLayout::WrapLongRows);rulesForm->setFieldGrowthPolicy(QFormLayout::ExpandingFieldsGrow);
 StudioLook::formCard(rulesBody,rulesForm);
-struct MusicRule {QString key,label;int max;};
-const QList<MusicRule> musicRules{
-    {"playerVolume",QStringLiteral("Громкость плеера, %"),100},
-    {"rewardTitle",QStringLiteral("Награда заказа"),-1},{"rewardCost",QStringLiteral("Цена заказа, баллов"),1000000},{"rewardCooldownSec",QStringLiteral("Пауза между заказами, с"),604800},
-    {"maxPerUser",QStringLiteral("Треков на зрителя (0 — без лимита)"),50},{"maxQueue",QStringLiteral("Размер очереди"),500},{"maxDurationSec",QStringLiteral("Длина трека до, с (0 — любая)"),3600},
-    {"minYoutubeViews",QStringLiteral("Просмотров на YouTube от"),2000000000},{"allowSearch",QStringLiteral("Искать по названию"),0},{"searchSources",QStringLiteral("Порядок поиска: yandex, vk, youtube"),-1},
-    {"prefix",QStringLiteral("Префикс команд чата"),-1},
-    {"chatRequests",QStringLiteral("Заказ через !sr разрешён"),-2},{"chatCooldownSec",QStringLiteral("Пауза !sr на зрителя, с"),86400},{"chatMaxPerUser",QStringLiteral("Треков !sr на зрителя"),50},
-    {"skipRewardEnabled",QStringLiteral("Награда за пропуск трека"),0},{"skipRewardTitle",QStringLiteral("Название награды пропуска"),-1},{"skipRewardCost",QStringLiteral("Цена пропуска"),1000000},
-    {"skipRewardCooldownSec",QStringLiteral("Пауза между пропусками, с"),604800},{"skipRewardBackground",QStringLiteral("Пропускать и фоновую музыку"),0},
-    {"youtubeVideo",QStringLiteral("Показывать клипы YouTube"),0},{"youtubeVideoBackground",QStringLiteral("Клипы и для фона"),0}};
-QHash<QString,QWidget *> ruleInputs{{"blacklist",wordInput}};
-for(const auto &rule:musicRules){
-    QWidget *input=nullptr;
-    if(rule.max==0)input=new QCheckBox(rulesBody);
-    else if(rule.max>0){auto *box=new QSpinBox(rulesBody);box->setRange(0,rule.max);box->setFixedWidth(150);input=box;}
-    else if(rule.max==-2){auto *box=new QComboBox(rulesBody);box->addItem(QStringLiteral("Модераторам"),"mods");box->addItem(QStringLiteral("Фолловерам"),"followers");input=box;}
-    else{auto *box=new QLineEdit(rulesBody);box->setMaxLength(rule.key=="prefix"?3:60);input=box;}
-    input->setObjectName("MusicRule_"+rule.key);
-    rulesForm->addRow(rule.label,input);
-    if(auto *caption=qobject_cast<QLabel *>(rulesForm->labelForField(input)))caption->setWordWrap(true);
-    ruleInputs.insert(rule.key,input);
-}
+// The server describes its own rules (details.fields), so a new one appears here without a new Studio.
+// Servers that do not describe them get this list.
+const auto builtInRules=[](){
+    QJsonArray out;
+    auto flag=[&](const char *key,QString label){out.append(QJsonObject{{"key",key},{"label",label},{"type","flag"}});};
+    auto number=[&](const char *key,QString label,double most){out.append(QJsonObject{{"key",key},{"label",label},{"type","number"},{"min",0},{"max",most}});};
+    auto text=[&](const char *key,QString label,int most){out.append(QJsonObject{{"key",key},{"label",label},{"type","text"},{"max",most}});};
+    number("playerVolume",QStringLiteral("Громкость плеера, %"),100);
+    text("rewardTitle",QStringLiteral("Награда заказа"),45);number("rewardCost",QStringLiteral("Цена заказа, баллов"),1000000);number("rewardCooldownSec",QStringLiteral("Пауза между заказами, с"),604800);
+    number("maxPerUser",QStringLiteral("Треков на зрителя (0 — без лимита)"),50);number("maxQueue",QStringLiteral("Размер очереди"),500);number("maxDurationSec",QStringLiteral("Длина трека до, с (0 — любая)"),3600);
+    number("minYoutubeViews",QStringLiteral("Просмотров на YouTube от"),2000000000);flag("allowSearch",QStringLiteral("Искать по названию"));text("searchSources",QStringLiteral("Порядок поиска: yandex, vk, youtube"),60);
+    text("prefix",QStringLiteral("Префикс команд чата"),3);
+    out.append(QJsonObject{{"key","chatRequests"},{"label",QStringLiteral("Заказ через !sr разрешён")},{"type","choice"},
+        {"options",QJsonArray{QJsonArray{"mods",QStringLiteral("Модераторам")},QJsonArray{"followers",QStringLiteral("Фолловерам")}}}});
+    number("chatCooldownSec",QStringLiteral("Пауза !sr на зрителя, с"),86400);number("chatMaxPerUser",QStringLiteral("Треков !sr на зрителя"),50);
+    flag("skipRewardEnabled",QStringLiteral("Награда за пропуск трека"));text("skipRewardTitle",QStringLiteral("Название награды пропуска"),45);number("skipRewardCost",QStringLiteral("Цена пропуска"),1000000);
+    number("skipRewardCooldownSec",QStringLiteral("Пауза между пропусками, с"),604800);flag("skipRewardBackground",QStringLiteral("Пропускать и фоновую музыку"));
+    flag("youtubeVideo",QStringLiteral("Показывать клипы YouTube"));flag("youtubeVideoBackground",QStringLiteral("Клипы и для фона"));
+    return out;
+}();
+auto ruleInputs=std::make_shared<QHash<QString,QWidget *>>();ruleInputs->insert("blacklist",wordInput);
+auto buildRules=[=](const QJsonArray &fields){
+    for(auto it=ruleInputs->begin();it!=ruleInputs->end();)it=it.key()=="blacklist"?std::next(it):ruleInputs->erase(it);
+    while(rulesForm->rowCount()){
+        const auto row=rulesForm->takeRow(0);
+        for(auto *item:{row.labelItem,row.fieldItem})if(item){if(auto *old=item->widget()){old->hide();old->deleteLater();}delete item;}
+    }
+    static const QRegularExpression plainKey("^[A-Za-z][A-Za-z0-9]{1,39}$");
+    QString group;
+    for(int i=0;i<qMin(200,int(fields.size()));++i){
+        const auto field=fields.at(i).toObject();
+        const auto key=field.value("key").toString(),type=field.value("type").toString();
+        // "place": the rule already has its own spot (background, bans). Unknown types wait for a newer Studio.
+        if(!plainKey.match(key).hasMatch()||field.contains("place")||ruleInputs->contains(key)||backgroundRules.contains(key))continue;
+        QWidget *input=nullptr;
+        if(type=="flag")input=new QCheckBox(rulesBody);
+        else if(type=="number"){
+            auto limit=[&](const char *name,double other){return int(qBound(-2000000000.0,field.value(QLatin1String(name)).toDouble(other),2000000000.0));};
+            auto *box=new QSpinBox(rulesBody);box->setRange(limit("min",0),limit("max",2000000000));box->setFixedWidth(150);input=box;
+        }else if(type=="choice"){
+            auto *box=new QComboBox(rulesBody);
+            for(const auto entry:field.value("options").toArray()){const auto pair=entry.toArray();if(box->count()<50)box->addItem(pair.at(1).toString().left(80),pair.at(0).toString());}
+            input=box;
+        }else if(type=="text"&&field.value("long").toBool()){
+            auto *box=new QPlainTextEdit(rulesBody);box->setFixedHeight(84);box->setTabChangesFocus(true);input=box;
+        }else if(type=="text"){
+            auto *box=new QLineEdit(rulesBody);box->setMaxLength(qBound(1,field.value("max").toInt(60),10000));input=box;
+        }else continue;
+        const auto title=field.value("group").toString().left(60);
+        if(!title.isEmpty()&&title!=group){auto *head=StudioMusic::label(title,"MusicValue",rulesBody,true);head->setContentsMargins(0,group.isEmpty()?0:12,0,0);rulesForm->addRow(head);group=title;}
+        input->setObjectName("MusicRule_"+key);input->setEnabled(false);
+        auto *caption=new QLabel(field.value("label").toString(key).left(120),rulesBody);
+        caption->setTextFormat(Qt::PlainText);caption->setWordWrap(true);caption->setBuddy(input);input->setAccessibleName(caption->text());
+        rulesForm->addRow(caption,input);
+        if(const auto hint=field.value("hint").toString().left(300);!hint.isEmpty())rulesForm->addRow(StudioMusic::label(hint,"MusicMuted",rulesBody,true));
+        ruleInputs->insert(key,input);
+    }
+};
+buildRules(builtInRules);
+auto readRule=[](const QString &key,QWidget *input)->QJsonValue{
+    if(auto *check=qobject_cast<QCheckBox *>(input))return check->isChecked();
+    if(auto *spin=qobject_cast<QSpinBox *>(input))return spin->value();
+    if(auto *combo=qobject_cast<QComboBox *>(input))return combo->currentData().toString();
+    if(auto *area=qobject_cast<QPlainTextEdit *>(input))return area->toPlainText().trimmed();
+    const auto text=qobject_cast<QLineEdit *>(input)->text().trimmed();
+    if(key!="searchSources")return text;
+    QStringList parts;for(const auto &part:text.toLower().split(','))if(!part.trimmed().isEmpty())parts<<part.trimmed();
+    return parts.join(',');
+};
+auto showRule=[readRule](const QString &key,QWidget *input,const QJsonValue &value){
+    if(auto *check=qobject_cast<QCheckBox *>(input))check->setChecked(value.toBool());
+    else if(auto *spin=qobject_cast<QSpinBox *>(input))spin->setValue(int(qBound(-2000000000.0,value.toDouble(),2000000000.0)));
+    else if(auto *combo=qobject_cast<QComboBox *>(input))combo->setCurrentIndex(combo->findData(value.toString()));
+    else if(auto *area=qobject_cast<QPlainTextEdit *>(input))area->setPlainText(value.toString());
+    else{
+        QStringList parts;for(const auto part:value.toArray())parts<<part.toString();
+        qobject_cast<QLineEdit *>(input)->setText(value.isArray()?parts.join(", "):value.toString());
+    }
+    input->setProperty("shown",readRule(key,input).toVariant());
+};
+auto *rulesFields=new QAction(settingsPage); // data: the last description received from the server
 auto *rulesLoaded=new QAction(settingsPage); // data: the last values received from the server
 auto *saveRules=StudioMusic::button(QStringLiteral("Сохранить правила"),"main",settingsPage);rulesCard->addWidget(saveRules);
 connect(saveRules,&QPushButton::clicked,remoteMusic,[=](){
     const auto known=QJsonDocument::fromJson(rulesLoaded->data().toByteArray()).object();
     QJsonObject patch;
-    for(auto it=ruleInputs.cbegin();it!=ruleInputs.cend();++it){
+    // Only edited rules are sent: a second panel may have changed the rest.
+    for(auto it=ruleInputs->cbegin();it!=ruleInputs->cend();++it){
         if(!known.contains(it.key()))continue;
-        QJsonValue value;
-        if(auto *check=qobject_cast<QCheckBox *>(it.value()))value=check->isChecked();
-        else if(auto *spin=qobject_cast<QSpinBox *>(it.value()))value=spin->value();
-        else if(auto *combo=qobject_cast<QComboBox *>(it.value()))value=combo->currentData().toString();
-        else{
-            const auto text=qobject_cast<QLineEdit *>(it.value())->text().trimmed();
-            if(it.key()=="searchSources"){QStringList parts;for(const auto &part:text.toLower().split(','))if(!part.trimmed().isEmpty())parts<<part.trimmed();value=QJsonArray::fromStringList(parts);}
-            else value=text;
-        }
-        // Only edited rules are sent: a second panel may have changed the rest.
-        if(value!=known.value(it.key()))patch[it.key()]=value;
+        const auto value=readRule(it.key(),it.value());
+        if(value.toVariant()!=it.value()->property("shown"))patch[it.key()]=value;
     }
     if(patch.isEmpty()){musicStatus->setText(QStringLiteral("Изменений нет"));musicStatus->show();return;}
     submitMusic("configure",{{"settings",patch}});
 });
 auto manageEnabled=[=](bool on){for(auto *widget:QList<QWidget *>{musicPages.at(2),musicPages.at(3),likedCard,rulesCard->parentWidget(),startCard->parentWidget()})widget->setEnabled(on);};
 manageEnabled(false);
+// Simple buttons the server offers; they are pressed by id and need nothing from Studio.
+auto actionKeys=std::make_shared<QHash<QString,QPushButton *>>();
+auto *actionShape=new QAction(settingsPage);
+auto showActions=[=](const QJsonArray &offered){
+    QJsonArray shape;
+    for(const auto entry:offered){auto one=entry.toObject();one.remove("enabled");shape.append(one);}
+    if(const auto packed=QJsonDocument(shape).toJson(QJsonDocument::Compact);actionShape->data().toByteArray()!=packed){
+        actionShape->setData(packed);
+        for(auto *old:*actionKeys){old->hide();moreKeys->removeWidget(old);old->deleteLater();}
+        actionKeys->clear();
+        for(const auto entry:offered){
+            const auto one=entry.toObject();
+            const auto id=one.value("id").toString().left(40),ask=one.value("confirm").toString().left(200);
+            auto title=one.value("label").toString().left(60);
+            if(id.isEmpty()||title.isEmpty()||actionKeys->contains(id)||actionKeys->size()>=12)continue;
+            auto *key=StudioMusic::button(QString(title).replace("&","&&"),"plain",playerPage);key->setObjectName("StudioMusicAction_"+id);
+            moreKeys->addWidget(key);key->show();actionKeys->insert(id,key);
+            connect(key,&QPushButton::clicked,remoteMusic,[=](){
+                if(!ask.isEmpty()){
+                    QMessageBox box(QMessageBox::Question,QStringLiteral("Музыка"),ask,QMessageBox::Yes|QMessageBox::No,remoteMusic);
+                    box.setTextFormat(Qt::PlainText);box.setDefaultButton(QMessageBox::No);
+                    if(box.exec()!=QMessageBox::Yes)return;
+                }
+                submitMusic("action",{{"id",id}});
+            });
+        }
+    }
+    for(const auto entry:offered)if(auto *key=actionKeys->value(entry.toObject().value("id").toString().left(40)))key->setEnabled(entry.toObject().value("enabled").toBool(true));
+};
 auto *musicDetails=new QAction(remoteMusic);
 musicDetails->setObjectName("StudioMusicDetails");
 connect(musicDetails,&QAction::triggered,remoteMusic,[=](){
     const auto state=QJsonDocument::fromJson(musicDetails->data().toByteArray()).object();
     if(state.contains("error"))return;
     if(state.value("api").toInt()<2){
-        manageEnabled(false);
+        manageEnabled(false);showActions({});
         for(auto *box:backgroundRules)box->setEnabled(false);
         startTitle->setText(QStringLiteral("Музыкальный сервер не поддерживает управление из Studio. Обновите его."));return;
     }
+    showActions(state.value("actions").toArray());
     const auto details=state.value("details").toObject();
     if(details.isEmpty())return;
     manageEnabled(true);
@@ -155,20 +235,18 @@ connect(musicDetails,&QAction::triggered,remoteMusic,[=](){
     startAuto->setEnabled(!start.isEmpty());startPlay->setEnabled(!start.isEmpty());startClear->setEnabled(!start.isEmpty());startAuto->setChecked(start.value("auto").toBool());
     const auto settings=details.value("settings").toObject();
     for(auto it=backgroundRules.cbegin();it!=backgroundRules.cend();++it){it.value()->setEnabled(settings.contains(it.key()));it.value()->setChecked(settings.value(it.key()).toBool());}
-    const auto packed=QJsonDocument(settings).toJson(QJsonDocument::Compact);
-    // Do not wipe a half-edited form when another action refreshes the lists.
-    if(rulesLoaded->data().toByteArray()==packed)return;
-    rulesLoaded->setData(packed);
-    for(auto it=ruleInputs.cbegin();it!=ruleInputs.cend();++it){
+    const auto described=details.value("fields").toArray();
+    const auto shape=QJsonDocument(described).toJson(QJsonDocument::Compact);
+    const bool rebuilt=!described.isEmpty()?rulesFields->data().toByteArray()!=shape:!rulesFields->data().toByteArray().isEmpty();
+    if(rebuilt){rulesFields->setData(described.isEmpty()?QByteArray():shape);buildRules(described.isEmpty()?builtInRules:described);}
+    // A half-edited rule stays as typed unless the server has a new value for it.
+    const auto before=QJsonDocument::fromJson(rulesLoaded->data().toByteArray()).object();
+    if(!rebuilt&&before==settings)return;
+    rulesLoaded->setData(QJsonDocument(settings).toJson(QJsonDocument::Compact));
+    for(auto it=ruleInputs->cbegin();it!=ruleInputs->cend();++it){
         const auto value=settings.value(it.key());
         it.value()->setEnabled(!value.isUndefined());
-        if(auto *check=qobject_cast<QCheckBox *>(it.value()))check->setChecked(value.toBool());
-        else if(auto *spin=qobject_cast<QSpinBox *>(it.value()))spin->setValue(value.toInt());
-        else if(auto *combo=qobject_cast<QComboBox *>(it.value()))combo->setCurrentIndex(qMax(0,combo->findData(value.toString())));
-        else{
-            QStringList parts;for(const auto part:value.toArray())parts<<part.toString();
-            qobject_cast<QLineEdit *>(it.value())->setText(value.isArray()?parts.join(", "):value.toString());
-        }
+        if((rebuilt&&it.key()!="blacklist")||!before.contains(it.key())||before.value(it.key())!=value)showRule(it.key(),it.value(),value);
     }
 });
 for(int i=1;i<5;++i)qobject_cast<QVBoxLayout *>(musicPages.at(i)->layout())->addStretch(1);
