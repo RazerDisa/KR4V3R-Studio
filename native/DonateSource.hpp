@@ -18,12 +18,14 @@ class Source {
         View view(designs());
         QElapsedTimer time;time.start();
         QImage canvas;
+        int still=0;
+        QJsonObject last;
         const double base=double(QDateTime::currentMSecsSinceEpoch()%100000)/1000;
         for(;;){
             QString id,kind;QSize size;
             {
                 std::unique_lock<std::mutex> lock(guard);
-                wake.wait_for(lock,std::chrono::milliseconds(obs_source_showing(source)?33:250),[this]{return stop;});
+                wake.wait_for(lock,std::chrono::milliseconds(obs_source_showing(source)&&still<60?33:200),[this]{return stop;});
                 if(stop)return;
                 id=record;kind=mode;size=QSize(int(width.load()),int(height.load()));
             }
@@ -34,11 +36,15 @@ class Source {
                 row=bus.funds.value(id);
             }
             // Hidden sources keep listening once in a while and do not paint.
-            if(!obs_source_showing(source))continue;
+            if(!obs_source_showing(source)){still=0;continue;}
+            if(row!=last){last=row;still=0;}
             if(canvas.size()!=size)canvas=QImage(size,QImage::Format_ARGB32_Premultiplied);
             if(canvas.isNull())continue;
             canvas.fill(Qt::transparent);
             {QPainter painter(&canvas);view.frame(painter,size,row,kind,base+double(time.elapsed())/1000);}
+            // A design at rest is checked five times a second instead of thirty. Only this thread writes the front image.
+            if(canvas==front){if(still<60)++still;continue;}
+            still=0;
             std::lock_guard<std::mutex> lock(guard);
             front.swap(canvas);fresh=true;
         }

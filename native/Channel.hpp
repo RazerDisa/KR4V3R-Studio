@@ -54,7 +54,14 @@ public:
         else if(op=="predictionResolve"){
             if(f.value("winner").toString().isEmpty())return failure(QStringLiteral("Выберите победивший исход"));
             run("predictionEnd",{{"id",prediction.value("id")},{"status","RESOLVED"},{"winner",f.value("winner")}},sent);
-        }else if(op=="ban"||op=="timeout"||op=="unban"){
+        }else if(op=="say"||op=="notice"){
+            if(f.value("text").toString().trimmed().isEmpty())return failure(QStringLiteral("Введите сообщение"));
+            run(op=="say"?"announce":"notice",{{"text",f.value("text").toString().trimmed()},{"color",f.value("color").toString("primary")}},sent);
+        }else if(op=="modeOn"||op=="modeOff"){
+            run("chatMode",{{"mode",f.value("mode").toString("emote")},{"choice",op=="modeOn"?"on":"off"},{"seconds",f.value("wait").toInt(30)},{"minutes",f.value("follow").toInt()}},sent);
+        }else if(op=="clearChat")run("clearChat",{},sent);
+        else if(op=="ad")run("ad",{{"length",f.value("length").toString("30").toInt()}},QStringLiteral("Реклама запрошена"));
+        else if(op=="ban"||op=="timeout"||op=="unban"){
             const auto login=f.value("login").toString().trimmed().toLower().remove('@');
             if(!QRegularExpression("^[a-z0-9_]{1,25}$").match(login).hasMatch())return failure(QStringLiteral("Укажите логин Twitch латиницей"));
             run(op=="unban"?"unban":"ban",{{"login",login},{"text",f.value("reason")},{"seconds",op=="timeout"?qMax(1,f.value("minutes").toInt(10))*60:0}},sent);
@@ -89,6 +96,13 @@ public:
             cards.append(card((state=="ACTIVE"?QStringLiteral("Прогноз идёт   ·   "):QStringLiteral("Ставки закрыты   ·   "))+results(prediction),{choice("winner",QStringLiteral("Победил"),"",outcomes)},buttons));
         }else cards.append(card(QStringLiteral("Новый прогноз"),{field("title",QStringLiteral("Вопрос"),""),field("rows",QStringLiteral("Исходы через ;"),""),number("seconds",QStringLiteral("Приём ставок, с"),120,30,1800)},
             {action("predictionCreate",QStringLiteral("Запустить прогноз"))}));
+        cards.append(card(QStringLiteral("Сообщение в чат"),{field("text",QStringLiteral("Текст"),""),choice("color",QStringLiteral("Цвет объявления"),"primary",{{"primary",QStringLiteral("Как у канала")},{"blue",QStringLiteral("Синий")},{"green",QStringLiteral("Зелёный")},{"orange",QStringLiteral("Оранжевый")},{"purple",QStringLiteral("Фиолетовый")}})},
+            {action("say",QStringLiteral("Отправить")),action("notice",QStringLiteral("Объявление"))}));
+        cards.append(card(QStringLiteral("Режимы чата"),{choice("mode",QStringLiteral("Режим"),"emote",{{"emote",QStringLiteral("Только смайлы")},{"followers",QStringLiteral("Только фолловеры")},{"slow",QStringLiteral("Медленный")},{"subs",QStringLiteral("Только подписчики")},{"unique",QStringLiteral("Без повторов")}}),
+            number("wait",QStringLiteral("Медленный режим, с"),30,3,120),number("follow",QStringLiteral("Фолловер не меньше, мин"),0,0,129600)},
+            {action("modeOn",QStringLiteral("Включить")),action("modeOff",QStringLiteral("Выключить")),action("clearChat",QStringLiteral("Очистить чат"))}));
+        cards.append(card(QStringLiteral("Реклама"),{choice("length",QStringLiteral("Длина"),"30",{{"30",QStringLiteral("30 секунд")},{"60",QStringLiteral("1 минута")},{"90",QStringLiteral("1,5 минуты")},{"120",QStringLiteral("2 минуты")},{"150",QStringLiteral("2,5 минуты")},{"180",QStringLiteral("3 минуты")}})},
+            {action("ad",QStringLiteral("Запустить рекламу"))}));
         cards.append(card(QStringLiteral("Модерация"),{field("login",QStringLiteral("Логин зрителя"),""),number("minutes",QStringLiteral("Тайм-аут, мин"),10,1,20160),field("reason",QStringLiteral("Причина"),"")},
             {action("timeout",QStringLiteral("Тайм-аут")),action("unban",QStringLiteral("Разбанить")),action("ban",QStringLiteral("Забанить"))}));
         auto rewardFields=[](const QJsonObject &r,bool existing){

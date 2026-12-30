@@ -252,7 +252,7 @@
         clock->setText(duration>0?stamp(at)+" / "+stamp(duration):QStringLiteral("— / —"));
     };
     auto *timer=new QTimer(box);
-    connect(timer,&QTimer::timeout,box,[player,next,say,finish,showTrack](){
+    connect(timer,&QTimer::timeout,box,[box,player,next,say,finish,showTrack](){
         if(player->audible.load())finish();
         if(auto *d=player->decoder){
             const auto state=obs_source_media_get_state(d);
@@ -260,7 +260,7 @@
                 finish();player->stop();say(QStringLiteral("Проверьте источник и аудиофайл"));
             }else if(state==OBS_MEDIA_STATE_ENDED)next();
         }
-        showTrack();
+        if(box->isVisible())showTrack();
     });
     timer->start(350);
     auto *orders=views.at(2);auto *ordersLayout=qobject_cast<QVBoxLayout *>(orders->layout());

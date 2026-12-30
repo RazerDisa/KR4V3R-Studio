@@ -290,6 +290,14 @@ struct Session {
                     mod["user_id"] = id;
                     api("moderation/bans", mod, {}, "DELETE");
                 }
+            } else if (op == "rewardSettle") {
+                auto id = msg["requestId"].toString(), reward = msg["rewardId"].toString();
+                require(matches(id, "[a-zA-Z0-9-]{1,80}") && matches(reward, "[a-zA-Z0-9-]{1,80}") && msg["refund"].isBool());
+                if (!state["grants"].toArray().contains("channel:manage:redemptions"))
+                    throw Failure{"access", 403};
+                api("channel_points/custom_rewards/redemptions", {{"broadcaster_id", uid}, {"reward_id", reward}, {"id", id}},
+                    {{"status", msg["refund"].toBool() ? "CANCELED" : "FULFILLED"}}, "PATCH");
+                return {{"done", op}, {"tag", tag}, {"refund", msg["refund"]}};
             } else if (op == "rewards")
                 return rewardList();
             else if (op == "rewardSave" || op == "rewardDelete") {
@@ -445,6 +453,11 @@ struct Session {
                 api("chat/shoutouts",
                     {{"from_broadcaster_id", uid}, {"moderator_id", uid}, {"to_broadcaster_id", id}}, {},
                     "POST");
+                Object target;
+                try {
+                    target = first(api("channels", {{"broadcaster_id", id}}));
+                } catch (const Failure &) {}   // the shoutout is sent, only the text gets poorer
+                return {{"done", op}, {"tag", tag}, {"name", target["broadcaster_name"].toString()}, {"game", target["game_name"].toString()}};
             } else if (op == "announce") {
                 channel["sender_id"] = uid;
                 channel["message"] = text.left(450);

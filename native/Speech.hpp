@@ -80,6 +80,26 @@ static QByteArray decodeSpeech(const QByteArray &wave,int seconds,int volume){
         qToLittleEndian<qint16>(qint16(int(qFromLittleEndian<qint16>(data+i))*qBound(0,volume,100)/100),data+i);
     return bytes;
 }
+// The phrase being read, for the text source on the stream. Written by the main thread, drawn by the renderer.
+struct Caption {
+    QMutex guard;
+    QString text;
+    quint64 revision=0;
+    void show(const QString &value){QMutexLocker lock(&guard);if(text==value)return;text=value;++revision;}
+};
+static Caption &caption(){static Caption instance;return instance;}
+// Two short soft notes before a message, 24 kHz mono.
+static QByteArray chime(int volume){
+    QByteArray out(24000/100*32*2,0);
+    auto *data=reinterpret_cast<qint16 *>(out.data());
+    const int total=int(out.size()/2),half=total/2;
+    for(int i=0;i<total;++i){
+        const int at=i%half;
+        const double fade=qMin(1.,at/240.)*std::exp(-at/1400.);
+        data[i]=qint16(std::sin(6.283185307*(i<half?880.:1174.66)*at/24000.)*fade*7000.*qBound(0,volume,100)/100.);
+    }
+    return out;
+}
 struct Player {
     QProcess neural,online;
     std::function<StudioVoices::Pick(QString)> resolve;                          // name and effect of a voice
@@ -89,6 +109,7 @@ struct Player {
     QStringList local;
     QString currentEffect,currentText;
     int rate=0,onlineJob=0,onlineEpoch=-1;
+    bool signal=false;
     QTimer watchdog,idle;
     int submitted=-1;
     QStringList windowsVoices;
@@ -97,7 +118,10 @@ struct Player {
         if(modelInstalled())local.append(silero().keys());
         available=more?more():local;
     }
-    void ready(const QByteArray &data){samples=StudioVoices::applyEffect(data,currentEffect).left(qsizetype(qBound(1,limit,120)+3)*48000);offset=0;timestamp=0;}
+    void ready(const QByteArray &data){samples=StudioVoices::applyEffect(data,currentEffect).left(qsizetype(qBound(1,limit,120)+3)*48000);offset=0;timestamp=0;
+        if(samples.isEmpty())return;
+        if(signal&&!currentId.startsWith("alert:"))samples.prepend(chime(volume));
+        caption().show(currentText);}
     void windows(const QString &text,const QString &voice,const QString &problem={}){
         QThreadPool::globalInstance()->start([this,text,voice,problem,duration=limit,vol=volume,speed=rate,ticket=epoch](){
             const auto data=pcm(text,voice,duration,vol,speed);
@@ -185,6 +209,7 @@ struct Player {
         return name;
     }
     void stop(bool clear){
+        caption().show({});
         ++epoch;currentId.clear();currentUser.clear();samples.clear();offset=0;timestamp=0;
         if(clear)queue.clear();
     }
@@ -230,7 +255,7 @@ struct Player {
         obs_source_output_audio(src,&out);
         timestamp+=uint64_t(out.frames)*1000000000ULL/24000;
         offset+=int(out.frames)*2;
-        if(offset>=samples.size()){samples.clear();offset=0;}
+        if(offset>=samples.size()){samples.clear();offset=0;caption().show({});}
     }
     Player(){
         watchdog.setSingleShot(true);idle.setSingleShot(true);
@@ -267,5 +292,39 @@ static void install(){
     info.create=[](obs_data_t *,obs_source_t *src)->void *{return src;};
     info.destroy=[](void *){};
     obs_register_source(&info);
+    struct Lines {gs_texture_t *texture=nullptr;quint64 seen=~quint64(0);bool visible=false;};
+    obs_source_info text{};
+    text.id="kr4v3r_tts_text";text.type=OBS_SOURCE_TYPE_INPUT;text.output_flags=OBS_SOURCE_VIDEO;text.icon_type=OBS_ICON_TYPE_TEXT;
+    text.get_name=[](void *)->const char *{return "KR4V3R TTS Text";};
+    text.create=[](obs_data_t *,obs_source_t *)->void *{return new Lines;};
+    text.destroy=[](void *ptr){auto *d=static_cast<Lines *>(ptr);if(d->texture){obs_enter_graphics();gs_texture_destroy(d->texture);obs_leave_graphics();}delete d;};
+    text.get_width=[](void *)->uint32_t{return 900;};
+    text.get_height=[](void *)->uint32_t{return 200;};
+    text.video_render=[](void *ptr,gs_effect_t *){
+        auto *d=static_cast<Lines *>(ptr);
+        QString phrase;bool changed=false;
+        {
+            auto &now=caption();QMutexLocker lock(&now.guard);
+            if(d->seen!=now.revision){d->seen=now.revision;phrase=now.text;changed=true;}
+        }
+        if(changed){
+            d->visible=false;
+            if(!phrase.isEmpty()){
+                QImage canvas(900,200,QImage::Format_ARGB32_Premultiplied);canvas.fill(Qt::transparent);
+                QPainter p(&canvas);p.setRenderHint(QPainter::Antialiasing);
+                QFont font(QStringLiteral("Segoe UI"));font.setWeight(QFont::DemiBold);
+                const int flags=Qt::AlignCenter|Qt::TextWordWrap;
+                QRect box;
+                for(int size=38;size>=20;size-=3){font.setPixelSize(size);p.setFont(font);box=p.fontMetrics().boundingRect(QRect(28,16,844,168),flags,phrase);if(box.height()<=160)break;}
+                p.setPen(Qt::NoPen);p.setBrush(QColor(13,17,22,215));
+                p.drawRoundedRect(box.adjusted(-24,-12,24,12).intersected(QRect(0,0,900,200)),18,18);
+                p.setPen(Qt::white);p.drawText(QRect(28,16,844,168),flags,phrase);p.end();
+                if(!d->texture)d->texture=gs_texture_create(900,200,GS_BGRA,1,nullptr,GS_DYNAMIC);
+                if(d->texture){gs_texture_set_image(d->texture,canvas.constBits(),uint32_t(canvas.bytesPerLine()),false);d->visible=true;}
+            }
+        }
+        if(d->visible)obs_source_draw(d->texture,0,0,0,0,false);
+    };
+    obs_register_source(&text);
 }
 }

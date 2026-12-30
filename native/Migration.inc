@@ -13,7 +13,7 @@ if (App()->IsPortableMode() && qApp->property("studioTransferOwner").toBool()) {
         layout->setContentsMargins(22,18,22,18);
         layout->setSpacing(10);
         auto *banner=new QLabel(QStringLiteral("Перенос настроек из OBS"),&wizard);
-        banner->setStyleSheet("color:#f4fafc;font-size:23px;font-weight:700;padding-bottom:8px;border-bottom:1px solid #324049;");
+        banner->setStyleSheet("color:#eef4f8;font-size:23px;font-weight:700;padding-bottom:8px;border-bottom:1px solid #36414b;");
         layout->addWidget(banner);
         auto *headline=new QLabel(QStringLiteral("Выберите папку obs-studio. Оригинал останется без изменений. При совпадении имён создаются копии."),&wizard);
         headline->setWordWrap(true);
@@ -28,7 +28,7 @@ if (App()->IsPortableMode() && qApp->property("studioTransferOwner").toBool()) {
         auto list=[&](const QString &title) {
             auto *col=new QVBoxLayout();
             auto *section=new QLabel(title,&wizard);
-            section->setStyleSheet("font-size:16px;font-weight:600;color:#56efcd;");
+            section->setStyleSheet("font-size:16px;font-weight:600;color:#4cecc8;");
             col->addWidget(section);
             auto *box=new QListWidget(&wizard);
             box->setAccessibleName(title);
@@ -52,7 +52,7 @@ if (App()->IsPortableMode() && qApp->property("studioTransferOwner").toBool()) {
         report->setReadOnly(true);
         layout->addWidget(report,1);
         auto *note=new QLabel(QStringLiteral("Импортируйте только доверенные сцены и ссылки. Медиафайлы остаются на месте. Плагины, скрипты и сеансы входа не копируются. Перенос и откат применяются при перезапуске Studio."),&wizard);
-        note->setStyleSheet("color:#a7bac5;padding:6px;");
+        note->setStyleSheet("color:#97a6b2;padding:6px;");
         note->setWordWrap(true);
         layout->addWidget(note);
         auto *row=new QHBoxLayout();

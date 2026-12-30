@@ -59,7 +59,7 @@ connect(pcLink,&QPushButton::clicked,this,[this](){
         auto *label=new QLabel(text,&dlg);label->setTextFormat(Qt::PlainText);label->setWordWrap(true);
         box->addWidget(label);return label;
     };
-    auto heading=[&](QString text){note(text)->setStyleSheet("font-size:16px;color:#67ebd0;font-weight:600");};
+    auto heading=[&](QString text){note(text)->setStyleSheet("font-size:16px;color:#4cecc8;font-weight:600");};
     auto row=[&](){auto *line=new QHBoxLayout;box->addLayout(line);return line;};
     auto button=[&](QHBoxLayout *line,QString title,auto fn){
         auto *b=new QPushButton(title,&dlg);b->setAutoDefault(false);line->addWidget(b);

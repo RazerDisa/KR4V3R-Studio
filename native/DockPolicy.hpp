@@ -8,11 +8,15 @@
 #endif
 class StudioDockPolicy final : public QObject {
     QMainWindow *owner;
+    bool freed=false;
     void sync(){
 #ifdef _WIN32
         const bool keep=qApp->property("studioKeepDocks").toBool();
+        // Nothing to do while the option is off and no dock has been released.
+        if(!keep&&!freed)return;
+        freed=keep;
         for(auto *dock:owner->findChildren<QDockWidget *>(QString(),Qt::FindDirectChildrenOnly)){
-            if(!dock->isFloating()||!dock->isVisible()||!dock->windowHandle())continue;
+            if(!dock->isFloating()||!dock->isVisible()||!dock->windowHandle()){freed=freed||dock->property("studioUnowned").toBool();continue;}
             const auto handle=reinterpret_cast<HWND>(dock->winId());
             const auto parent=reinterpret_cast<HWND>(owner->winId());
             if(!IsWindow(handle) || (GetWindowLongPtrW(handle,GWL_STYLE)&WS_CHILD))continue;

@@ -145,6 +145,7 @@ class StudioCounters {
     QTimer alarm;
     QPointer<QProcess> bridge;
 public:
+    std::function<void(QString)> timeUp;           // name of the finished timer
     explicit StudioCounters(QString path,bool live=false):root(path),primary(live){
         alarm.setSingleShot(true);
         QObject::connect(&alarm,&QTimer::timeout,&alarm,[this](){run("timers","tick");});
@@ -168,6 +169,7 @@ public:
             bridge->write("COUNTERS "+QJsonDocument(msg).toJson(QJsonDocument::Compact)+'\n');
         }
         if(primary)StudioNative::feed().publish(page,msg);
+        if(page=="timers"&&op!="init"&&timeUp)for(const auto row:msg.value("events").toArray())timeUp(row.toObject().value("name").toString());
         return msg;
     }
 };

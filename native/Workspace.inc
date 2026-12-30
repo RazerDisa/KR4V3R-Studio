@@ -7,45 +7,45 @@ ui->mixerDock->setWindowTitle(QStringLiteral("Микшер звука"));
 ui->transitionsDock->setWindowTitle(QStringLiteral("Переходы"));
 controlsDock->setWindowTitle(QStringLiteral("Управление"));
 setStyleSheet(styleSheet() + QStringLiteral(R"QSS(
-QMainWindow { background:#090c10; }
-QDockWidget QPushButton {border-radius:7px;padding:7px;background:#1a222b;border:1px solid #35404b;color:#eff8fa;}
-QDockWidget QPushButton:hover {border-color:#47dfbe;}
-QDockWidget QToolBar{background:#12181e;border:0;}
-QDockWidget QToolButton:hover {background:#223b3b;}
-QDockWidget QToolButton{padding:4px;border-radius:6px;}
-QMainWindow::separator { background:#090e12; width:6px; height:6px; }
-QMainWindow::separator:hover { background:#368f83; }
-QDockWidget { color:#edf4f6; background:#141b21; border:1px solid #293238; }
-QDockWidget::title { background:#1b2229; padding:10px 12px; text-align:left;font-size:15px;font-weight:bold;border-top-left-radius:9px;border-top-right-radius:9px; }
-QDockWidget QAbstractItemView { background:#131a20; alternate-background-color:#172028;
- color:#e4eaee; selection-background-color:#1b4644; selection-color:#83ffe1; border:none; }
-QDockWidget QAbstractItemView::item:hover { background:#20343b; }
-QDockWidget QAbstractItemView::item:selected { background:#1b4644; color:#8effe5; }
-QTabBar::tab { background:#141c22; color:#bdcbd3; padding:7px; border-bottom:2px solid #232f38; }
-QTabBar::tab:selected { background:#183334; color:#70f5d6; border-bottom:2px solid #50e8c5; }
-QToolBar#StudioTop, QToolBar#StudioRail { background:#0f151a; border:none; spacing:2px; padding:4px; }
-QWidget#StudioHead { background:#0f151a; color:#d5e0e5; }
-QWidget#StudioHead QLabel { background:transparent; color:#c2d0d7; }
+QMainWindow { background:#0b0f14; }
+QDockWidget QPushButton {border-radius:9px;padding:7px;background:#303a45;border:1px solid #36414b;color:#eef4f8;}
+QDockWidget QPushButton:hover {border-color:#4cecc8;}
+QDockWidget QToolBar{background:#151b22;border:0;}
+QDockWidget QToolButton:hover {background:#3b4855;}
+QDockWidget QToolButton{padding:4px;border-radius:9px;}
+QMainWindow::separator { background:#0b0f14; width:6px; height:6px; }
+QMainWindow::separator:hover { background:#1b423d; }
+QDockWidget { color:#eef4f8; background:#151b22; border:1px solid #2b343d; }
+QDockWidget::title { background:#1b242d; padding:10px 12px; text-align:left;font-size:15px;font-weight:bold;border-top-left-radius:9px;border-top-right-radius:9px; }
+QDockWidget QAbstractItemView { background:#151b22; alternate-background-color:#1b242d;
+ color:#eef4f8; selection-background-color:#1b423d; selection-color:#4cecc8; border:none; }
+QDockWidget QAbstractItemView::item:hover { background:#303a45; }
+QDockWidget QAbstractItemView::item:selected { background:#1b423d; color:#80f5da; }
+QTabBar::tab { background:#151b22; color:#c3ced6; padding:7px; border-bottom:2px solid #2b343d; }
+QTabBar::tab:selected { background:#1b423d; color:#4cecc8; border-bottom:2px solid #4cecc8; }
+QToolBar#StudioTop, QToolBar#StudioRail { background:#0d1116; border:none; spacing:2px; padding:4px; }
+QWidget#StudioHead { background:#0d1116; color:#c3ced6; }
+QWidget#StudioHead QLabel { background:transparent; color:#c3ced6; }
 QWidget#StudioHead QPushButton, QWidget#StudioHome QPushButton {
- background:#202b33; color:#e5edf1; border:1px solid #36434d; border-radius:6px; padding:7px 11px; }
-QWidget#StudioHead QPushButton:hover, QWidget#StudioHome QPushButton:hover { background:#254343; border-color:#4fe4c3; }
-QWidget#StudioHead QPushButton:disabled { color:#728088; }
-QWidget#StudioHome {background:#131a20; color:#f0f5f7;}
-QWidget#StudioHome QLabel {background:transparent;color:#b8c8d1;}
-QToolBar#StudioRail QToolButton {background:transparent;color:#abbcc6;border:none;border-radius:8px;padding:5px;}
-QToolBar#StudioRail QToolButton:hover {background:#203238;color:white;}
-QToolBar#StudioRail QToolButton:checked {background:#13473f;color:#78ffde;border:1px solid #309e85;border-left:4px solid #4cebc6;}
-QToolBar#StudioRail {background:#0d1115;border-right:1px solid #2b3338;spacing:4px;}
-QToolBar#StudioTop {background:#0d1115;border-bottom:1px solid #2b3338;}
-QWidget#StudioHead {background:#0d1115;font-size:15px;}
+ background:#303a45; color:#eef4f8; border:1px solid #36414b; border-radius:9px; padding:7px 11px; }
+QWidget#StudioHead QPushButton:hover, QWidget#StudioHome QPushButton:hover { background:#3b4855; border-color:#4cecc8; }
+QWidget#StudioHead QPushButton:disabled { color:#66737e; }
+QWidget#StudioHome {background:#151b22; color:#eef4f8;}
+QWidget#StudioHome QLabel {background:transparent;color:#c3ced6;}
+QToolBar#StudioRail QToolButton {background:transparent;color:#c3ced6;border:none;border-radius:9px;padding:5px;}
+QToolBar#StudioRail QToolButton:hover {background:#3b4855;color:white;}
+QToolBar#StudioRail QToolButton:checked {background:#1b423d;color:#4cecc8;border:1px solid #4cecc8;border-left:4px solid #4cecc8;}
+QToolBar#StudioRail {background:#0d1116;border-right:1px solid #2b343d;spacing:4px;}
+QToolBar#StudioTop {background:#0d1116;border-bottom:1px solid #2b343d;}
+QWidget#StudioHead {background:#0d1116;font-size:15px;}
 QWidget#StudioHead QPushButton {font-weight:600;padding:8px 13px;}
 QWidget#StudioHome QPushButton {min-height:20px;}
-QWidget#StudioHome QLineEdit {background:#0e1318;border:1px solid #334249;border-radius:7px;padding:10px;color:white;}
+QWidget#StudioHome QLineEdit {background:#0b0f14;border:1px solid #36414b;border-radius:8px;padding:10px;color:white;}
 QDockWidget QAbstractItemView {font-size:14px;}
-QDockWidget::title {font-size:17px;background:#13191e;}
-QDockWidget {border-radius:8px;background:#11161b;}
+QDockWidget::title {font-size:17px;background:#151b22;}
+QDockWidget {border-radius:8px;background:#0d1116;}
 )QSS"));
-ui->scenes->setStyleSheet(QStringLiteral("QListWidget::item:selected {border:1px solid #4deac2;background:#16332f;} QListWidget::item { padding:5px; border:1px solid #252e37; border-radius:8px; margin:3px; font-size:14px; }"));
+ui->scenes->setStyleSheet(QStringLiteral("QListWidget::item:selected {border:1px solid #4cecc8;background:#1b423d;} QListWidget::item { padding:5px; border:1px solid #2b343d; border-radius:8px; margin:3px; font-size:14px; }"));
 auto *headBar = new QToolBar(QStringLiteral("Строка эфира"), this);
 headBar->setObjectName("StudioTop");
 headBar->setMovable(false);
@@ -63,13 +63,13 @@ auto *brandMark=new QLabel(headRow);
 QPixmap brandLogo(76,76);brandLogo.fill(Qt::transparent);
 {
     QPainter draw(&brandLogo);draw.setRenderHint(QPainter::Antialiasing);
-    draw.setPen(QPen(QColor("#50eac5"),10,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
+    draw.setPen(QPen(QColor("#4cecc8"),10,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
     draw.drawLine(11,8,11,68);draw.drawLine(11,68,67,38);draw.drawLine(67,38,11,8);
 }
 brandLogo.setDevicePixelRatio(2);brandMark->setPixmap(brandLogo);
 headLayout->addWidget(brandMark);
-auto *studioBrand = new QLabel(QStringLiteral("KR4V3R <span style='color:#54eaca'>Studio</span>"),headRow);
-studioBrand->setStyleSheet("font: bold 23px 'Segoe UI'; color:#f7fbff;");
+auto *studioBrand = new QLabel(QStringLiteral("KR4V3R <span style='color:#4cecc8'>Studio</span>"),headRow);
+studioBrand->setStyleSheet("font: bold 23px 'Segoe UI'; color:#eef4f8;");
 headLayout->addWidget(studioBrand);
 headLayout->addSpacing(12);
 auto *channelBadge=new QPushButton(headRow);
@@ -106,7 +106,7 @@ auto updateHead = [this, headRow, sceneBadge, fpsBadge, liveBadge, btnRec, btnLi
         channelBadge->setProperty("displayLogin",login);
         QPixmap portrait(64,64);portrait.fill(Qt::transparent);
         QPainter pen(&portrait);pen.setRenderHint(QPainter::Antialiasing);
-        pen.setBrush(QColor("#143a37"));pen.setPen(QPen(QColor("#53edc7"),3));pen.drawEllipse(2,2,60,60);
+        pen.setBrush(QColor("#1b423d"));pen.setPen(QPen(QColor("#4cecc8"),3));pen.drawEllipse(2,2,60,60);
         QFont initials("Segoe UI");initials.setBold(true);initials.setPixelSize(27);pen.setFont(initials);
         pen.drawText(portrait.rect(),Qt::AlignCenter,login.isEmpty()?"?":login.left(2).toUpper());pen.end();
         channelBadge->setIcon(QIcon(portrait));
@@ -114,7 +114,7 @@ auto updateHead = [this, headRow, sceneBadge, fpsBadge, liveBadge, btnRec, btnLi
     channelBadge->setText((login.isEmpty()?QStringLiteral("Канал"):login.left(18))+QStringLiteral("  ▾"));
     channelBadge->setVisible(headRow->width()>860);
     connection->setVisible(headRow->width()>1020);
-    connection->setText(accountStatus.value("online").toBool()?QStringLiteral("<font color='#49eeb7'>●</font> Twitch"):QStringLiteral("○ Twitch"));
+    connection->setText(accountStatus.value("online").toBool()?QStringLiteral("<font color='#4cecc8'>●</font> Twitch"):QStringLiteral("○ Twitch"));
     watchers->setVisible(headRow->width()>1130 && liveNow && !accountStatus.value("viewers").isNull() && prefs->value("workspace/audience",false).toBool());
     watchers->setText(QString::number(accountStatus.value("viewers").toInt())+QStringLiteral(" зрителей"));
     const bool recNow = RecordingActive();
@@ -138,10 +138,10 @@ auto updateHead = [this, headRow, sceneBadge, fpsBadge, liveBadge, btnRec, btnLi
         btnLive->setEnabled(!busy);
         btnLive->setText(liveNow ? QStringLiteral("Завершить эфир") : (StudioTwitchSlot().isEmpty()?QStringLiteral("Начать эфир"):QStringLiteral("Эфир Twitch")));
         btnRec->setText(recNow ? QStringLiteral("■  Стоп записи") : QStringLiteral("●  Запись"));
-        btnLive->setStyleSheet(liveNow ? "QPushButton {color:#ffffff;border:2px solid #4ae6c5;background:#0d1318;}" :
-            "QPushButton {background:#54eaca;color:#0a211f;font-weight:bold;} QPushButton:hover {background:#8fffe1;}");
+        btnLive->setStyleSheet(liveNow ? "QPushButton {color:#eef4f8;border:2px solid #4cecc8;background:#303a45;}" :
+            "QPushButton {background:#4cecc8;color:#07211c;font-weight:bold;} QPushButton:hover {background:#80f5da;}");
         liveBadge->setStyleSheet(liveNow ? "QLabel {background:#a81d38;color:white;padding:6px;border-radius:5px;font-weight:bold;}" :
-            "QLabel {color:#a7bac5;padding:6px;}");
+            "QLabel {color:#97a6b2;padding:6px;}");
         btnRec->setStyleSheet(recNow ? "QPushButton {color:#ff808d;}" : "");
         stateStudio = flags;
     }
@@ -158,13 +158,13 @@ homeDock->setWidget(home);
 auto *homeLayout = new QVBoxLayout(home);
 homeLayout->setContentsMargins(12,12,12,12);
 homeLayout->setSpacing(9);
-auto *homeTitle = new QLabel(QStringLiteral("<b style='font-size:18px;color:#eff6fc'>Чат Twitch</b>"), home);
+auto *homeTitle = new QLabel(QStringLiteral("<b style='font-size:18px;color:#eef4f8'>Чат Twitch</b>"), home);
 homeLayout->addWidget(homeTitle);
 auto *channelBox = new QLineEdit(home);
 channelBox->setMaxLength(25);
 channelBox->setPlaceholderText(QStringLiteral("Логин канала"));
 channelBox->setText(prefs->value("workspace/channel").toString());
-channelBox->setStyleSheet("QLineEdit {background:#0d141a;color:white;border:1px solid #394751;border-radius:6px;padding:8px;} QLineEdit:focus {border-color:#53eac8;}");
+channelBox->setStyleSheet("QLineEdit {background:#0b0f14;color:white;border:1px solid #36414b;border-radius:8px;padding:8px;} QLineEdit:focus {border-color:#4cecc8;}");
 homeLayout->addWidget(channelBox);
 auto quickButton = [home,homeLayout](const QString &caption, auto callback) {
     auto *button = new QPushButton(caption, home);
@@ -202,7 +202,7 @@ auto showChat = [this,channelBox,homeDock,prefs,openStudioDock]() {
     prefs->setValue("workspace/channel",login);
 };
 auto *startChat=quickButton(QStringLiteral("Открыть чат Twitch"), showChat);
-startChat->setStyleSheet("QPushButton{background:#4cebc6;color:#0b211d;font-weight:600;border:0;padding:9px;}QPushButton:hover{background:#8cfee4;}");
+startChat->setStyleSheet("QPushButton{background:#4cecc8;color:#07211c;font-weight:600;border:0;padding:9px;}QPushButton:hover{background:#80f5da;}");
 connect(channelBadge,&QPushButton::clicked,home,[homeDock,showDockStudio,channelBox](){showDockStudio(homeDock);channelBox->setFocus();});
 auto *countOption=new QCheckBox(QStringLiteral("Число зрителей в шапке"),home);
 countOption->setChecked(prefs->value("workspace/audience",false).toBool());
@@ -214,7 +214,7 @@ channelBox->setEnabled(false);
 #endif
 homeLayout->addSpacing(8);
 auto *quickTitle=new QLabel(QStringLiteral("Быстрые действия"),home);
-quickTitle->setStyleSheet("font-weight:600;font-size:16px;color:#eef6fa;border-top:1px solid #303a41;padding-top:12px;");
+quickTitle->setStyleSheet("font-weight:600;font-size:16px;color:#eef4f8;border-top:1px solid #2b343d;padding-top:12px;");
 homeLayout->addWidget(quickTitle);
 quickButton(QStringLiteral("Снимок эфира"), [this]() { ScreenshotProgram(); });
 auto *modeButton = quickButton(QStringLiteral("Режим студии"), [this]() { TogglePreviewProgramMode(); });
@@ -348,6 +348,7 @@ if(StudioEngine::standalone()){
     nav(21,QStringLiteral("Уведомления"),QStringLiteral("Фолловы, подписки, рейды, битсы и награды на стриме"),[localPanel](){localPanel(false,false,"alerts",QStringLiteral("Уведомления"));});
     nav(22,QStringLiteral("Бот чата"),QStringLiteral("Команды чата и сообщения по таймеру"),[localPanel](){localPanel(false,false,"bot",QStringLiteral("Бот чата"));});
     nav(23,QStringLiteral("Канал"),QStringLiteral("Название, категория, опросы, прогнозы, баны и награды"),[localPanel](){localPanel(false,false,"channel",QStringLiteral("Канал Twitch"));});
+    nav(26,QStringLiteral("События"),QStringLiteral("Фолловы, подписки, рейды и награды • подтвердить или вернуть баллы"),[localPanel](){localPanel(false,false,"events",QStringLiteral("События"));});
     nav(24,QStringLiteral("Моменты"),QStringLiteral("Отметки эфира и клипы по вашей просьбе"),[localPanel](){localPanel(false,false,"moments",QStringLiteral("Моменты"));});
     nav(25,QStringLiteral("Статистика"),QStringLiteral("Эфиры, зрители, фолловеры и отписки"),[localPanel](){localPanel(false,false,"stats",QStringLiteral("Статистика эфиров"));});
 }

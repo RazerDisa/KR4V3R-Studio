@@ -7,18 +7,18 @@ scrollStudio->setMinimumWidth(290);
 auto *body = new QWidget(scrollStudio);
 scrollStudio->setWidget(body);
 panel->setWidget(scrollStudio);
-body->setStyleSheet("QWidget { color:#e7eef1; background:#10161b; } "
-    "QPushButton, QComboBox { background:#1b252c; padding:8px; border:1px solid #334249;border-radius:7px; } "
-    "QPushButton:hover { background:#22514c; } "
-    "QSlider::groove:horizontal { height:5px; background:#374751; } "
-    "QSlider::sub-page:horizontal { background:#58e5c4; } "
+body->setStyleSheet("QWidget { color:#eef4f8; background:#0d1116; } "
+    "QPushButton, QComboBox { background:#303a45; padding:8px; border:1px solid #36414b;border-radius:9px; } "
+    "QPushButton:hover { background:#3b4855; } "
+    "QSlider::groove:horizontal { height:5px; background:#303a45; } "
+    "QSlider::sub-page:horizontal { background:#4cecc8; } "
     "QSlider::handle:horizontal { background:#e9fff8; width:12px; margin:-5px 0; border-radius:6px; }");
 auto *layoutStudio = new QVBoxLayout(body);
 layoutStudio->setContentsMargins(14,12,14,14);
 layoutStudio->setSpacing(9);
 auto studioSection=[layoutStudio,body](QString name){
     auto *section=new QLabel(name,body);
-    section->setStyleSheet("font-weight:600;font-size:17px;color:#effaf8;border-bottom:1px solid #2e4447;padding:10px 0 9px;");
+    section->setStyleSheet("font-weight:600;font-size:17px;color:#eef4f8;border-bottom:1px solid #36414b;padding:10px 0 9px;");
     layoutStudio->addWidget(section);
 };
 studioSection(QStringLiteral("Быстрый микшер"));
@@ -36,7 +36,7 @@ const QStringList labelsStudio{QStringLiteral("Наушники"), QStringLitera
 for (int bus = 0; bus < 3; ++bus) {
     auto *slider = new QSlider(Qt::Horizontal, body);
     slider->setRange(0, 100);
-    const QStringList tones{QStringLiteral("#54eaca"),QStringLiteral("#6fb6ff"),QStringLiteral("#c6a4ff")};
+    const QStringList tones{QStringLiteral("#4cecc8"),QStringLiteral("#5aa9ff"),QStringLiteral("#bd97f7")};
     slider->setStyleSheet(QStringLiteral("QSlider::sub-page:horizontal {background:%1;}").arg(tones.at(bus)));
     auto *valueLabel = new QLabel(body);
     valueLabel->setStyleSheet(QStringLiteral("color:%1;font-weight:bold;").arg(tones.at(bus)));
@@ -85,7 +85,7 @@ auto reloadStudio = [inputsStudio]() {
 connect(refreshStudio, &QPushButton::clicked, body, reloadStudio);
 reloadStudio();
 auto *hintStudio = new QLabel(QStringLiteral("Дорожка 1 — эфир, 2 — запись. Проверьте назначение в настройках вывода."), body);
-hintStudio->setStyleSheet("color:#a7bac5;");
+hintStudio->setStyleSheet("color:#97a6b2;");
 hintStudio->setWordWrap(true);
 layoutStudio->addWidget(hintStudio);
 auto *deviceInfo = new QLabel(body);

@@ -14,7 +14,7 @@ auto *layoutKey=nav(12,QStringLiteral("Панели"),QStringLiteral("Редак
     dialog.setObjectName("StudioLayoutWindow");dialog.setAttribute(Qt::WA_DeleteOnClose);
     dialog.setWindowTitle(QStringLiteral("Рабочее пространство"));
     dialog.resize(qMin(width()-40,1100),qMin(height()-50,670));
-    dialog.setStyleSheet("QDialog#StudioLayoutWindow {background:#0d1216;color:white;} QCheckBox{padding:10px;font-size:15px;border-bottom:1px solid #29333a;} QCheckBox:checked{color:#69efcc;} QScrollArea{border:1px solid #2e393e;border-radius:10px;} QPushButton{padding:9px 13px;}");
+    dialog.setStyleSheet("QDialog#StudioLayoutWindow {background:#0d1116;color:white;} QCheckBox{padding:10px;font-size:15px;border-bottom:1px solid #2b343d;} QCheckBox:checked{color:#4cecc8;} QScrollArea{border:1px solid #2b343d;border-radius:10px;} QPushButton{padding:9px 13px;}");
     auto *v=new QVBoxLayout(&dialog);
     auto *title=new QLabel(QStringLiteral("Редактор рабочего пространства"));
     title->setStyleSheet("font-size:23px;font-weight:700;");
@@ -63,7 +63,7 @@ auto *layoutKey=nav(12,QStringLiteral("Панели"),QStringLiteral("Редак
     }
     list->addStretch();area->setWidget(choices);columns->addWidget(area,1);v->addLayout(columns,1);
     auto *web=new QPushButton(QStringLiteral("+   Добавить веб-панель"));
-    web->setStyleSheet("background:#12332f;color:#71ffdc;font-size:15px;font-weight:600;border:1px solid #4cebc6;");
+    web->setStyleSheet("background:#1b423d;color:#4cecc8;font-size:15px;font-weight:600;border:1px solid #4cecc8;");
     v->addWidget(web);
     connect(web,&QPushButton::clicked,&dialog,[this,&dialog,openStudioDock](){
         QDialog form(&dialog);form.setWindowTitle(QStringLiteral("Добавить веб-панель"));

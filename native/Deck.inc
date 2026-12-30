@@ -6,8 +6,8 @@ auto *deckScroll = new QScrollArea(deck);
 deckScroll->setWidgetResizable(true);
 deckScroll->setWidget(deckBody);
 deck->setWidget(deckScroll);
-deckBody->setStyleSheet("QPushButton { background:#1b2932; color:#e7eef1; border-radius:6px; padding:10px; } "
-                         "QPushButton:hover { background:#187862; }");
+deckBody->setStyleSheet("QPushButton { background:#303a45; color:#eef4f8; border-radius:9px; padding:10px; } "
+                         "QPushButton:hover { background:#3b4855; }");
 auto *deckRow=new QHBoxLayout(deckBody);
 deckRow->setContentsMargins(14,14,14,14);
 deckRow->setSpacing(18);
@@ -28,7 +28,7 @@ auto *form=new QVBoxLayout(side);
 side->setMinimumWidth(255);
 side->setMaximumWidth(360);
 side->setObjectName("MacroSide");
-side->setStyleSheet("QWidget#MacroSide{background:#10151a;border-radius:12px;border:1px solid #2c343c;} QLineEdit,QComboBox,QKeySequenceEdit{padding:9px;color:white;background:#0b1116;border:1px solid #35414b;border-radius:7px;}");
+side->setStyleSheet("QWidget#MacroSide{background:#0d1116;border-radius:12px;border:1px solid #2b343d;} QLineEdit,QComboBox,QKeySequenceEdit{padding:9px;color:white;background:#0b0f14;border:1px solid #36414b;border-radius:8px;}");
 deckRow->addWidget(side,2);
 auto *heading=new QLabel(QStringLiteral("Редактор макроса"));
 heading->setStyleSheet("font-weight:bold;font-size:18px;");
@@ -48,12 +48,12 @@ for(int n=0;n<4;++n) {
     auto *number=new QLabel(QString::number(n+1));
     number->setAlignment(Qt::AlignCenter);
     number->setFixedSize(32,32);
-    number->setStyleSheet("background:#222b32;color:#e3f3ee;font-weight:bold;border-radius:6px;");
+    number->setStyleSheet("background:#1b242d;color:#eef4f8;font-weight:bold;border-radius:6px;");
     stepLine->addWidget(number);stepLine->addWidget(box,1);
     form->addLayout(stepLine);
     if(n<3){
         auto *arrow=new QLabel(QStringLiteral("↓"));
-        arrow->setAlignment(Qt::AlignCenter);arrow->setStyleSheet("color:#a1b5b7;font-size:15px;");
+        arrow->setAlignment(Qt::AlignCenter);arrow->setStyleSheet("color:#97a6b2;font-size:15px;");
         arrow->setFixedHeight(16);form->addWidget(arrow);
     }
 }
@@ -77,7 +77,7 @@ auto registerDeck=[editKeys](int slot,QToolButton *button,QShortcut *shortcut,bo
 };
 form->addStretch();
 auto *saveMacro=new QPushButton(QStringLiteral("Сохранить макрос"));
-saveMacro->setStyleSheet("background:#52eac4;color:#071f1c;font-weight:bold;padding:11px;border-radius:8px;");
+saveMacro->setStyleSheet("background:#4cecc8;color:#07211c;font-weight:bold;padding:11px;border-radius:8px;");
 auto *clearMacro=new QPushButton(QStringLiteral("Сбросить поля"));
 form->addWidget(saveMacro);form->addWidget(clearMacro);
 connect(clearMacro,&QPushButton::clicked,side,[steps,label,binding,globalDeck](){
@@ -172,7 +172,7 @@ for(int slot=0;slot<12;++slot){
     keyBtn->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
     keyBtn->setCheckable(true);keyBtn->setMinimumSize(104,94);
     keyBtn->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Expanding);
-    keyBtn->setStyleSheet("QToolButton{background:#11171c;border:1px solid #343d46;border-radius:14px;font-size:18px;font-weight:bold;color:white;padding:6px;}QToolButton:hover{background:#22363a;}QToolButton:checked{background:#102f2d;border:3px solid #51edc9;}");
+    keyBtn->setStyleSheet("QToolButton{background:#151b22;border:1px solid #2b343d;border-radius:14px;font-size:18px;font-weight:bold;color:white;padding:6px;}QToolButton:hover{background:#1b242d;}QToolButton:checked{background:#1b423d;border:3px solid #4cecc8;}");
     QPixmap pix(96,96);pix.fill(Qt::transparent);
     QPainter painter(&pix);
     painter.setRenderHint(QPainter::Antialiasing);

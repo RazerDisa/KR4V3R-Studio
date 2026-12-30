@@ -10,7 +10,30 @@ auto openNativeSection=[this,openPage,studioOverlay](QProcess *worker,QString ke
     dock->setObjectName(name);
     auto *surface=new QWidget(dock);
     surface->setObjectName("ControlSurface");
-    surface->setStyleSheet("QWidget#ControlSurface {background:#0d1116;color:#edf6fa} QFrame#NativeCard{background:#151e26;border:1px solid #293943;border-radius:12px} QLabel{color:#d7e4ea;font-size:14px} QLabel#NativeHeading{color:#76efd2;font-size:17px;font-weight:600} QLineEdit,QDoubleSpinBox,QComboBox{background:#0c141b;color:#f3fbff;border:1px solid #364955;border-radius:6px;padding:7px;min-width:100px} QPushButton{padding:8px 14px;border:1px solid #344752;border-radius:7px;background:#1c2a34;color:#edf5f9} QPushButton:hover{border-color:#52eac4} QPushButton#NativePrimary{background:#57e7c5;color:#09221e;font-weight:bold} QPushButton#NativeRemove{color:#ff9797}");
+    // The same look as the music page (MusicKit.hpp).
+    surface->setStyleSheet(QStringLiteral(R"QSS(
+QWidget#ControlSurface{background:#0d1116;color:#eef4f8;}
+QWidget#ControlSurface QScrollArea,QWidget#ControlSurface QWidget#SectionStack{background:#0d1116;border:0;}
+QWidget#ControlSurface QFrame#NativeCard{background:#151b22;border:1px solid #2b343d;border-radius:14px;}
+QWidget#ControlSurface QLabel{background:transparent;color:#c3ced6;font-size:13px;}
+QWidget#ControlSurface QLabel#NativeHeading{color:#eef4f8;font-size:18px;font-weight:700;}
+QWidget#ControlSurface QLabel#MomentHeat{color:#4cecc8;font-size:14px;font-weight:700;}
+QWidget#ControlSurface QLineEdit,QWidget#ControlSurface QDoubleSpinBox,QWidget#ControlSurface QComboBox{background:#0b0f14;color:#eef4f8;border:1px solid #36414b;border-radius:8px;padding:8px 10px;min-width:100px;selection-background-color:#1f6f61;}
+QWidget#ControlSurface QLineEdit:focus,QWidget#ControlSurface QDoubleSpinBox:focus,QWidget#ControlSurface QComboBox:hover{border-color:#4cecc8;}
+QWidget#ControlSurface QComboBox QAbstractItemView{background:#151b22;border:1px solid #36414b;selection-background-color:#1b423d;}
+QWidget#ControlSurface QPushButton{background:#303a45;color:#f1f6f9;border:1px solid #303a45;border-radius:9px;padding:9px 13px;font-weight:600;}
+QWidget#ControlSurface QPushButton:hover{background:#3b4855;border-color:#4b5a68;}
+QWidget#ControlSurface QPushButton:focus{border-color:#4cecc8;}
+QWidget#ControlSurface QPushButton:disabled{background:#1d252d;border-color:#1d252d;color:#66737e;}
+QWidget#ControlSurface QPushButton#NativePrimary{background:#4cecc8;border-color:#4cecc8;color:#07211c;}
+QWidget#ControlSurface QPushButton#NativePrimary:hover{background:#80f5da;}
+QWidget#ControlSurface QPushButton#NativeRemove{color:#ff7f8a;}
+QWidget#ControlSurface QPushButton#NativeRemove:hover{background:#3a2228;}
+QWidget#ControlSurface QCheckBox{color:#c3ced6;spacing:9px;}
+QWidget#ControlSurface QCheckBox::indicator{width:14px;height:14px;border:1px solid #5b6975;border-radius:4px;background:#26303a;image:none;}
+QWidget#ControlSurface QCheckBox::indicator:hover{border-color:#4cecc8;}
+QWidget#ControlSurface QCheckBox::indicator:checked{border-color:#4cecc8;background:qradialgradient(cx:0.5,cy:0.5,radius:0.5,fx:0.5,fy:0.5,stop:0 #07211c,stop:0.42 #07211c,stop:0.5 #4cecc8,stop:1 #4cecc8);}
+)QSS"));
     auto *layout=new QVBoxLayout(surface);
     auto *bar=new QHBoxLayout;
     auto *status=new QLabel(surface);
@@ -75,6 +98,22 @@ auto openNativeSection=[this,openPage,studioOverlay](QProcess *worker,QString ke
         connect(linkButton,&QPushButton::clicked,surface,[](){auto &client=StudioEngine::automation();if(client.auth)client.auth->click();});
         connect(&runtime.tick,&QTimer::timeout,surface,refreshAccount);
         refreshAccount();
+    }
+    if(key=="timers"){
+        auto *signal=new QCheckBox(QStringLiteral("Звук, когда таймер завершён. Его слышите только вы"),surface);
+        signal->setChecked(StudioEngine::automation().prefs.value("timers/sound",true).toBool());
+        connect(signal,&QCheckBox::toggled,surface,[](bool on){StudioEngine::automation().prefs.setValue("timers/sound",on);});
+        layout->addWidget(signal);
+    }
+    if(key=="clips"&&StudioEngine::standalone()){
+        auto *heat=new QLabel(surface);heat->setObjectName("MomentHeat");
+        auto showHeat=[heat](){
+            const auto &now=StudioEngine::automation();
+            heat->setText(!now.clips.value("enabled").toBool()?QStringLiteral("Автомоменты выключены"):!now.live?QStringLiteral("Анализатор начнёт работу вместе с эфиром"):
+                QStringLiteral("Оценка момента сейчас: %1 из %2").arg(now.heat).arg(now.heatLimit));
+        };
+        connect(&StudioEngine::automation().tick,&QTimer::timeout,heat,[heat,showHeat](){if(heat->isVisible())showHeat();});
+        showHeat();layout->addWidget(heat);
     }
     auto *scroll=new QScrollArea(surface);
     scroll->setWidgetResizable(true);
@@ -192,7 +231,7 @@ auto openNativeSection=[this,openPage,studioOverlay](QProcess *worker,QString ke
         status->setText((key=="timers"||key=="goals")&&!data.value("cards").toArray().isEmpty()?QStringLiteral("Локально • Studio"):key=="glass"?QStringLiteral("Glass Chat • Qt"):cards.isEmpty()?QStringLiteral("Настройте действия в расширенных настройках"):QStringLiteral("●  Подключено"));
         if(data.contains("notice"))status->setText(data.value("notice").toString());
         const int offset=scroll->verticalScrollBar()->value();
-        auto *content=new QWidget;
+        auto *content=new QWidget;content->setObjectName("SectionStack");
         auto *stack=new QVBoxLayout(content);
         stack->setSpacing(14);
         for(const auto value:cards){
@@ -218,7 +257,7 @@ auto openNativeSection=[this,openPage,studioOverlay](QProcess *worker,QString ke
                 for(const auto entry:card.value("tiles").toArray()){
                     const auto item=entry.toObject();
                     auto *tile=new QPushButton(item.value("icon").toString()+(item.value("icon").toString().isEmpty()?"":"\n")+item.value("name").toString(),frame);
-                    tile->setObjectName("DeckTile");tile->setMinimumHeight(78);tile->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);
+                    tile->setObjectName("DeckTile");tile->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);
                     tile->setToolTip(item.value("name").toString()+(item.value("key").toString().isEmpty()?QString():"\n"+item.value("key").toString()));
                     auto paint=[tile,item](){
                         const int lit=StudioEngine::macroLit(item);
@@ -228,12 +267,12 @@ auto openNativeSection=[this,openPage,studioOverlay](QProcess *worker,QString ke
                         if(!base.isValid())base=QColor("#2a2a30");
                         if(lit==1&&on.isValid())base=on;
                         const bool pale=base.red()*299+base.green()*587+base.blue()*114>150000;
-                        tile->setStyleSheet(QString("QPushButton{background:%1;color:%2;border:3px solid %3;border-radius:10px;padding:6px;font-weight:600;} QPushButton:hover{border-color:#9aa6b2;}").arg(base.name(),pale?"#101010":"#ffffff",lit==1?"#58e6c4":base.lighter(125).name()));
+                        tile->setStyleSheet(QString("QPushButton#DeckTile{background:%1;color:%2;border:3px solid %3;border-radius:9px;margin:0;padding:6px;min-height:66px;max-height:66px;font-weight:600;} QPushButton#DeckTile:hover{border-color:#9aa6b2;}").arg(base.name(),pale?"#101010":"#ffffff",lit==1?"#4cecc8":base.lighter(125).name()));
                     };
                     paint();
                     auto *watch=new QTimer(tile);connect(watch,&QTimer::timeout,tile,[tile,paint](){if(tile->isVisible())paint();});watch->start(700);
                     connect(tile,&QPushButton::clicked,frame,[request,item](){request("run",item.value("id").toString(),{});});
-                    pad->addWidget(tile,place/4,place%4);++place;
+                    pad->setRowMinimumHeight(place/4,86);pad->addWidget(tile,place/4,place%4,Qt::AlignTop);++place;
                 }
                 for(int column=0;column<4;++column)pad->setColumnStretch(column,1);
             }
@@ -332,7 +371,11 @@ auto openNativeSection=[this,openPage,studioOverlay](QProcess *worker,QString ke
                     widget=input;
                 }
                 widget->setObjectName("Field_"+k);
-                form->addRow(field.value("label").toString(),widget);
+                auto *label=new QLabel(field.value("label").toString(),frame);
+                label->setTextFormat(Qt::PlainText);label->setBuddy(widget);
+                // The label stands on the line of its field, not above it.
+                if(!qobject_cast<QCheckBox *>(widget)){label->setMinimumHeight(widget->sizeHint().height());label->setAlignment(Qt::AlignLeft|Qt::AlignVCenter);}
+                form->addRow(label,widget);
             }
             auto *actions=new QGridLayout;
             inside->addLayout(actions);
@@ -341,9 +384,9 @@ auto openNativeSection=[this,openPage,studioOverlay](QProcess *worker,QString ke
                 auto act=entry.toObject();
                 auto op=act.value("key").toString();
                 auto *btn=new QPushButton(act.value("label").toString(),frame);
-                const bool confirm=op=="manual"||op=="remove"||op=="delete"||op=="clear"||op=="reset"||op=="forget"||op=="removeManual"||op=="designRemove"||op=="commandDelete"||op=="timerDelete"||op=="rewardDelete"||op=="voiceDelete"||op=="forgetGame"||op=="forgetAzure"||op=="momentDelete"||op=="momentsClear"||op=="unfollowsClear"||op=="ban"||op=="pollCancel"||op=="predictionCancel"||op=="predictionResolve";
+                const bool confirm=op=="manual"||op=="remove"||op=="delete"||op=="clear"||op=="reset"||op=="forget"||op=="removeManual"||op=="designRemove"||op=="commandDelete"||op=="timerDelete"||op=="rewardDelete"||op=="voiceDelete"||op=="forgetGame"||op=="forgetAzure"||op=="momentDelete"||op=="momentsClear"||op=="unfollowsClear"||op=="ban"||op=="pollCancel"||op=="predictionCancel"||op=="predictionResolve"||op=="clearChat"||op=="rewardRefund";
                 if(confirm)btn->setObjectName("NativeRemove");
-                else if(!i)btn->setObjectName("NativePrimary");
+                else if(!i&&op!="eventsClear")btn->setObjectName("NativePrimary");
                 actions->addWidget(btn,i/3,i%3);++i;
                 connect(btn,&QPushButton::clicked,frame,[request,id,op,values,confirm,btn](){
                     if(confirm&&QMessageBox::question(btn,btn->text(),QStringLiteral("Подтвердить действие?"),QMessageBox::Yes|QMessageBox::No,QMessageBox::No)!=QMessageBox::Yes)return;

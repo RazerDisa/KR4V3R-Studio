@@ -7,7 +7,7 @@ auto studioIcon = [](int symbol) {
         QPainter ink(&tile);
         ink.setRenderHint(QPainter::Antialiasing);
         ink.scale(4,4);
-        ink.setPen(QPen(QColor(variant ? "#60f5d2" : "#cdd9e0"),1.7,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
+        ink.setPen(QPen(QColor(variant ? "#4cecc8" : "#cdd9e0"),1.7,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
         auto line = [&ink](int a,int b,int c,int d){ ink.drawLine(a,b,c,d); };
         switch (symbol) {
         case 0:
@@ -59,6 +59,7 @@ auto studioIcon = [](int symbol) {
         case 22: ink.drawRoundedRect(QRectF(4,7,16,13),3,3);line(12,7,12,3);ink.drawEllipse(QPointF(9,13),1,1);ink.drawEllipse(QPointF(15,13),1,1);line(9,17,15,17);break;
         case 23: ink.drawRoundedRect(QRectF(3,4,18,12),2,2);line(12,16,12,21);line(8,21,16,21);line(10,7,15,10);line(15,10,10,13);line(10,13,10,7);break;
         case 24: line(6,2,18,2);line(18,2,18,22);line(18,22,12,16);line(12,16,6,22);line(6,22,6,2);break;
+        case 26: ink.drawEllipse(QPointF(5,6),1.5,1.5);line(10,6,21,6);ink.drawEllipse(QPointF(5,12),1.5,1.5);line(10,12,21,12);ink.drawEllipse(QPointF(5,18),1.5,1.5);line(10,18,17,18);break;
         case 25: line(3,21,21,21);line(3,16,9,10);line(9,10,13,14);line(13,14,21,5);line(16,5,21,5);line(21,5,21,10);break;
         case 18: line(3,8,19,8);line(15,4,19,8);line(19,8,15,12);line(21,16,5,16);line(5,16,9,12);line(5,16,9,20);break;
         case 7:

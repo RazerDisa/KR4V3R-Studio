@@ -1,0 +1,185 @@
+"""Compare the load of KR4V3R Studio and of the original OBS on the same Windows computer.
+
+Both programs get the same portable profile and the same scene, and run in turn.
+Usage: python compare-load.py <studio folder> <obs folder> <report folder>
+Needs psutil, pillow and pywin32.
+"""
+import json, os, statistics, subprocess, sys, time, uuid
+from pathlib import Path
+import psutil, win32con, win32gui, win32process
+from PIL import Image, ImageDraw, ImageGrab
+
+SETTLE, WINDOW, ROUNDS = 12, 12, 3
+apps = {'studio': Path(sys.argv[1]).resolve(), 'obs': Path(sys.argv[2]).resolve()}
+out = Path(sys.argv[3]).resolve()
+out.mkdir(parents=True, exist_ok=True)
+gif = out / 'motion.gif'
+frames = []
+for n in range(30):
+    im = Image.new('RGB', (640, 360), '#14202b')
+    ImageDraw.Draw(im).ellipse((n * 18, 60 + n * 4, n * 18 + 150, 210 + n * 4), fill='#4cecc8')
+    frames.append(im)
+frames[0].save(gif, save_all=True, append_images=frames[1:], duration=33, loop=0)
+
+
+def configure(app):
+    base = app / 'config/obs-studio'
+    profile = base / 'basic/profiles/Load'
+    profile.mkdir(parents=True, exist_ok=True)
+    (base / 'basic/scenes').mkdir(parents=True, exist_ok=True)
+    user = ('[General]\nFirstRun=true\nLastVersion=536936450\nEnableAutoUpdates=false\n'
+            '[Basic]\nProfile=Load\nProfileDir=Load\nSceneCollection=Load\nSceneCollectionFile=Load\nConfigOnNewProfile=false\n')
+    for name in ('global.ini', 'user.ini'):
+        (base / name).write_text(user, encoding='utf-8')
+    (profile / 'basic.ini').write_text(
+        '[General]\nName=Load\n[Output]\nMode=Simple\n'
+        f'[SimpleOutput]\nFilePath={str(out).replace(chr(92), "/")}\nRecFormat2=mkv\nVBitrate=2500\nStreamEncoder=x264\nRecQuality=Stream\n'
+        '[Video]\nBaseCX=1280\nBaseCY=720\nOutputCX=1280\nOutputCY=720\nFPSType=0\nFPSCommon=30\n', encoding='utf-8')
+    sources = [('color_source_v3', 'Back', {'color': 0xff2b2015, 'width': 1280, 'height': 720}, (0, 0)),
+               ('image_source', 'Motion', {'file': str(gif)}, (320, 180)),
+               ('text_gdiplus_v3', 'Title', {'text': 'Load test', 'font': {'face': 'Segoe UI', 'size': 72, 'flags': 0, 'style': 'Regular'}}, (60, 40))]
+    rows, items = [], []
+    for n, (kind, name, settings, pos) in enumerate(sources, 1):
+        ident = str(uuid.uuid4())
+        rows.append({'id': kind.rsplit('_v', 1)[0], 'versioned_id': kind, 'name': name, 'uuid': ident, 'settings': settings, 'enabled': True})
+        items.append({'id': n, 'name': name, 'source_uuid': ident, 'visible': True, 'pos': {'x': pos[0], 'y': pos[1]}, 'scale': {'x': 1.0, 'y': 1.0}, 'bounds_type': 0, 'align': 5})
+    rows.append({'id': 'scene', 'versioned_id': 'scene', 'name': 'Main', 'uuid': str(uuid.uuid4()), 'enabled': True,
+                 'settings': {'id_counter': 3, 'custom_size': False, 'items': items}})
+    (base / 'basic/scenes/Load.json').write_text(json.dumps(
+        {'name': 'Load', 'current_scene': 'Main', 'current_program_scene': 'Main', 'scene_order': [{'name': 'Main'}], 'sources': rows}), encoding='utf-8')
+
+
+def family(root):
+    try:
+        return [root] + root.children(recursive=True)
+    except psutil.NoSuchProcess:
+        return []
+
+
+def usage(root):
+    cpu, private, names = 0.0, 0, []
+    for p in family(root):
+        try:
+            t = p.cpu_times()
+            cpu += t.user + t.system
+            private += p.memory_info().private
+            names.append(p.name())
+        except psutil.Error:
+            pass
+    return cpu, private, sorted(names)
+
+
+def windows(pid):
+    found = []
+
+    def visit(handle, _):
+        if win32gui.IsWindowVisible(handle) and win32process.GetWindowThreadProcessId(handle)[1] == pid:
+            left, top, right, bottom = win32gui.GetWindowRect(handle)
+            found.append((handle, win32gui.GetWindowText(handle), right - left, bottom - top))
+    win32gui.EnumWindows(visit, None)
+    return found
+
+
+def measure(name, mode, turn):
+    app = apps[name]
+    folder = app / 'bin/64bit'
+    logs = app / 'config/obs-studio/logs'
+    before = set(logs.glob('*.txt')) if logs.exists() else set()
+    videos = set(out.glob('*.mkv'))
+    args = [str(folder / 'obs64.exe'), '--portable', '--disable-updater', '--disable-shutdown-check', '--disable-missing-files-check']
+    if mode == 'record':
+        args.append('--startrecording')
+    env = {k: v for k, v in os.environ.items() if not k.startswith('KR4V3R')}
+    env['APPDATA'] = str(out / 'empty')
+    began = time.perf_counter()
+    child = subprocess.Popen(args, cwd=folder, env=env)
+    try:
+        ready = None
+        while time.perf_counter() - began < 60:
+            if child.poll() is not None:
+                raise RuntimeError(f'{name} stopped with code {child.returncode}')
+            big = [w for w in windows(child.pid) if w[2] > 700 and w[3] > 400]
+            if big:
+                ready = time.perf_counter() - began
+                break
+            time.sleep(0.05)
+        if ready is None:
+            raise RuntimeError(f'{name} has no main window')
+        handle = big[0][0]
+        time.sleep(1)
+        if mode == 'minimized':
+            win32gui.ShowWindow(handle, win32con.SW_MINIMIZE)
+        else:
+            win32gui.ShowWindow(handle, win32con.SW_SHOWNORMAL)
+            win32gui.SetWindowPos(handle, 0, 0, 0, 1024, 720, win32con.SWP_NOZORDER)
+        time.sleep(SETTLE)
+        root = psutil.Process(child.pid)
+        shown = windows(child.pid)
+        if turn == 0:
+            ImageGrab.grab().save(out / f'{name}-{mode}.png')
+        cpu0, _, _ = usage(root)
+        busy0 = psutil.cpu_times()
+        t0 = time.perf_counter()
+        time.sleep(WINDOW)
+        cpu1, private, names = usage(root)
+        spent = time.perf_counter() - t0
+        busy1 = psutil.cpu_times()
+        total = sum(busy1) - sum(busy0)
+        row = {'app': name, 'mode': mode, 'turn': turn, 'window_s': round(ready, 2),
+               'cpu_percent': round(100 * (cpu1 - cpu0) / spent / psutil.cpu_count(), 2),
+               'system_percent': round(100 * (1 - (busy1.idle - busy0.idle) / total), 1),
+               'private_mb': round(private / 1048576), 'threads': root.num_threads(), 'processes': names,
+               'windows': [f'{w[1]} {w[2]}x{w[3]}' for w in shown]}
+    finally:
+        for p in family(psutil.Process(child.pid)) if child.poll() is None else []:
+            try:
+                p.kill()
+            except psutil.Error:
+                pass
+        child.wait(20)
+    time.sleep(1)
+    log = max(set(logs.glob('*.txt')) - before, key=lambda p: p.stat().st_mtime).read_text(encoding='utf-8', errors='replace')
+    (out / f'{name}-{mode}.log').write_text(log, encoding='utf-8')
+    for source in ('Motion', 'Title', 'Back'):
+        if f"- source: '{source}'" not in log:
+            raise RuntimeError(f'{name}: the test scene was not loaded')
+    made = set(out.glob('*.mkv')) - videos
+    row['recorded_kb'] = sum(f.stat().st_size for f in made) // 1024
+    if (mode == 'record') != bool(row['recorded_kb']):
+        raise RuntimeError(f'{name}: unexpected recording state in {mode}')
+    for f in made:
+        f.unlink()
+    print(json.dumps(row), flush=True)
+    return row
+
+
+for app in apps.values():
+    configure(app)
+# The first start reads everything from the disk and fills the caches of both programs. It is not counted.
+for app in apps:
+    measure(app, 'idle', -1)
+rows = []
+for turn in range(ROUNDS):
+    order = list(apps) if turn % 2 == 0 else list(apps)[::-1]
+    for mode in ('idle', 'record', 'minimized'):
+        for app in order:
+            rows.append(measure(app, mode, turn))
+lines = [f'CPU: {psutil.cpu_count()} threads. Median of {ROUNDS} runs, the range is in brackets. No graphics card: the picture is drawn by the processor.', '',
+         '| Mode | Measure | KR4V3R Studio | OBS |', '|---|---|---|---|']
+for mode in ('idle', 'record', 'minimized'):
+    for key in ('cpu_percent', 'system_percent', 'private_mb', 'threads', 'window_s'):
+        cells = []
+        for app in apps:
+            v = [r[key] for r in rows if r['app'] == app and r['mode'] == mode]
+            cells.append(f'{statistics.median(v)} ({min(v)}–{max(v)})')
+        lines.append(f'| {mode} | {key} | ' + ' | '.join(cells) + ' |')
+for app in apps:
+    size = sum(f.stat().st_size for f in apps[app].rglob('*') if f.is_file() and f.suffix != '.pdb' and 'config' not in f.relative_to(apps[app]).parts)
+    lines.append(f'| disk | size_mb | {app} | {size // 1048576} |')
+report = '\n'.join(lines)
+print(report)
+(out / 'report.md').write_text(report, encoding='utf-8')
+(out / 'rows.json').write_text(json.dumps(rows, indent=1), encoding='utf-8')
+if os.environ.get('GITHUB_STEP_SUMMARY'):
+    with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as f:
+        f.write(report + '\n')

@@ -3,11 +3,21 @@ struct State {
     QMutex guard;
     QJsonObject data[2];
     quint64 revision[2]{};
-    qint64 hideAt[2]{};
+    qint64 endedAt[2]{},sample[2]{};
     void update(int i,QJsonObject value){
         QMutexLocker lock(&guard);
         data[i]=value;++revision[i];
-        hideAt[i]=value["end"].toBool()?QDateTime::currentMSecsSinceEpoch()+15000:0;
+        endedAt[i]=value["end"].toBool()?QDateTime::currentMSecsSinceEpoch():0;sample[i]=0;
+    }
+    // Twelve seconds of an example to place the source. A real vote is never replaced.
+    void example(int i){
+        const auto now=QDateTime::currentMSecsSinceEpoch();
+        QMutexLocker lock(&guard);
+        if(!data[i].isEmpty()&&!endedAt[i]&&!sample[i])return;
+        auto row=[](const QString &name,int amount){return QJsonObject{{"name",name},{"amount",amount},{"winner",false}};};
+        data[i]=i?QJsonObject{{"title",QStringLiteral("Пример прогноза: победим?")},{"rows",QJsonArray{row(QStringLiteral("Да"),5200),row(QStringLiteral("Нет"),3100)}}}:
+            QJsonObject{{"title",QStringLiteral("Пример опроса: во что играем?")},{"rows",QJsonArray{row(QStringLiteral("Вариант 1"),12),row(QStringLiteral("Вариант 2"),30),row(QStringLiteral("Вариант 3"),21)}}};
+        ++revision[i];endedAt[i]=0;sample[i]=now+12000;
     }
 };
 static State &state(){static State instance;return instance;}
@@ -18,6 +28,13 @@ struct Card {
     quint64 version=0;
     qint64 expiry=0,next=0;
     bool visible=false;
+    int hold=15,opacity=90;
+    QColor heading{105,220,210},bar{140,167,255};
+    static QColor color(obs_data_t *cfg,const char *key){const auto v=uint32_t(obs_data_get_int(cfg,key));return QColor(int(v&255),int((v>>8)&255),int((v>>16)&255));}
+    void configure(obs_data_t *cfg){
+        hold=int(qBound(qint64(0),qint64(obs_data_get_int(cfg,"hold")),qint64(3600)));opacity=int(qBound(qint64(0),qint64(obs_data_get_int(cfg,"opacity")),qint64(100)));
+        heading=color(cfg,"heading");bar=color(cfg,"bar");version=~quint64(0);next=0;
+    }
     void refresh(qint64 now){
         next=now+200;
         auto &feed=state();
@@ -25,21 +42,21 @@ struct Card {
         {
             QMutexLocker lock(&feed.guard);
             if(version==feed.revision[index])return;
-            snapshot=feed.data[index];expiry=feed.hideAt[index];version=feed.revision[index];
+            snapshot=feed.data[index];expiry=feed.sample[index]?feed.sample[index]:feed.endedAt[index]&&hold?feed.endedAt[index]+hold*1000:0;version=feed.revision[index];
         }
         auto rows=snapshot["rows"].toArray();
         visible=false;if(rows.isEmpty())return;
         QImage canvas(800,600,QImage::Format_ARGB32_Premultiplied);
         canvas.fill(Qt::transparent);
         QPainter p(&canvas);p.setRenderHint(QPainter::Antialiasing);
-        p.setPen(Qt::NoPen);p.setBrush(QColor(13,20,35,230));
+        p.setPen(Qt::NoPen);p.setBrush(QColor(13,20,35,opacity*255/100));
         p.drawRoundedRect(QRectF(0,0,800,102+48*rows.size()),22,22);
         QFont font(QStringLiteral("Segoe UI"));font.setPixelSize(20);font.setBold(true);
-        p.setFont(font);p.setPen(QColor(105,220,210));
-        QString heading=index?QStringLiteral("ПРОГНОЗ • БАЛЛЫ"):QStringLiteral("ОПРОС • ГОЛОСА");
-        if(snapshot["end"].toBool())heading+=QStringLiteral("   /   ЗАВЕРШЕНО");
-        else if(snapshot["locked"].toBool())heading+=QStringLiteral("   /   СТАВКИ ЗАКРЫТЫ");
-        p.drawText(24,30,heading);
+        p.setFont(font);p.setPen(heading);
+        QString caption=index?QStringLiteral("ПРОГНОЗ • БАЛЛЫ"):QStringLiteral("ОПРОС • ГОЛОСА");
+        if(snapshot["end"].toBool())caption+=QStringLiteral("   /   ЗАВЕРШЕНО");
+        else if(snapshot["locked"].toBool())caption+=QStringLiteral("   /   СТАВКИ ЗАКРЫТЫ");
+        p.drawText(24,30,caption);
         font.setPixelSize(28);p.setFont(font);p.setPen(Qt::white);
         p.drawText(24,69,p.fontMetrics().elidedText(snapshot["title"].toString(),Qt::ElideRight,752));
         font.setPixelSize(21);p.setFont(font);
@@ -48,7 +65,7 @@ struct Card {
         int y=82;
         for(auto raw:rows){
             auto row=raw.toObject();auto amount=row["amount"].toInteger();
-            auto color=row["winner"].toBool()?QColor(87,229,161):QColor(140,167,255);
+            auto color=row["winner"].toBool()?QColor(87,229,161):bar;
             p.setPen(Qt::NoPen);p.setBrush(QColor(255,255,255,28));
             p.drawRoundedRect(QRectF(24,y+34,752,6),3,3);
             p.setBrush(color);
@@ -60,7 +77,7 @@ struct Card {
         }
         p.end();
         if(!texture)texture=gs_texture_create(800,600,GS_BGRA,1,nullptr,GS_DYNAMIC);
-        if(!texture){version=0;return;}
+        if(!texture){version=~quint64(0);return;}
         gs_texture_set_image(texture,canvas.constBits(),uint32_t(canvas.bytesPerLine()),false);visible=true;
     }
 };
@@ -70,9 +87,25 @@ static void install(){
         info.id=i?"kr4v3r_prediction":"kr4v3r_poll";info.type=OBS_SOURCE_TYPE_INPUT;info.output_flags=OBS_SOURCE_VIDEO;
         info.get_name=i?+[](void *)->const char *{return "KR4V3R Twitch Predictions";}:
                         +[](void *)->const char *{return "KR4V3R Twitch Polls";};
-        info.create=[](obs_data_t *,obs_source_t *src)->void *{
+        info.get_defaults=[](obs_data_t *cfg){
+            obs_data_set_default_int(cfg,"hold",15);obs_data_set_default_int(cfg,"opacity",90);
+            obs_data_set_default_int(cfg,"heading",0xffd2dc69LL);obs_data_set_default_int(cfg,"bar",0xffffa78cLL);
+        };
+        info.update=[](void *ptr,obs_data_t *cfg){static_cast<Card *>(ptr)->configure(cfg);};
+        info.get_properties=[](void *ptr){
+            auto *props=obs_properties_create();
+            obs_properties_add_color(props,"heading",QStringLiteral("Цвет заголовка").toUtf8().constData());
+            obs_properties_add_color(props,"bar",QStringLiteral("Цвет полос").toUtf8().constData());
+            obs_properties_add_int_slider(props,"opacity",QStringLiteral("Непрозрачность фона, %").toUtf8().constData(),0,100,1);
+            obs_properties_add_int(props,"hold",QStringLiteral("Держать итоги, с (0 — до следующего)").toUtf8().constData(),0,3600,1);
+            const bool first=ptr&&!static_cast<Card *>(ptr)->index;
+            obs_properties_add_button(props,"example",QStringLiteral("Показать пример на 12 секунд").toUtf8().constData(),first?
+                +[](obs_properties_t *,obs_property_t *,void *){state().example(0);return false;}:+[](obs_properties_t *,obs_property_t *,void *){state().example(1);return false;});
+            return props;
+        };
+        info.create=[](obs_data_t *cfg,obs_source_t *src)->void *{
             auto *card=new Card;
-            card->index=QByteArray(obs_source_get_unversioned_id(src))=="kr4v3r_prediction"?1:0;return card;
+            card->index=QByteArray(obs_source_get_unversioned_id(src))=="kr4v3r_prediction"?1:0;card->configure(cfg);return card;
         };
         info.get_width=[](void *)->uint32_t{return 800;};
         info.get_height=[](void *)->uint32_t{return 600;};

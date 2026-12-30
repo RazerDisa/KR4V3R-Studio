@@ -30,12 +30,12 @@ const QStringList metricLabels{QStringLiteral("Процессор"),QStringLiter
 for(int i=0;i<6;++i){
     auto *tile=new QFrame(metricsPage);
     tile->setObjectName("StudioMetric");
-    tile->setStyleSheet("QFrame#StudioMetric{background:#161f25;border-radius:9px;border:1px solid #2d3a43;}QLabel{background:transparent;color:#aabdc7;}");
+    tile->setStyleSheet("QFrame#StudioMetric{background:#151b22;border-radius:14px;border:1px solid #2b343d;}QLabel{background:transparent;color:#c3ced6;}");
     auto *box=new QVBoxLayout(tile);
     box->setContentsMargins(15,10,15,12);
     box->addWidget(new QLabel(metricLabels.at(i)));
     auto *number=metricValues[i]=new QLabel(QStringLiteral("—"));
-    number->setStyleSheet(QStringLiteral("font-size:21px;font-weight:700;color:%1;").arg(QStringList{"#51efc9","#64b9ff","#cfa7ff","#f2f7f9","#f2f7f9","#f2f7f9"}.at(i)));
+    number->setStyleSheet(QStringLiteral("font-size:21px;font-weight:700;color:%1;").arg(QStringList{"#4cecc8","#5aa9ff","#bd97f7","#f2f7f9","#f2f7f9","#f2f7f9"}.at(i)));
     box->addWidget(number);
     metricsLayout->addWidget(tile,i/3,i%3);
     metricsLayout->setColumnStretch(i%3,1);

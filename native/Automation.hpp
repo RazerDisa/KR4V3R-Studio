@@ -42,6 +42,8 @@ public:
     StudioChannel::Channel channel;
     StudioMoments::Moments moments{panelData("moments.json")};
     StudioStats::Stats stats{panelData("")};
+    StudioEvents::Feed feed;
+    int heat=0,heatLimit=0;                                // current score of the moment and its threshold
     QStringList spokenByStudio;                            // own chat messages must not trigger anything
     QTimer stageTick;
     QHash<QString,std::function<void()>> refresh;       // open pages, by section key
@@ -99,12 +101,14 @@ public:
         channel.call=[this](QString op,QJsonObject args)->QString{
             if(account.isEmpty()||api.state()!=QProcess::Running)return QStringLiteral("Подключите Twitch");
             const auto scope=op.startsWith("poll")?"channel:manage:polls":op.startsWith("prediction")?"channel:manage:predictions":op=="ban"||op=="unban"?"moderator:manage:banned_users":
-                op.startsWith("reward")&&op!="rewards"?"channel:manage:redemptions":"";
+                op.startsWith("reward")&&op!="rewards"?"channel:manage:redemptions":op=="notice"?"moderator:manage:announcements":op=="chatMode"?"moderator:manage:chat_settings":
+                op=="clearChat"?"moderator:manage:chat_messages":op=="ad"?"channel:edit:commercial":"";
             if(*scope&&!grants.contains(QLatin1String(scope)))return QStringLiteral("Нужен расширенный доступ Twitch. Включите его в «Пульте» и войдите в Twitch заново.");
             if(op=="rewards"&&!grants.contains("channel:manage:redemptions")&&!grants.contains("channel:read:redemptions"))return {};
             call(op,args);return {};
         };
-        channel.onChange=[this](){alerts.twitchRewards=channel.rewards;redraw("channel");redraw("alerts");};
+        channel.onChange=[this](){alerts.twitchRewards=channel.rewards;feed.rewards=channel.rewards;redraw("channel");redraw("alerts");};
+        feed.call=channel.call;feed.onChange=[this](){redraw("events");};
         syncAlerts();
         stageTick.setInterval(100);
         connect(&stageTick,&QTimer::timeout,this,[this](){
@@ -139,6 +143,7 @@ public:
     }
     void call(QString op,QJsonObject args={}){
         if(api.state()!=QProcess::Running||account.isEmpty()){report(QStringLiteral("Подключите Twitch для автоматизации"));return;}
+        if(op=="musicSettle")feed.settled(args.value("requestId").toString(),args.value("refund").toBool()?"refund":"done");
         args["op"]=op;args["created"]=QDateTime::currentSecsSinceEpoch();
         if(op=="announce"){spokenByStudio.append(args.value("text").toString().simplified());if(spokenByStudio.size()>20)spokenByStudio.removeFirst();}
         api.write(QJsonDocument(args).toJson(QJsonDocument::Compact)+'\n');
@@ -192,17 +197,13 @@ public:
         if(text.isEmpty()||user.isEmpty()||user.endsWith("bot"))return;
         if(const auto reply=bot.chat(m,QDateTime::currentMSecsSinceEpoch());!reply.isEmpty())call("announce",{{"text",reply}});
         ++messages;
-        if(m.value("owner").toBool()&&moments.settings.value("chat").toBool()&&StudioMoments::asksClip(text)&&!spokenByStudio.contains(text.simplified()))requestClip(text,"chat");
+        if(m.value("owner").toBool()&&moments.settings.value("chat").toBool()&&StudioMoments::asksClip(text,clips)&&!spokenByStudio.contains(text.simplified()))requestClip(text,"chat");
         if(live&&clips.value("enabled").toBool()){
-            static const QMap<QString,QRegularExpression> patterns{
-                {"funny",QRegularExpression(QStringLiteral("ахах|хаха|лол|kekw|lmao|😂|🤣"))},
-                {"epic",QRegularExpression(QStringLiteral("офигеть|вау|имба|pogchamp|🔥"))},
-                {"scary",QRegularExpression(QStringLiteral("страшно|испуг|скример|😱"))},
-                {"sad",QRegularExpression(QStringLiteral("грустно|плачу|😭"))}};
-            for(auto it=patterns.begin();it!=patterns.end();++it)
-                if(it.value().match(text.toLower()).hasMatch())responses[it.key()][user]=QDateTime::currentSecsSinceEpoch();
+            for(const auto &kind:StudioMoments::reactions(text,clips)){
+                if(kind=="clip")clipTimes.insert(user,QDateTime::currentSecsSinceEpoch());
+                else responses[kind][user]=QDateTime::currentSecsSinceEpoch();
+            }
         }
-        if(text.contains(QStringLiteral("клип"),Qt::CaseInsensitive)||text.contains("clip",Qt::CaseInsensitive))clipTimes.insert(user,QDateTime::currentSecsSinceEpoch());
         const auto cmd=shout.value("command").toString();
         if(m.value("mod").toBool()&&!cmd.isEmpty()&&text.startsWith(cmd+" ")){
             recommend(text.mid(cmd.size()+1).trimmed().remove('@').toLower());return;
@@ -290,7 +291,7 @@ public:
     }
     void applySpeech(){
         auto &player=StudioSpeech::player();
-        player.capacity=qBound(1,speech.value("maxQueue").toInt(30),200);player.volume=speech.value("volume").toInt();player.limit=speech.value("maxDuration").toInt();player.rate=speech.value("rate").toInt();
+        player.capacity=qBound(1,speech.value("maxQueue").toInt(30),200);player.volume=speech.value("volume").toInt();player.limit=speech.value("maxDuration").toInt();player.rate=speech.value("rate").toInt();player.signal=speech.value("chime").toBool();
     }
     void prepareSpeech(){
         auto &player=StudioSpeech::player();
@@ -331,6 +332,8 @@ public:
         if(moments.receive(m,QDateTime::currentMSecsSinceEpoch()))return;
         if(stats.receive(m,QDateTime::currentMSecsSinceEpoch()))return;
         if(channel.receive(m)){if(m.contains("info")){bot.context=channel.info;stats.info(channel.info,QDateTime::currentMSecsSinceEpoch());}return;}
+        if(feed.receive(m))return;
+        feed.add(m,QDateTime::currentMSecsSinceEpoch());
         stats.event(m,QDateTime::currentMSecsSinceEpoch());
         alerts.event(m,QDateTime::currentMSecsSinceEpoch());
         if(m.contains("redemption")||m.contains("reaction"))desk.reward(m.contains("reaction")?m.value("reaction").toObject():m,QDateTime::currentMSecsSinceEpoch());
@@ -363,7 +366,7 @@ public:
             waiting.clear();applied=tag;
             if(category.value("announce").toBool())call("announce",{{"text",category.value("announceText").toString().replace("{game}",gameTitle)}});
         }
-        if(done=="shout"&&shout.value("announce").toBool())call("announce",{{"text",shout.value("text").toString().replace("{login}",tag)}});
+        if(done=="shout"&&shout.value("announce").toBool())call("announce",{{"text",shout.value("text").toString().replace("{login}",tag).replace("{name}",m.value("name").toString().isEmpty()?tag:m.value("name").toString()).replace("{game}",m.value("game").toString().isEmpty()?QStringLiteral("—"):m.value("game").toString())}});
         if(!done.isEmpty())report(QStringLiteral("Выполнено • ")+done);
         if(m.contains("failed")){
             if(m.value("failed")=="category"){waiting.clear();retry=QDateTime::currentSecsSinceEpoch()+60;}
@@ -396,7 +399,7 @@ public:
     qint64 processesAt=0;
     QJsonArray running(const QJsonArray &sources){
         bool screen=false;
-        for(const auto src:sources)screen=screen||src.toObject().value("kind")=="monitor_capture";
+        for(const auto src:sources)screen=screen||src.toObject().value("kind")=="monitor_capture"||src.toObject().value("any").toBool();
         const auto now=QDateTime::currentMSecsSinceEpoch();
         if(!screen||now-processesAt<10000)return processes;
         processesAt=now;processes={};
@@ -495,6 +498,7 @@ public:
             if(micLevels.size()>120)micLevels.removeFirst();
         }
         const auto result=momentDecision(data);
+        heat=result.value("score").toInt();heatLimit=result.value("threshold").toInt();
         pending=result.value("pending").toObject();
         if(result.contains("fire")&&live){
             ++count;lastFire=now;
@@ -512,11 +516,15 @@ public:
         player.windowsVoices=StudioSpeech::voices();player.refresh();
         speech=read("tts",{{"enabled",false},{"volume",80},{"prefix","!!!"},{"voiceCommand","!voice"},{"maxDuration",20},{"userCooldown",5},{"messageLimit",300},{"globalCooldown",0},{"maxQueue",30},{"delaySeconds",0},{"modsBypassCooldown",false},{"readUsername",false},{"removeLinks",true},{"removeEmotes",false},{"syncModeration",true},{"bannedWords",""},{"accessLevel","everyone"},{"excludedUsers",""},{"defaultVoice",player.available.value(0)},
             {"viewerVoice",true},{"inlineVoice",true},{"effects",true},{"voicesCommand",QStringLiteral("!голоса")},{"modCommand","!tts"},{"replyInChat",false},{"rewardName",""},{"minBits",0},{"paidBypass",true},{"followMinutes",0},
-            {"maxRepeatChars",3},{"maxRepeatWords",3},{"bannedWordsAction","block"},{"rate",0},{"waitSilence",true},{"silenceMic",""},{"silenceSeconds",2},{"silenceDb",-40},{"detectLanguage",true}});
-        clips=read("clips",{{"enabled",false},{"clip",true},{"marker",false},{"replay",false},{"clipDuration",30},{"sensitivity",5},{"hype",true},{"event",true},{"loud",true},{"epic",true},{"funny",true},{"scary",false},{"sad",false},{"useMic",false},{"micName",""},{"cooldown",90},{"maxPerStream",10},
+            {"maxRepeatChars",3},{"maxRepeatWords",3},{"bannedWordsAction","block"},{"rate",0},{"waitSilence",true},{"silenceMic",""},{"silenceSeconds",2},{"silenceDb",-40},{"detectLanguage",true},{"chime",false}});
+        clips=read("clips",{{"enabled",false},{"clip",true},{"marker",false},{"replay",false},{"clipDuration",30},{"sensitivity",5},{"hype",true},{"event",true},{"loud",true},{"epic",true},{"funny",true},{"scary",false},{"sad",false},{"useMic",false},{"micName",""},{"cooldown",90},{"maxPerStream",10},{"words_funny",""},{"words_epic",""},{"words_scary",""},{"words_sad",""},{"words_clip",""},
             {"kinds",QJsonObject{{"hype",true},{"event",true},{"loud",true},{"epic",true},{"funny",true}}}});
         shout=read("shout",{{"command","!so"},{"autoRaid",false},{"announce",false},{"text",QStringLiteral("Загляните к https://twitch.tv/{login}")}});
         category=read("category",{{"enabled",false},{"onlyLive",true},{"gameSeconds",0},{"desktopSeconds",15},{"gameId",""},{"sceneRules",""},{"ignoreApps",""},{"announce",false},{"announceText",QStringLiteral("Категория • {game}")}});
+        counters().timeUp=[this](QString name){
+            report(QStringLiteral("Таймер завершён • ")+name);
+            if(prefs.value("timers/sound",true).toBool())MessageBeep(MB_ICONASTERISK);
+        };
         games.call=[this](QString op,QJsonObject args){call(op,args);};games.notice=[this](QString text){report(text);};
         prepareSpeech();
         prepareAlerts();
@@ -544,6 +552,7 @@ public:
         auto &player=StudioSpeech::player();
         if(key=="bot")return bot.section(op,id,fields,[this](QString text){if(account.isEmpty())return false;call("announce",{{"text",text}});return true;},QDateTime::currentMSecsSinceEpoch());
         if(key=="channel")return channel.section(op,id,fields);
+        if(key=="events")return feed.section(op,id,!account.isEmpty());
         if(key=="stats")return stats.section(op,id,QDateTime::currentMSecsSinceEpoch(),!account.isEmpty());
         if(key=="moments"){
             if(op=="saveClips"){
@@ -551,6 +560,16 @@ public:
                 prefs.setValue("moments",QJsonDocument(moments.settings).toJson(QJsonDocument::Compact));prefs.sync();
             }
             auto reply=moments.section(op,id,fields,QDateTime::currentMSecsSinceEpoch());
+            if(op=="momentsCopy"){QGuiApplication::clipboard()->setText(moments.table(false));reply["notice"]=QStringLiteral("Список скопирован");}
+            if(op=="momentsCsv"){
+                const auto path=QFileDialog::getSaveFileName(QApplication::activeWindow(),QStringLiteral("Таблица моментов"),QDir::homePath()+"/moments-"+QDate::currentDate().toString("yyyy-MM-dd")+".csv","CSV (*.csv)");
+                if(!path.isEmpty()){
+                    QSaveFile out(path);
+                    const bool saved=out.open(QIODevice::WriteOnly)&&out.write(moments.table(true).toUtf8())>=0&&out.commit();
+                    if(!saved)return {{"error",QStringLiteral("Не удалось сохранить файл")}};
+                    reply["notice"]=QStringLiteral("Сохранено • ")+QFileInfo(path).fileName();
+                }
+            }
             moments.dirty=false;return reply;
         }
         if(key=="alerts"){
@@ -612,6 +631,12 @@ public:
             applySpeech();
         }
         if(op=="send"){if(account.isEmpty())return error(QStringLiteral("Подключите Twitch"));recommend(fields.value("login").toString());}
+        if(key=="clips"&&op=="testMoment"){
+            StudioMoments::Wish wish;
+            wish.note=QStringLiteral("Проверка автомоментов");wish.cause={{"kind","test"},{"score",100},{"reason",QStringLiteral("проверка анализатора")}};
+            wish.clip=clips.value("clip").toBool();wish.marker=clips.value("marker").toBool();wish.replay=clips.value("replay").toBool();wish.seconds=clips.value("clipDuration").toInt(30);
+            moments.add(wish,QDateTime::currentMSecsSinceEpoch());note=QStringLiteral("Пробный момент записан в «Моменты»");
+        }
         if(op=="check")detect(true);
         if(op=="undo"){applied=detected;call("undo");}
         if(op=="togglePause"){player.paused=!player.paused;player.timestamp=0;}
@@ -829,6 +854,14 @@ static QJsonArray savedRows(){
         for(int i=0;i<rows.size();++i)if(rows.at(i).toObject().value("id")==id){index=i;break;}
         if(val.toObject().value("hidden").toBool()){if(index>=0)rows.removeAt(index);continue;}
         if(index<0)rows.append(val);else rows.replace(index,val);
+    }
+    // The order chosen in Studio. Buttons that are not in the list keep their place at the end.
+    const auto order=automation().prefs.value("deck/order").toStringList();
+    if(!order.isEmpty()){
+        QList<QPair<int,QJsonValue>> places;
+        for(const auto row:rows){const int at=int(order.indexOf(row.toObject().value("id").toString()));places.append({at<0?int(order.size()):at,row});}
+        std::stable_sort(places.begin(),places.end(),[](const auto &a,const auto &b){return a.first<b.first;});
+        rows={};for(const auto &place:places)rows.append(place.second);
     }
     return rows;
 }
@@ -1051,6 +1084,45 @@ static QString editSteps(QLabel *status,QJsonObject item,bool restore){
     bindSavedKeys(automation().hint?automation().hint.data():status);
     return {};
 }
+// Copy, order and backup of the buttons. The file has the same format as in Stream Panel.
+static QJsonObject deckFile(const QJsonArray &rows){
+    return {{"app","stream-panel"},{"version",1},{"exportedAt",QDateTime::currentDateTimeUtc().toString(Qt::ISODate)},{"pages",savedPages(rows)},{"macros",rows}};
+}
+static bool storeDeck(const QJsonArray &custom,QLabel *status){
+    auto &prefs=automation().prefs;
+    prefs.setValue("deck/overrides",QJsonDocument(custom).toJson(QJsonDocument::Compact));prefs.sync();
+    bindSavedKeys(automation().hint?automation().hint.data():status);
+    return prefs.status()==QSettings::NoError;
+}
+static QString loadDeck(const QByteArray &bytes,bool replace,QLabel *status,int &count){
+    const auto file=QJsonDocument::fromJson(bytes).object();
+    const auto incoming=file.value("macros").toArray();
+    if(incoming.isEmpty()||incoming.size()>500)return QStringLiteral("В файле нет кнопок Stream Panel или Studio");
+    QHash<QString,QString> pages;
+    for(const auto page:file.value("pages").toArray())pages[page.toObject().value("id").toString()]=page.toObject().value("name").toString().trimmed().left(40);
+    const auto present=savedRows(),known=savedPages(present);
+    auto custom=QJsonDocument::fromJson(automation().prefs.value("deck/overrides").toByteArray()).array();
+    if(replace){
+        // Old buttons are hidden, so "Вернуть удалённые" can still bring back the ones of Stream Panel.
+        QJsonArray hidden;
+        for(const auto row:present)hidden.append(QJsonObject{{"id",row.toObject().value("id")},{"hidden",true}});
+        for(const auto row:custom)if(row.toObject().value("hidden").toBool())hidden.append(row);
+        custom=hidden;
+    }
+    count=0;
+    for(const auto value:incoming){
+        auto row=value.toObject();
+        if(!row.value("actions").isArray()||row.value("name").toString().trimmed().isEmpty())continue;
+        const auto page=row.value("page").toString(),name=pages.value(page,page);
+        row["page"]=name;
+        for(const auto old:known)if(old.toObject().value("name")==name||old.toObject().value("id")==page)row["page"]=old.toObject().value("id");
+        row["id"]=QUuid::createUuid().toString(QUuid::WithoutBraces);row["custom"]=true;
+        if(!replace)row.remove("key");     // the same keys already belong to the present buttons
+        custom.append(row);++count;
+    }
+    if(!count)return QStringLiteral("В файле нет кнопок Stream Panel или Studio");
+    return storeDeck(custom,status)?QString():QStringLiteral("Не удалось сохранить кнопки");
+}
 static QJsonObject savedDeck(QString op,QString id,QLabel *status,const QJsonObject &fields={}){
     auto fail=[](QString err){return QJsonObject{{"error",err}};};
     auto rows=savedRows();
@@ -1071,6 +1143,51 @@ static QJsonObject savedDeck(QString op,QString id,QLabel *status,const QJsonObj
         rows=savedRows();
     }
     QString notice=QStringLiteral("Кнопки Stream Panel • локально");
+    if(op=="deckCopy"||op=="deckBack"||op=="deckNext"){
+        id=fields.value("pick").toString();
+        int index=-1;
+        for(int i=0;i<rows.size();++i)if(!id.isEmpty()&&rows.at(i).toObject().value("id")==id)index=i;
+        if(index<0)return fail(QStringLiteral("Выберите кнопку"));
+        auto item=rows.at(index).toObject();
+        if(op=="deckCopy"){
+            item["id"]=QUuid::createUuid().toString(QUuid::WithoutBraces);item["custom"]=true;item.remove("key");
+            item["name"]=(item.value("name").toString()+QStringLiteral(" (копия)")).left(60);
+            auto custom=QJsonDocument::fromJson(automation().prefs.value("deck/overrides").toByteArray()).array();
+            custom.append(item);
+            if(!storeDeck(custom,status))return fail(QStringLiteral("Не удалось сохранить кнопку"));
+            rows.insert(index+1,item);
+        }else{
+            const int step=op=="deckBack"?-1:1;
+            int next=index+step;
+            while(next>=0&&next<rows.size()&&rows.at(next).toObject().value("page")!=item.value("page"))next+=step;
+            if(next>=0&&next<rows.size()){const auto other=rows.at(next);rows.replace(next,item);rows.replace(index,other);}
+        }
+        QStringList order;for(const auto row:rows)order<<row.toObject().value("id").toString();
+        automation().prefs.setValue("deck/order",order);rows=savedRows();
+    }
+    if(op=="deckExport"){
+        const auto path=QFileDialog::getSaveFileName(status,QStringLiteral("Сохранить кнопки"),QDir::homePath()+"/studio-buttons.json","JSON (*.json)");
+        if(path.isEmpty())return fail(QStringLiteral("Отменено"));
+        QSaveFile out(path);
+        const bool saved=out.open(QIODevice::WriteOnly)&&out.write(QJsonDocument(deckFile(rows)).toJson())>=0&&out.commit();
+        if(!saved)return fail(QStringLiteral("Не удалось сохранить файл"));
+        notice=QStringLiteral("Кнопок сохранено: %1").arg(rows.size());
+    }
+    if(op=="deckImport"){
+        const auto path=QFileDialog::getOpenFileName(status,QStringLiteral("Загрузить кнопки"),QDir::homePath(),"JSON (*.json)");
+        if(path.isEmpty())return fail(QStringLiteral("Отменено"));
+        QFile in(path);
+        if(!in.open(QIODevice::ReadOnly)||in.size()>8*1024*1024)return fail(QStringLiteral("Не удалось прочитать файл"));
+        QMessageBox ask(QMessageBox::Question,QStringLiteral("Кнопки"),QStringLiteral("Добавить кнопки из файла к вашим или заменить ими все?"),QMessageBox::NoButton,status);
+        auto *more=ask.addButton(QStringLiteral("Добавить"),QMessageBox::AcceptRole);
+        auto *all=ask.addButton(QStringLiteral("Заменить все"),QMessageBox::DestructiveRole);
+        ask.addButton(QStringLiteral("Отмена"),QMessageBox::RejectRole);
+        ask.exec();
+        if(ask.clickedButton()!=more&&ask.clickedButton()!=all)return fail(QStringLiteral("Отменено"));
+        int count=0;
+        if(const auto problem=loadDeck(in.readAll(),ask.clickedButton()==all,status,count);!problem.isEmpty())return fail(problem);
+        rows=savedRows();notice=QStringLiteral("Кнопок загружено: %1").arg(count);
+    }
     if(op=="run"){
         QJsonArray steps;
         bool confirmRun=false;

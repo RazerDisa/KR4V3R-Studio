@@ -29,7 +29,8 @@ struct Display {
     QString id;
     QColor accent;
     int opacity=85;
-    bool hide=true;
+    bool hide=true,title=true,idle=false;
+    QString over;
     gs_texture_t *texture=nullptr;
     qint64 next=0;
     QString previous;
@@ -41,6 +42,8 @@ struct Display {
         accent=QColor(int(color&255),int((color>>8)&255),int((color>>16)&255));
         opacity=int(qBound(qint64(0),qint64(obs_data_get_int(cfg,"opacity")),qint64(100)));
         hide=obs_data_get_bool(cfg,"hide_finished");
+        title=obs_data_get_bool(cfg,"show_title");idle=obs_data_get_bool(cfg,"hide_idle");
+        over=QString::fromUtf8(obs_data_get_string(cfg,"done_text")).simplified().left(60);
         next=0;previous.clear();
     }
     void paint(qint64 now){
@@ -64,6 +67,9 @@ struct Display {
             const auto seconds=(left+999)/1000;
             value=QString("%1:%2:%3").arg(seconds/3600,2,10,QChar('0')).arg(seconds/60%60,2,10,QChar('0')).arg(seconds%60,2,10,QChar('0'));
             fraction=double(left)/qMax(1.,row.value("duration").toDouble());
+            const auto status=row.value("status").toString();
+            if(idle&&status!="running"&&status!="paused"&&!(status=="done"&&!over.isEmpty()))return;
+            if(status=="done"&&!over.isEmpty())value=over;
         }else{
             const auto n=row.value("value").toDouble(),target=row.value("target").toDouble();
             value=QString::number(n,'f',2).remove(QRegularExpression("\\.00$"));
@@ -81,6 +87,7 @@ struct Display {
                 if(complete)label=QStringLiteral("✓  Цель выполнена  •  ")+label;
             }
         }
+        if(!title)label.clear();
         if(fund)value+=" "+row.value("currency").toString();
         const int length=qRound(qBound(0.,fraction,1.)*736.);
         const auto signature=label+'\n'+value+'\n'+QString::number(length)+'/'+QString::number(fade);
@@ -129,6 +136,7 @@ static void registerDisplays(){
             obs_data_set_default_int(cfg,"accent",0xffc7ed51LL);
             obs_data_set_default_int(cfg,"opacity",85);
             obs_data_set_default_bool(cfg,"hide_finished",true);
+            obs_data_set_default_bool(cfg,"show_title",true);
         };
         info.create=[](obs_data_t *cfg,obs_source_t *src)->void *{
             auto *d=new Display;
@@ -156,6 +164,11 @@ static void registerDisplays(){
                 obs_property_list_add_string(list,it.value().value("name").toString().toUtf8().constData(),it.key().toUtf8().constData());
             obs_properties_add_color(props,"accent",QStringLiteral("Цвет шкалы и значения").toUtf8().constData());
             obs_properties_add_int_slider(props,"opacity",QStringLiteral("Непрозрачность фона, %").toUtf8().constData(),0,100,1);
+            obs_properties_add_bool(props,"show_title",QStringLiteral("Показывать название").toUtf8().constData());
+            if(d&&d->timer){
+                obs_properties_add_text(props,"done_text",QStringLiteral("Текст, когда время вышло").toUtf8().constData(),OBS_TEXT_DEFAULT);
+                obs_properties_add_bool(props,"hide_idle",QStringLiteral("Скрывать, пока таймер не запущен").toUtf8().constData());
+            }
             if(d&&!d->timer&&!d->fund)obs_properties_add_bool(props,"hide_finished",QStringLiteral("Скрывать после анимации выполнения").toUtf8().constData());
             return props;
         };

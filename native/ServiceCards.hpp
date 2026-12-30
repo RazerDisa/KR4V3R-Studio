@@ -37,7 +37,7 @@ static QJsonArray serviceCards(const QString &page,const QJsonObject &state)
         fields.append(setting("autoRaid",QStringLiteral("После рейда")));
         fields.append(setting("announce",QStringLiteral("Писать в чат")));
         fields.append(setting("command",QStringLiteral("Команда")));
-        fields.append(setting("text",QStringLiteral("Текст сообщения")));
+        fields.append(setting("text",QStringLiteral("Текст • {name} {login} {game}")));
         card(QStringLiteral("Рекомендовать канал"),{field("login",QStringLiteral("Логин Twitch"),"")},{action("send",QStringLiteral("Отправить"))});
         card(QStringLiteral("Автоматические шаут-ауты"),fields,{save});
     }else if(page=="clips"){
@@ -56,11 +56,17 @@ static QJsonArray serviceCards(const QString &page,const QJsonObject &state)
             fields.append(setting("epic",QStringLiteral("Восторг")));
             fields.append(setting("scary",QStringLiteral("Испуг")));
             fields.append(setting("sad",QStringLiteral("Грусть")));
+            fields.append(setting("words_funny",QStringLiteral("Свои слова смеха через запятую")));
+            fields.append(setting("words_epic",QStringLiteral("Свои слова восторга")));
+            fields.append(setting("words_scary",QStringLiteral("Свои слова испуга")));
+            fields.append(setting("words_sad",QStringLiteral("Свои слова грусти")));
+            fields.append(setting("words_clip",QStringLiteral("Свои фразы «сделай клип»")));
         }
         fields.append(setting("sensitivity",QStringLiteral("Чувствительность 1–10"),1,10));
         fields.append(setting("cooldown",QStringLiteral("Интервал, с"),20,3600));
         fields.append(setting("maxPerStream",QStringLiteral("Лимит за эфир"),1,400));
-        card(QStringLiteral("Автоклипы и моменты"),fields,{save});
+        if(state.value("native").toBool())card(QStringLiteral("Автоклипы и моменты"),fields,{save,action("testMoment",QStringLiteral("Проверить"))});
+        else card(QStringLiteral("Автоклипы и моменты"),fields,{save});
     }else if(page=="tts"){
         fields.append(setting("enabled",QStringLiteral("Озвучивать сообщения")));
         fields.append(setting("volume",QStringLiteral("Громкость, %"),0,100));
@@ -77,6 +83,7 @@ static QJsonArray serviceCards(const QString &page,const QJsonObject &state)
             fields.append(setting("delaySeconds",QStringLiteral("Задержка до озвучки, с"),0,120));
             fields.append(setting("syncModeration",QStringLiteral("Отменять удалённые сообщения")));
             fields.append(setting("readUsername",QStringLiteral("Произносить ник")));
+            fields.append(setting("chime",QStringLiteral("Короткий сигнал перед сообщением")));
             fields.append(setting("removeLinks",QStringLiteral("Заменять адреса словом «ссылка»")));
             fields.append(setting("removeEmotes",QStringLiteral("Убирать эмоуты Twitch")));
             fields.append(setting("bannedWords",QStringLiteral("Блокировать фразы через запятую")));
@@ -109,7 +116,8 @@ static QJsonArray serviceCards(const QString &page,const QJsonObject &state)
             int index=0;
             for(auto name:state.value("templates").toArray())samples.append(QJsonArray{QString::number(index++),name});
             card(QStringLiteral("Новая кнопка"),{QJsonObject{{"key","sample"},{"label",QStringLiteral("Шаблон")},{"value",""},{"choices",samples}}},{action("new",QStringLiteral("Создать"))});
-            if(!picks.isEmpty())card(QStringLiteral("Изменить кнопку"),{QJsonObject{{"key","pick"},{"label",QStringLiteral("Кнопка")},{"value",""},{"choices",picks}}},{action("edit",QStringLiteral("Изменить")),action("remove",QStringLiteral("Удалить")),action("restoreHidden",QStringLiteral("Вернуть удалённые"))});
+            if(!picks.isEmpty())card(QStringLiteral("Изменить кнопку"),{QJsonObject{{"key","pick"},{"label",QStringLiteral("Кнопка")},{"value",""},{"choices",picks}}},{action("edit",QStringLiteral("Изменить")),action("remove",QStringLiteral("Удалить")),action("deckCopy",QStringLiteral("Дублировать")),action("deckBack",QStringLiteral("← Раньше")),action("deckNext",QStringLiteral("Позже →"))});
+            card(QStringLiteral("Резервная копия"),{},{action("deckExport",QStringLiteral("Сохранить в файл")),action("deckImport",QStringLiteral("Загрузить из файла")),action("restoreHidden",QStringLiteral("Вернуть удалённые"))});
         }else for(auto item:all){
             auto m=item.toObject();
             QJsonArray actions{action("run",QStringLiteral("Выполнить"))};

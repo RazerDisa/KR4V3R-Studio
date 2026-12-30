@@ -133,6 +133,12 @@ struct Snapshot {
                 if(!proc_handler_call(obs_source_get_proc_handler(src),"get_hooked",&args))state.valid=false;
                 const bool hooked=calldata_bool(&args,"hooked");
                 info["hooked"]=hooked;
+                if(!hooked&&kind=="game_capture"){
+                    // "Any fullscreen application" does not name a window: look among the running games.
+                    OBSDataAutoRelease cfg=obs_source_get_settings(src);
+                    const QByteArray mode(obs_data_get_string(cfg,"capture_mode"));
+                    info["any"]=!mode.isEmpty()&&mode!="window";
+                }
                 if(hooked){
                     info["exe"]=QString::fromUtf8(calldata_string(&args,"executable")).toLower();
                     info["title"]=QString::fromUtf8(calldata_string(&args,"title"));
@@ -162,7 +168,7 @@ static QJsonObject categoryFor(const QString &scene,const QJsonArray &sources,co
         const auto info=item.toObject();
         const auto kind=info.value("kind").toString(),exe=info.value("exe").toString().trimmed().toLower();
         const auto label=info.value("source").toString();
-        if(kind=="monitor_capture")monitor=true;
+        if(kind=="monitor_capture"||info.value("any").toBool())monitor=true;
         if(!info.value("hooked").toBool()||exe.isEmpty()||ignore.contains(exe)){
             if(desktop.isEmpty())desktop=label;
             continue;

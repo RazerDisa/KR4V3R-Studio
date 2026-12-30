@@ -1,13 +1,20 @@
 name: KR4V3R Studio Windows
 on:
   workflow_dispatch:
+    inputs:
+      measure_run:
+        description: 'Only compare the load: number of a finished run with the Native installer'
+        required: false
+        default: ''
   push:
     branches: [main, redesign/0.8.0]
     paths: ['native/**', 'audio.hpp', 'test.cpp', 'donate*']
 permissions:
   contents: read
+  actions: read
 jobs:
   checks:
+    if: ${{ !inputs.measure_run }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -161,3 +168,40 @@ jobs:
           name: KR4V3R-Studio-Native-Setup
           path: native-installer/
           if-no-files-found: error
+  load:
+    needs: build
+    if: ${{ !cancelled() && (needs.build.result == 'success' || inputs.measure_run) }}
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: KR4V3R-Studio-Native-Setup
+          path: native-installer
+          run-id: ${{ inputs.measure_run || github.run_id }}
+          github-token: ${{ github.token }}
+      - name: Compare the load with the original OBS
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $studio = Join-Path $env:RUNNER_TEMP 'LoadStudio'
+          $obs = Join-Path $env:RUNNER_TEMP 'LoadObs'
+          gh release download 32.1.2 -R obsproject/obs-studio -p 'OBS-Studio-*Windows-x64.zip' -O obs.zip
+          if ($LASTEXITCODE) {throw 'OBS download failed'}
+          Expand-Archive obs.zip $obs
+          $setup = Resolve-Path native-installer/KR4V3R-Studio-Native-Setup-x64.exe
+          $p = Start-Process $setup -Wait -PassThru -ArgumentList "/TYPE=standard /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$studio`""
+          if ($p.ExitCode) {throw "Installation failed: $($p.ExitCode)"}
+          python -m pip install --quiet psutil pillow pywin32
+          $env:PYTHONUTF8 = '1'
+          python native/compare-load.py $studio $obs load
+          if ($LASTEXITCODE) {throw 'Comparison failed'}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Load-Comparison
+          path: load/

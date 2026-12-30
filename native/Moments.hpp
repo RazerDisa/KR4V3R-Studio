@@ -29,11 +29,38 @@ static int spokenSeconds(QString text){
     if(const auto m=find(QStringLiteral("(?:клип\\S*|clip\\S*)\\s+(?:на\\s+|в\\s+)?(\\d+)(?=\\s|$)"));m.hasMatch())return pick(m.captured(1).toDouble());
     return 0;
 }
-static bool asksClip(const QString &text){
-    for(const auto &word:text.toLower().split(QRegularExpression("[\\s,.?!]+"),Qt::SkipEmptyParts))
-        if(word.startsWith(QStringLiteral("клип"))||word.startsWith(QStringLiteral("заклип"))||word.startsWith("clip"))return true;
-    return false;
+// Reactions of Stream Panel: whole words, long laughs and screams, plus the words of the channel ("words_funny" and so on).
+static QStringList reactions(const QString &message,const QJsonObject &own={}){
+    struct Rule {QSet<QString> words;QRegularExpression rx;};
+    static const QMap<QString,Rule> rules=[](){
+        QMap<QString,Rule> map;
+        auto add=[&](const char *kind,const char *words,const char *rx){
+            const auto list=QString::fromUtf8(words).split(' ');
+            map[kind]={QSet<QString>(list.begin(),list.end()),QRegularExpression(QString::fromUtf8(rx),QRegularExpression::UseUnicodePropertiesOption)};
+        };
+        add("funny","kekw kekl lul lulw omegalul icant pepelaugh lmao lmfao xd хд lol лол ржу ржака угар угарно смешно кек кекв пхпх 😂 🤣","^(?:а?ха){2,}х?$|^(?:х[аеы]){2,}$|^(?:ха|ah|ha){2,}h?$|^ору+$|^ор{2,}$|\\){3,}|^пх{2,}|😂|🤣");
+        add("epic","pog pogu pogchamp poggers pogo ez wow вау имба жесть мощно красава красавчик легенда гений клатч clutch нифига офигеть ого 🔥","^в+а+у+$|^ого+$|^w+o+w+$|!{3,}|^нифига+$|🔥");
+        add("scary","monkas monkaw wutface d: страшно жуть жутко испугался испуг скример крипово капец боже 😱","^а{4,}!*$|^a{4,}!*$|^ой+$|😱");
+        add("sad","f ф sadge biblethump pepehands sadcat жаль обидно грустно плачу rip рип 😭","^н+е+т+$|^н(?:е{3,})т+$|\\({3,}|^f+$|😭");
+        add("clip","клип clip clipit","^(?:за)?клип\\S*$|^clip\\S*$");
+        return map;
+    }();
+    static const QRegularExpression gap("[\\s,.?]+");
+    const auto text=message.toLower().trimmed();
+    const auto tokens=text.split(gap,Qt::SkipEmptyParts);
+    QStringList found;
+    for(auto it=rules.begin();it!=rules.end();++it){
+        bool hit=false;
+        for(const auto &token:tokens)hit=hit||it->words.contains(token)||it->rx.match(token).hasMatch();
+        for(const auto &raw:own.value("words_"+it.key()).toString().toLower().split(',',Qt::SkipEmptyParts)){
+            const auto word=raw.trimmed();
+            if(!word.isEmpty())hit=hit||(word.contains(' ')?text.contains(word):tokens.contains(word));
+        }
+        if(hit)found<<it.key();
+    }
+    return found;
 }
+static bool asksClip(const QString &text,const QJsonObject &own={}){return reactions(text,own).contains("clip");}
 static QString clock(qint64 ms){
     const auto s=qMax<qint64>(0,ms/1000);
     return QStringLiteral("%1:%2:%3").arg(s/3600).arg(s/60%60,2,10,QChar('0')).arg(s%60,2,10,QChar('0'));
@@ -232,6 +259,35 @@ public:
         for(const auto text:row.value("warnings").toArray())lines<<"⚠ "+text.toString();
         return lines.join('\n');
     }
+    // For editing after the stream: plain text for the clipboard or a table for Excel, oldest first.
+    QString table(bool csv) const {
+        QStringList out;
+        auto day=[](const QJsonValue &v){return v.isDouble()?QDateTime::fromMSecsSinceEpoch(v.toInteger()).toString("dd.MM.yyyy HH:mm:ss"):QString();};
+        auto time=[](const QJsonValue &v,int scale){return v.isDouble()?clock(v.toInteger()*scale):QString();};
+        auto quote=[](QString v){
+            if(!v.isEmpty()&&QStringLiteral("=+-@\t").contains(v.at(0)))v.prepend('\'');   // a chat phrase must not become a formula
+            return '"'+v.replace('"',"\"\"")+'"';
+        };
+        if(csv)out<<QStringList{QStringLiteral("Эфир начался"),QStringLiteral("Дата и время"),QStringLiteral("Время эфира"),QStringLiteral("Время записи"),QStringLiteral("Время VOD"),QStringLiteral("Заметка"),QStringLiteral("Просьба"),QStringLiteral("Клип"),QStringLiteral("Запись Twitch")}.join(';');
+        for(int i=int(rows.size())-1;i>=0;--i){
+            const auto row=rows.at(i).toObject();
+            const auto stream=time(row.value("streamTime"),1),record=time(row.value("recordTime"),1),vod=time(row.value("vodTime"),1000);
+            const auto clip=row.value("clip").toObject().value("url").toString(),note=row.value("note").toString();
+            if(csv){
+                QStringList cells;
+                for(const auto &cell:{day(row.value("sessionStart")),day(row.value("at")),stream,record,vod,note,row.value("phrase").toString(),clip,row.value("vodUrl").toString()})cells<<quote(cell);
+                out<<cells.join(';');continue;
+            }
+            QStringList parts{day(row.value("at"))};
+            if(!stream.isEmpty())parts<<QStringLiteral("эфир ")+stream;
+            if(!record.isEmpty())parts<<QStringLiteral("запись ")+record;
+            if(!vod.isEmpty())parts<<"VOD "+vod;
+            if(!note.isEmpty())parts<<note;
+            if(!clip.isEmpty())parts<<clip;
+            out<<parts.join(QStringLiteral(" • "));
+        }
+        return (csv?QString(QChar(0xfeff)):QString())+out.join("\r\n");
+    }
     QJsonObject section(const QString &op,const QString &id,const QJsonObject &f,qint64 now){
         using namespace StudioCards;
         const int index=find(id);
@@ -263,7 +319,7 @@ public:
                 field("replay",QStringLiteral("Сохранять повтор OBS"),settings.value("replay").toBool()),field("chat",QStringLiteral("Слушать мои сообщения в чате"),settings.value("chat").toBool(true)),
                 field("liveFallback",QStringLiteral("Если запись недоступна, клип с момента просьбы"),settings.value("liveFallback").toBool(true))},{action("saveClips",QStringLiteral("Сохранить"))}),
             card(QStringLiteral("Моментов: %1").arg(rows.size()),{choice("filter",QStringLiteral("Показать"),filter,{{"all",QStringLiteral("Все")},{"open",QStringLiteral("Просьбы без клипа")},{"requests",QStringLiteral("Все просьбы")},{"auto",QStringLiteral("Найденные автоматически")}})},
-                {action("show",QStringLiteral("Показать")),action("momentsDone",QStringLiteral("Убрать готовые")),action("momentsClear",QStringLiteral("Удалить все"))})};
+                {action("show",QStringLiteral("Показать")),action("momentsDone",QStringLiteral("Убрать готовые")),action("momentsCopy",QStringLiteral("Копировать")),action("momentsCsv",QStringLiteral("Таблица Excel")),action("momentsClear",QStringLiteral("Удалить все"))})};
         int shown=0;
         for(const auto value:rows){
             const auto item=value.toObject();
