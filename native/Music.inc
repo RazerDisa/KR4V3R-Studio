@@ -86,31 +86,35 @@ auto musicSource=[this,providerBox,musicPrefs]()->obs_source_t *{
 };
 auto *musicPulse=new QTimer(musicMix);
 const QStringList musicRoutes{QStringLiteral("Я слышу"),QStringLiteral("Зрители"),QStringLiteral("Запись")};
-for(int bus=0;bus<3;++bus){
-    auto *stack=StudioMusic::card(musicMixLayout,musicMix);
-    auto *head=new QHBoxLayout;stack->addLayout(head);
-    auto *readout=StudioMusic::label("—","MusicValue",musicMix);
-    head->addWidget(StudioMusic::label(musicRoutes.at(bus),"MusicValue",musicMix));head->addStretch();head->addWidget(readout);
-    auto *level=new QSlider(Qt::Horizontal,musicMix);
-    level->setRange(0,100);level->setProperty("tone",QString::number(bus));level->setEnabled(false);
-    level->setAccessibleName(musicRoutes.at(bus));stack->addWidget(level);
-    connect(level,&QSlider::valueChanged,musicMix,[this,musicSource,bus,readout](int value){
-        OBSSourceAutoRelease src=musicSource();
-        if(!src)return;
-        studio_set_gain(src,bus,value);
-        readout->setText(QString::number(value)+"%");
-        SaveProject();
-    });
-    connect(musicPulse,&QTimer::timeout,musicMix,[level,readout,bus,musicSource,providerBox](){
-        if(!providerBox->isVisible()||level->isSliderDown())return;
-        OBSSourceAutoRelease src=musicSource();
-        const QSignalBlocker block(level);
-        level->setEnabled(!!src);
-        level->setToolTip(src?QString():QStringLiteral("Добавьте плеер на сцену, и громкость появится здесь"));
-        level->setValue(src?studio_get_gain(src,bus):0);
-        readout->setText(src?QString::number(level->value())+"%":QStringLiteral("—"));
-    });
-}
+// Three volume cards for any source of music. The source is looked up each time: it may be removed from the scenes.
+auto addVolumes=[this,musicPulse,musicRoutes,providerBox](QBoxLayout *into,QWidget *parent,std::function<obs_source_t *()> source,QString hint){
+    for(int bus=0;bus<3;++bus){
+        auto *stack=StudioMusic::card(into,parent);
+        auto *head=new QHBoxLayout;stack->addLayout(head);
+        auto *readout=StudioMusic::label("—","MusicValue",parent);
+        head->addWidget(StudioMusic::label(musicRoutes.at(bus),"MusicValue",parent));head->addStretch();head->addWidget(readout);
+        auto *level=new QSlider(Qt::Horizontal,parent);
+        level->setRange(0,100);level->setProperty("tone",QString::number(bus));level->setEnabled(false);
+        level->setAccessibleName(musicRoutes.at(bus));stack->addWidget(level);
+        connect(level,&QSlider::valueChanged,parent,[this,source,bus,readout](int value){
+            OBSSourceAutoRelease src=source();
+            if(!src)return;
+            studio_set_gain(src,bus,value);
+            readout->setText(QString::number(value)+"%");
+            SaveProject();
+        });
+        connect(musicPulse,&QTimer::timeout,parent,[level,readout,bus,source,providerBox,hint](){
+            if(!providerBox->isVisible()||level->isSliderDown())return;
+            OBSSourceAutoRelease src=source();
+            const QSignalBlocker block(level);
+            level->setEnabled(!!src);
+            level->setToolTip(src?QString():hint);
+            level->setValue(src?studio_get_gain(src,bus):0);
+            readout->setText(src?QString::number(level->value())+"%":QStringLiteral("—"));
+        });
+    }
+};
+addVolumes(musicMixLayout,musicMix,musicSource,QStringLiteral("Добавьте плеер на сцену, и громкость появится здесь"));
 musicPulse->start(750);
 auto *webPanel=addMusicButton(QStringLiteral("Открыть панель музыки"),openMusicPanelStudio);
 auto *reloadMusic=new QPushButton(QStringLiteral("Перезагрузить панель"),webCard);
@@ -254,8 +258,8 @@ connect(progressClock,&QTimer::timeout,remoteMusic,[remoteMusic,musicTime](){if(
 songSeek->setRange(0,0);progressClock->start(500);
 musicLayout->insertWidget(1,remoteMusic);
 auto showRemote=[remoteMusic,musicBrand,musicChannel,musicLink,providerHint](int index){
-    remoteMusic->setVisible(index==0);musicChannel->setVisible(index==0);musicLink->setVisible(index==0);providerHint->setVisible(index!=0);
-    musicBrand->setText(index==0?QStringLiteral("♫  KR4V3R Music"):QStringLiteral("♫  Музыка"));
+    remoteMusic->setVisible(index==0);musicChannel->setVisible(index==0);musicLink->setVisible(index==0);providerHint->setVisible(index>0&&index<4);
+    musicBrand->setText(index==0?QStringLiteral("♫  KR4V3R Music"):index==4?QStringLiteral("♫  Моя музыка"):QStringLiteral("♫  Музыка"));
 };
 showRemote(providerBox->currentIndex());
 connect(providerBox,&QComboBox::currentIndexChanged,remoteMusic,showRemote);

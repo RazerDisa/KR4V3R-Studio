@@ -1,7 +1,62 @@
 {
-    auto *box=new QWidget(musicBody);
+    // Own files. The page has the same layout as KR4V3R Music: tabs, player with the queue, volumes and tracks.
+    auto *box=new QWidget(musicBody);box->setObjectName("StudioLibrary");
     musicLayout->insertWidget(2,box);
-    auto *layout=new QVBoxLayout(box);
+    auto *layout=new QVBoxLayout(box);layout->setContentsMargins(0,0,0,0);layout->setSpacing(12);
+    auto *tabs=new QHBoxLayout;tabs->setSpacing(4);layout->addLayout(tabs);
+    auto *group=new QButtonGroup(box);
+    auto *status=StudioMusic::label(QString(),"MusicMuted",box,true);status->hide();layout->addWidget(status);
+    auto say=[status](QString text){status->setText(text);status->setVisible(!text.isEmpty());};
+    QList<QWidget *> views;
+    for(const auto &title:{QStringLiteral("Плеер"),QStringLiteral("История"),QStringLiteral("Заказы")}){
+        auto *tab=StudioMusic::button(title,"tab",box);tab->setCheckable(true);tab->setChecked(views.isEmpty());
+        tab->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Fixed);group->addButton(tab,int(views.size()));tabs->addWidget(tab,1);
+        auto *view=new QWidget(box);auto *stack=new QVBoxLayout(view);stack->setContentsMargins(0,0,0,0);stack->setSpacing(12);
+        view->setVisible(views.isEmpty());layout->addWidget(view);views.append(view);
+    }
+    connect(group,&QButtonGroup::idClicked,box,[views](int id){for(int i=0;i<views.size();++i)views.at(i)->setVisible(i==id);});
+    auto *page=views.at(0);
+    auto *folds=new QBoxLayout(QBoxLayout::LeftToRight);folds->setSpacing(12);
+    qobject_cast<QVBoxLayout *>(page->layout())->addLayout(folds);
+    auto *left=new QVBoxLayout,*right=new QVBoxLayout;left->setSpacing(12);right->setSpacing(12);
+    folds->addLayout(left,2);folds->addLayout(right,1);
+    auto *nowPlaying=new QHBoxLayout;nowPlaying->setSpacing(20);left->addLayout(nowPlaying);
+    auto *art=new QLabel(page);nowPlaying->addWidget(art,0,Qt::AlignTop);
+    auto *info=new QVBoxLayout;info->setSpacing(7);nowPlaying->addLayout(info,1);
+    auto *badge=StudioMusic::label(QStringLiteral("Тишина"),"MusicBadge",page);badge->setProperty("quiet",true);info->addWidget(badge,0,Qt::AlignLeft);
+    auto *heading=StudioMusic::label(QStringLiteral("Нет трека"),"MusicTitle",page,true);heading->setMinimumWidth(60);info->addWidget(heading);
+    auto *artist=StudioMusic::label(QString(),"MusicArtist",page,true);artist->setMinimumWidth(60);artist->hide();info->addWidget(artist);
+    auto *owner=StudioMusic::label(QString(),"MusicMuted",page,true);owner->hide();info->addWidget(owner);
+    auto *controls=new StudioMusic::Flow;info->addLayout(controls);
+    auto *line=new QHBoxLayout;info->addLayout(line);info->addStretch();
+    auto *bar=new QSlider(Qt::Horizontal,page);bar->setRange(0,1000);bar->setEnabled(false);bar->setAccessibleName(QStringLiteral("Позиция трека"));
+    auto *clock=StudioMusic::label(QStringLiteral("— / —"),"MusicMuted",page);line->addWidget(bar,1);line->addWidget(clock);
+    auto *queueStack=StudioMusic::card(left,page);
+    auto *queueRow=new QHBoxLayout;queueStack->addLayout(queueRow);
+    auto *queueLabel=StudioMusic::label(QStringLiteral("Очередь"),"MusicHead",page);queueRow->addWidget(queueLabel);queueRow->addStretch();
+    auto *queueView=StudioMusic::list(page);queueView->setObjectName("StudioLibraryQueue");queueStack->addWidget(queueView);
+    auto *soundCard=StudioMusic::card(left,page,"MusicCardStudio");
+    soundCard->addWidget(StudioMusic::label(QStringLiteral("KR4V3R Studio   ·   Сцены и звук"),"MusicAccent",page));
+    auto *soundKeys=new StudioMusic::Flow;soundCard->addLayout(soundKeys);
+    soundCard->addWidget(StudioMusic::label(QStringLiteral("Музыка звучит на стриме, пока её источник есть в активной сцене."),"MusicMuted",page,true));
+    left->addStretch(1);
+    addVolumes(right,page,[providerBox,musicPrefs]()->obs_source_t *{return providerBox->currentIndex()==4?StudioLibrary::lookup(musicPrefs):nullptr;},
+        QStringLiteral("Добавьте звук на сцены, и громкость появится здесь"));
+    auto *trackStack=StudioMusic::card(right,page);right->addStretch(1);
+    auto *trackRow=new QHBoxLayout;trackStack->addLayout(trackRow);
+    auto *trackLabel=StudioMusic::label(QStringLiteral("Мои треки"),"MusicHead",page);trackRow->addWidget(trackLabel);trackRow->addStretch();
+    trackStack->addWidget(StudioMusic::label(QStringLiteral("Свои файлы, без сервера. Зритель заказывает трек точным названием файла без расширения."),"MusicMuted",page,true));
+    auto *search=new QLineEdit(page);search->setPlaceholderText(QStringLiteral("Найти трек"));search->setClearButtonEnabled(true);trackStack->addWidget(search);
+    auto *trackView=StudioMusic::list(page);trackView->setObjectName("StudioLibraryTracks");trackStack->addWidget(trackView);
+    auto *trackMore=StudioMusic::label(QString(),"MusicMuted",page,true);trackMore->hide();trackStack->addWidget(trackMore);
+    auto fitLibrary=[folds,art](int width){
+        folds->setDirection(width>=820?QBoxLayout::LeftToRight:QBoxLayout::TopToBottom);
+        const int side=width>=640?200:width>=460?130:88;
+        if(art->width()==side&&!art->pixmap().isNull())return;
+        art->setFixedSize(side,side);art->setPixmap(StudioMusic::cover({},side));
+    };
+    fitLibrary(musicScroll->viewport()->width());
+    musicScroll->sized=[fitMusic,fitLibrary](int width){fitMusic(width);fitLibrary(width);};
     auto *player=new StudioLibrary::Player(box);
     auto settle=[](QJsonObject m,bool refund){
         if(!m["automatic"].toBool())return;
@@ -12,22 +67,20 @@
         if(player->pending.isEmpty())return;
         settle(player->pending,!player->audible.load());player->pending={};
     };
-    auto *status=new QLabel(box);
-    status->setTextFormat(Qt::PlainText);status->setWordWrap(true);
+    // These two lists hold the data. The page shows them as rows with buttons.
     auto *files=new QListWidget(box), *queue=new QListWidget(box);
-    files->setMinimumHeight(100);queue->setMinimumHeight(80);
-    queue->setDragDropMode(QAbstractItemView::InternalMove);
-    auto button=[box](QLayout *row,QString text,auto fn){
-        auto *b=new QPushButton(text,box);row->addWidget(b);
-        QObject::connect(b,&QPushButton::clicked,box,fn);
+    files->hide();queue->hide();
+    auto button=[box](QLayout *row,QString text,const char *kind,auto fn){
+        auto *b=StudioMusic::button(text,kind,box);row->addWidget(b);
+        QObject::connect(b,&QPushButton::clicked,box,fn);return b;
     };
-    button(layout,QStringLiteral("Добавить звук на сцены"),[this,pickStudioScenes,reloadStudio,musicPrefs,status](){
+    button(soundKeys,QStringLiteral("Добавить звук на сцены"),"main",[this,pickStudioScenes,reloadStudio,musicPrefs,say](){
         auto scenes=pickStudioScenes(QStringLiteral("Моя музыка"));
         if(scenes.empty())return;
         OBSSourceAutoRelease src=StudioLibrary::lookup(musicPrefs);
         if(!src){
             src=obs_source_create("kr4v3r_library","KR4V3R Music (Local)",nullptr,nullptr);
-            if(!src){status->setText(QStringLiteral("Источник недоступен"));return;}
+            if(!src){say(QStringLiteral("Источник недоступен"));return;}
             obs_source_set_audio_mixers(src,3);
             studio_set_gain(src,0,15);studio_set_gain(src,1,60);studio_set_gain(src,2,0);
         }
@@ -38,9 +91,10 @@
             ++count;
         }
         if(count)musicPrefs->setValue("library/source",QString::fromUtf8(obs_source_get_uuid(src)));
-        status->setText(QStringLiteral("Сцен со звуком: %1").arg(count));
+        say(QStringLiteral("Сцен со звуком: %1").arg(count));
         reloadStudio();SaveProject();
     });
+    button(soundKeys,QStringLiteral("Настроить разделение громкости"),"plain",[this](){if(auto *key=findChild<QToolButton *>("StudioMixerKey"))key->click();});
     auto add=[](QListWidget *list,QString path,QString viewer){
         auto *item=new QListWidgetItem(QFileInfo(path).completeBaseName()+(viewer.isEmpty()?QString():" • "+viewer),list);
         item->setData(Qt::UserRole,path);item->setToolTip(path);
@@ -68,8 +122,7 @@
     connect(queue->model(),&QAbstractItemModel::rowsRemoved,box,saveQueue);
     connect(queue->model(),&QAbstractItemModel::rowsMoved,box,saveQueue);
     connect(queue,&QListWidget::itemChanged,box,saveQueue);
-    auto *actions=new QHBoxLayout;layout->addLayout(actions);
-    button(actions,QStringLiteral("+ Файлы"),[box,files,musicPrefs,add](){
+    button(trackRow,QStringLiteral("+ Файлы"),"main",[box,files,musicPrefs,add](){
         auto paths=musicPrefs->value("library/files").toStringList();
         for(auto path:QFileDialog::getOpenFileNames(box,QStringLiteral("Ваша музыка"),{}, "Audio (*.mp3 *.wav *.ogg *.flac *.m4a *.opus)")){
             if(paths.contains(path,Qt::CaseInsensitive)||!QFileInfo(path).isFile())continue;
@@ -81,75 +134,151 @@
         auto *item=queue->takeItem(row);if(!item)return;
         settle(item->data(Qt::UserRole+1).toJsonObject(),true);delete item;
     };
-    button(actions,QStringLiteral("Убрать"),[files,musicPrefs,queue,removeOrder](){
-        int row=files->currentRow();if(row<0)return;
+    auto dropTrack=[files,musicPrefs,queue,removeOrder](QString path){
         auto paths=musicPrefs->value("library/files").toStringList();
+        const int row=int(paths.indexOf(path));if(row<0)return;
         for(int i=queue->count()-1;i>=0;--i)
-            if(queue->item(i)->data(Qt::UserRole).toString()==paths.value(row))removeOrder(i);
+            if(queue->item(i)->data(Qt::UserRole).toString()==path)removeOrder(i);
         paths.removeAt(row);delete files->takeItem(row);musicPrefs->setValue("library/files",paths);
-    });
-    layout->addWidget(files);
-    auto enqueue=[queue,add,status](QListWidgetItem *item,QString viewer){
-        if(!item)return;
-        if(queue->count()>=100){status->setText(QStringLiteral("Очередь заполнена"));return;}
-        add(queue,item->data(Qt::UserRole).toString(),viewer);
     };
-    auto *requests=new QHBoxLayout;layout->addLayout(requests);
-    button(requests,QStringLiteral("В очередь"),[files,enqueue](){enqueue(files->currentItem(),{});});
-    button(requests,QStringLiteral("Убрать из очереди"),[queue,removeOrder](){removeOrder(queue->currentRow());});
-    layout->addWidget(queue);
-    layout->addWidget(status);
-    auto next=[queue,musicPrefs,player,status,finish](){
+    auto enqueue=[queue,add,say](QString path,QString viewer){
+        if(path.isEmpty())return;
+        if(queue->count()>=100){say(QStringLiteral("Очередь заполнена"));return;}
+        add(queue,path,viewer);
+    };
+    auto next=[queue,musicPrefs,player,say,finish](){
         finish();
         player->stop();
-        if(!queue->count()){status->setText(QStringLiteral("Очередь пуста"));return;}
+        if(!queue->count()){say(QStringLiteral("Очередь пуста"));return;}
         if(!player->play(musicPrefs,queue->item(0)->data(Qt::UserRole).toString())){
-            status->setText(QStringLiteral("Проверьте файл и добавьте звук на сцену"));return;
+            say(QStringLiteral("Проверьте файл и добавьте звук на сцену"));return;
         }
         player->pending=queue->item(0)->data(Qt::UserRole+1).toJsonObject();
+        player->setProperty("viewer",player->pending["viewer"].toString());say({});
         delete queue->takeItem(0);
     };
-    auto *bar=new QSlider(Qt::Horizontal,box);layout->addWidget(bar);
-    bar->setRange(0,1000);
+    auto playNow=[queue,next,player](QString path){
+        auto *item=new QListWidgetItem(QFileInfo(path).completeBaseName());
+        item->setData(Qt::UserRole,path);queue->insertItem(0,item);next();
+        // The track did not start: do not leave it in the queue, or every click would add one more.
+        if(!player->decoder)delete queue->takeItem(0);
+    };
     connect(bar,&QSlider::sliderReleased,box,[bar,player](){
         if(player->decoder)obs_source_media_set_time(player->decoder,obs_source_media_get_duration(player->decoder)*bar->value()/1000);
     });
-    auto *controls=new QHBoxLayout;layout->addLayout(controls);
-    button(controls,QStringLiteral("Старт / пауза"),[player,next,enqueue,files,queue](){
-        if(!player->decoder){if(!queue->count())enqueue(files->currentItem(),{});next();return;}
+    auto *playKey=button(controls,QStringLiteral("▶  Играть"),"pill",[player,next,queue,say](){
+        if(!player->decoder){
+            if(queue->count())next();
+            else say(QStringLiteral("Очередь пуста. Нажмите ▶ или ＋ у трека в списке «Мои треки»."));
+            return;
+        }
         obs_source_media_play_pause(player->decoder,obs_source_media_get_state(player->decoder)!=OBS_MEDIA_STATE_PAUSED);
     });
-    button(controls,QStringLiteral("Далее"),next);
-    button(controls,QStringLiteral("Стоп"),[player,status,finish](){finish();player->stop();status->clear();});
-    auto *timer=new QTimer(box);
-    connect(timer,&QTimer::timeout,box,[player,next,status,bar,finish](){
-        if(player->audible.load())finish();
-        auto *d=player->decoder;if(!d)return;
-        auto state=obs_source_media_get_state(d);
-        if(obs_source_removed(player->target)||state==OBS_MEDIA_STATE_ERROR){
-            finish();player->stop();status->setText(QStringLiteral("Проверьте источник и аудиофайл"));return;
+    auto *skipKey=button(controls,QStringLiteral("⏭  Далее"),"plain",next);
+    auto *stopKey=button(controls,QStringLiteral("⏹  Стоп"),"plain",[player,say,finish](){finish();player->stop();say({});});
+    auto *clearKey=button(queueRow,QStringLiteral("Очистить"),"danger",[box,queue,removeOrder](){
+        if(QMessageBox::question(box,QStringLiteral("Очередь"),QStringLiteral("Убрать все треки из очереди? Баллы вернутся за заказы, для которых включён автовозврат."),QMessageBox::Yes|QMessageBox::No,QMessageBox::No)!=QMessageBox::Yes)return;
+        while(queue->count())removeOrder(0);
+    });
+    auto drawQueue=[=](){
+        QList<StudioMusic::Row> rows;
+        for(int i=0;i<queue->count();++i){
+            auto *item=queue->item(i);
+            // Every order keeps its own mark, the same track may stand in the queue twice.
+            if(!item->data(Qt::UserRole+3).isValid()){
+                const QSignalBlocker quiet(queue);
+                item->setData(Qt::UserRole+3,QUuid::createUuid().toString(QUuid::WithoutBraces));
+            }
+            const auto viewer=item->data(Qt::UserRole+1).toJsonObject()["viewer"].toString();
+            rows.append({item->data(Qt::UserRole+3).toString(),{},QFileInfo(item->data(Qt::UserRole).toString()).completeBaseName(),viewer.isEmpty()?QString():QStringLiteral("Заказ от ")+viewer});
         }
-        if(state==OBS_MEDIA_STATE_ENDED){next();return;}
-        auto duration=obs_source_media_get_duration(d);
-        if(!bar->isSliderDown()&&duration>0)bar->setValue(int(1000*obs_source_media_get_time(d)/duration));
-        status->setText(player->title+(!obs_source_active(player->target)?QStringLiteral(" • вне сцены"):
-            state==OBS_MEDIA_STATE_PAUSED?QStringLiteral(" • пауза"):QString()));
+        queueLabel->setText(rows.isEmpty()?QStringLiteral("Очередь"):QStringLiteral("Очередь   ·   %1").arg(rows.size()));
+        clearKey->setEnabled(!rows.isEmpty());
+        StudioMusic::fill(queueView,rows,400,QStringLiteral("Очередь пуста"),[queue,removeOrder](const StudioMusic::Row &row)->QList<StudioMusic::Key>{
+            auto place=[queue,id=row.id](){for(int i=0;i<queue->count();++i)if(queue->item(i)->data(Qt::UserRole+3).toString()==id)return i;return -1;};
+            auto shift=[queue,place](int by){const int at=place();if(at<0||at+by<0||at+by>=queue->count())return;auto *item=queue->takeItem(at);queue->insertItem(at+by,item);};
+            return {{QStringLiteral("↑"),QStringLiteral("Выше"),[shift](){shift(-1);}},{QStringLiteral("↓"),QStringLiteral("Ниже"),[shift](){shift(1);}},
+                {QStringLiteral("✕"),QStringLiteral("Убрать из очереди"),[place,removeOrder](){const int at=place();if(at>=0)removeOrder(at);}}};
+        });
+    };
+    auto drawTracks=[=](){
+        QList<StudioMusic::Row> rows;
+        const auto words=search->text().trimmed();int found=0;
+        for(int i=0;i<files->count();++i){
+            auto *item=files->item(i);
+            if(!words.isEmpty()&&!item->text().contains(words,Qt::CaseInsensitive))continue;
+            if(++found<=200)rows.append({item->data(Qt::UserRole).toString(),{},item->text(),{}});
+        }
+        trackLabel->setText(files->count()?QStringLiteral("Мои треки   ·   %1").arg(files->count()):QStringLiteral("Мои треки"));
+        search->setVisible(files->count()>5||!words.isEmpty());
+        trackMore->setText(QStringLiteral("Показаны первые 200 из %1. Остальные найдутся поиском.").arg(found));trackMore->setVisible(found>200);
+        StudioMusic::fill(trackView,rows,420,words.isEmpty()?QStringLiteral("Нажмите «+ Файлы» и выберите музыку"):QStringLiteral("Ничего не найдено"),[=](const StudioMusic::Row &row)->QList<StudioMusic::Key>{
+            const auto path=row.id;
+            return {{QStringLiteral("▶"),QStringLiteral("Играть сейчас"),[playNow,path](){playNow(path);}},{QStringLiteral("＋"),QStringLiteral("В очередь"),[enqueue,path](){enqueue(path,{});}},
+                {QStringLiteral("✕"),QStringLiteral("Убрать из списка. Файл останется на диске"),[dropTrack,path](){dropTrack(path);}}};
+        });
+    };
+    // One redraw for a whole batch of changes, after the lists have settled.
+    auto redraw=[box](QListWidget *list,auto draw){
+        auto *later=new QTimer(box);later->setSingleShot(true);later->setInterval(0);
+        QObject::connect(later,&QTimer::timeout,box,draw);
+        auto soon=[later](){later->start();};
+        QObject::connect(list->model(),&QAbstractItemModel::rowsInserted,later,soon);
+        QObject::connect(list->model(),&QAbstractItemModel::rowsRemoved,later,soon);
+        QObject::connect(list->model(),&QAbstractItemModel::dataChanged,later,soon);
+        draw();
+    };
+    redraw(queue,drawQueue);redraw(files,drawTracks);
+    connect(search,&QLineEdit::textChanged,box,drawTracks);
+    auto showTrack=[=](){
+        auto *d=player->decoder;
+        const bool live=d&&obs_source_active(player->target),paused=d&&obs_source_media_get_state(d)==OBS_MEDIA_STATE_PAUSED;
+        auto name=StudioMusic::split(d?player->title:QString());
+        if(const auto dash=name.second.indexOf(QStringLiteral(" - "));name.first.isEmpty()&&dash>0)name={name.second.left(dash),name.second.mid(dash+3)};
+        heading->setText(name.second.isEmpty()?QStringLiteral("Нет трека"):name.second);
+        artist->setText(name.first);artist->setVisible(!name.first.isEmpty());
+        const auto viewer=d?player->property("viewer").toString():QString();
+        owner->setText(QStringLiteral("Заказ от ")+viewer);owner->setVisible(!viewer.isEmpty());
+        badge->setText(!d?QStringLiteral("Тишина"):paused?QStringLiteral("Пауза"):live?QStringLiteral("Сейчас играет"):QStringLiteral("Вне сцены"));
+        StudioMusic::look(badge,"quiet",!live||paused);
+        playKey->setText(!d?QStringLiteral("▶  Играть"):paused?QStringLiteral("▶  Продолжить"):QStringLiteral("⏸  Пауза"));
+        skipKey->setEnabled(d||queue->count());stopKey->setEnabled(d);
+        const auto duration=d?obs_source_media_get_duration(d):0;
+        bar->setEnabled(duration>0);
+        if(bar->isSliderDown())return;
+        const auto at=duration>0?obs_source_media_get_time(d):0;
+        bar->setValue(duration>0?int(1000*at/duration):0);
+        auto stamp=[](int64_t ms){const auto n=ms/1000;return QString("%1:%2").arg(n/60).arg(n%60,2,10,QChar('0'));};
+        clock->setText(duration>0?stamp(at)+" / "+stamp(duration):QStringLiteral("— / —"));
+    };
+    auto *timer=new QTimer(box);
+    connect(timer,&QTimer::timeout,box,[player,next,say,finish,showTrack](){
+        if(player->audible.load())finish();
+        if(auto *d=player->decoder){
+            const auto state=obs_source_media_get_state(d);
+            if(obs_source_removed(player->target)||state==OBS_MEDIA_STATE_ERROR){
+                finish();player->stop();say(QStringLiteral("Проверьте источник и аудиофайл"));
+            }else if(state==OBS_MEDIA_STATE_ENDED)next();
+        }
+        showTrack();
     });
     timer->start(350);
-    auto *enabled=new QCheckBox(QStringLiteral("Заказы за баллы Twitch"),box);
-    auto *reward=new QLineEdit(musicPrefs->value("library/reward").toString(),box);
-    reward->setPlaceholderText(QStringLiteral("Точное название награды"));
-    auto *notice=new QLabel(QStringLiteral("Включи заказы и заново авторизуй автоматизацию Twitch. Для старых наград возврат и подтверждение вручную."),box);
-    notice->setTextFormat(Qt::PlainText);notice->setWordWrap(true);
-    layout->addWidget(enabled);layout->addWidget(reward);layout->addWidget(notice);
+    auto *orders=views.at(2);auto *ordersLayout=qobject_cast<QVBoxLayout *>(orders->layout());
+    auto *rewardCard=StudioMusic::card(ordersLayout,orders);
+    rewardCard->addWidget(StudioMusic::label(QStringLiteral("Заказы за баллы Twitch"),"MusicHead",orders));
+    auto *notice=StudioMusic::label(QStringLiteral("Включите заказы и заново авторизуйте автоматизацию Twitch. Для старых наград возврат и подтверждение вручную."),"MusicMuted",orders,true);
+    rewardCard->addWidget(notice);
+    auto *enabled=new QCheckBox(QStringLiteral("Принимать заказы"),orders);rewardCard->addWidget(enabled);
+    auto *manage=new QCheckBox(QStringLiteral("Автовозврат для награды Studio"),orders);rewardCard->addWidget(manage);
+    auto *rewardRow=new QHBoxLayout;rewardCard->addLayout(rewardRow);
+    auto *reward=new QLineEdit(musicPrefs->value("library/reward").toString(),orders);
+    reward->setPlaceholderText(QStringLiteral("Точное название награды"));rewardRow->addWidget(reward,1);
     enabled->setChecked(StudioEngine::automation().prefs.value("music/readRewards",false).toBool());
     connect(enabled,&QCheckBox::toggled,box,[](bool on){StudioEngine::automation().prefs.setValue("music/readRewards",on);});
     connect(reward,&QLineEdit::textChanged,box,[musicPrefs](QString text){musicPrefs->setValue("library/reward",text.trimmed());});
-    auto *manage=new QCheckBox(QStringLiteral("Автовозврат для награды Studio"),box);
     manage->setChecked(StudioEngine::automation().prefs.value("music/manage",false).toBool());
-    layout->addWidget(manage);
     connect(manage,&QCheckBox::toggled,box,[](bool on){StudioEngine::automation().prefs.setValue("music/manage",on);});
-    button(layout,QStringLiteral("Создать награду Twitch…"),[box,reward,enabled,manage,notice](){
+    button(rewardRow,QStringLiteral("Создать награду…"),"main",[box,reward,enabled,manage,notice](){
         auto &runtime=StudioEngine::automation();
         if(!enabled->isChecked()||!manage->isChecked()||!runtime.grants.contains("channel:manage:redemptions")){
             notice->setText(QStringLiteral("Включите заказы и автовозврат, затем заново авторизуйте автоматизацию Twitch."));return;
@@ -160,23 +289,37 @@
         int cost=QInputDialog::getInt(box,"Twitch",QStringLiteral("Создать награду «%1». Цена в баллах").arg(title),100,1,1000000,1,&ok);
         if(ok)runtime.call("musicCreate",{{"text",title},{"cost",cost}});
     });
-    auto *blocked=new QLineEdit(musicPrefs->value("library/blocked").toString(),box);
-    blocked->setPlaceholderText(QStringLiteral("Заблокированные логины через запятую"));
-    layout->addWidget(blocked);
+    auto *limitCard=StudioMusic::card(ordersLayout,orders);
+    limitCard->addWidget(StudioMusic::label(QStringLiteral("Ограничения"),"MusicHead",orders));
+    auto *limits=new QFormLayout;limitCard->addLayout(limits);
+    limits->setVerticalSpacing(8);limits->setHorizontalSpacing(20);limits->setRowWrapPolicy(QFormLayout::WrapLongRows);limits->setFieldGrowthPolicy(QFormLayout::ExpandingFieldsGrow);
+    auto *blocked=new QLineEdit(musicPrefs->value("library/blocked").toString(),orders);
+    blocked->setPlaceholderText(QStringLiteral("Логины через запятую"));
     connect(blocked,&QLineEdit::textChanged,box,[musicPrefs](QString v){musicPrefs->setValue("library/blocked",v);});
-    auto *limits=new QFormLayout;layout->addLayout(limits);
     auto limit=[limits,box,musicPrefs](QString key,QString label,int initial,int maximum){
-        auto *spin=new QSpinBox(box);spin->setRange(1,maximum);
+        auto *spin=new QSpinBox(box);spin->setRange(1,maximum);spin->setFixedWidth(150);
         spin->setValue(musicPrefs->value(key,initial).toInt());limits->addRow(label,spin);
         QObject::connect(spin,&QSpinBox::valueChanged,box,[musicPrefs,key](int n){musicPrefs->setValue(key,n);});
         return spin;
     };
     auto *capacity=limit("library/capacity",QStringLiteral("Заказов в очереди"),100,100);
     auto *perViewer=limit("library/perViewer",QStringLiteral("От одного зрителя"),3,100);
-    auto *history=new QListWidget(box);history->setMinimumHeight(88);layout->addWidget(history);
-    auto logOrder=[history](QString line){
-        history->insertItem(0,QTime::currentTime().toString("HH:mm")+" • "+line);
-        if(history->count()>100)delete history->takeItem(100);
+    limits->addRow(QStringLiteral("Не принимать от"),blocked);
+    ordersLayout->addStretch(1);
+    auto *logStack=StudioMusic::card(qobject_cast<QVBoxLayout *>(views.at(1)->layout()),views.at(1));
+    logStack->addWidget(StudioMusic::label(QStringLiteral("История заказов"),"MusicHead",views.at(1)));
+    logStack->addWidget(StudioMusic::label(QStringLiteral("С момента запуска Studio."),"MusicMuted",views.at(1)));
+    auto *logView=StudioMusic::list(views.at(1));logView->setObjectName("StudioLibraryLog");logStack->addWidget(logView);
+    qobject_cast<QVBoxLayout *>(views.at(1)->layout())->addStretch(1);
+    auto logRows=std::make_shared<QList<StudioMusic::Row>>();
+    auto drawLog=[logView,logRows](){
+        StudioMusic::fill(logView,*logRows,620,QStringLiteral("Заказов ещё не было"),[](const StudioMusic::Row &)->QList<StudioMusic::Key>{return {};});
+    };
+    drawLog();
+    auto logOrder=[logRows,drawLog](QString line){
+        logRows->prepend({QUuid::createUuid().toString(QUuid::WithoutBraces),{},line,QTime::currentTime().toString("HH:mm")});
+        if(logRows->size()>100)logRows->removeLast();
+        drawLog();
     };
     StudioEngine::automation().musicRequest=[providerBox,files,enabled,reward,enqueue,notice,manage,musicPrefs,
         blocked,capacity,perViewer,queue,logOrder,settle](QJsonObject m){
@@ -215,7 +358,7 @@
             logOrder(m["tag"].toString()+" • "+reason+(automatic?QString():QStringLiteral(" • возврат вручную")));
             settle(m,true);return;
         }
-        enqueue(matches.first(),viewer);
+        enqueue(matches.first()->data(Qt::UserRole).toString(),viewer);
         queue->item(queue->count()-1)->setData(Qt::UserRole+1,QVariant::fromValue(m));
         logOrder(m["tag"].toString()+(automatic?QStringLiteral(" • в очереди"):QStringLiteral(" • подтверждение вручную")));
     };
