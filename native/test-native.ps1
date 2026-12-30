@@ -14,7 +14,7 @@ $env:APPDATA="$env:RUNNER_TEMP/empty-obs"
 $bin="$app/bin/64bit"
 $p=Start-Process "$bin/obs64.exe" -WorkingDirectory $bin -ArgumentList '--portable --disable-updater --disable-shutdown-check' -PassThru
 try {
-    for ($i=0; $i -lt 55; ++$i) {
+    for ($i=0; $i -lt 75; ++$i) {
         Start-Sleep 1
         $log=Get-ChildItem "$app/config/obs-studio/logs" -Filter '*.txt' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1
         if ($p.HasExited) {break}

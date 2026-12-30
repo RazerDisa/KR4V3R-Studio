@@ -153,7 +153,8 @@ if(qEnvironmentVariable("KR4V3R_UI_CHECK")=="1"){
         }
     }
     // Every look on the real window: the menu entry works, the rail moves to its side, no long freeze.
-    QTimer::singleShot(29700,this,[this,rail](){
+    // Last of all checks: it takes seconds and must not overlap the ones that click and minimize.
+    QTimer::singleShot(41000,this,[this,rail](){
         const auto before=StudioLook::current();
         bool good=true;
         for(const QString &name:QStringList{"Carbon","Minimal","Aurora"}){
