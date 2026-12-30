@@ -355,7 +355,7 @@ auto *settingsPage=musicPages.at(4);
 auto *settingsLayout=qobject_cast<QVBoxLayout *>(settingsPage->layout());
 auto *linkCard=StudioMusic::card(settingsLayout,settingsPage);
 linkCard->addWidget(StudioMusic::label(QStringLiteral("Подключение к серверу"),"MusicHead",settingsPage));
-linkCard->addWidget(StudioMusic::label(QStringLiteral("Адрес вашего сервера KR4V3R Music. Studio откроет страницу, на которой выдаётся ключ."),"MusicMuted",settingsPage,true));
+linkCard->addWidget(StudioMusic::label(QStringLiteral("Адрес вашего сервера KR4V3R Music, тот же, что и раньше. В браузере откроется страница: войдите через Twitch и нажмите «Подключить»."),"MusicMuted",settingsPage,true));
 auto *pairMusic=StudioMusic::button(QStringLiteral("Подключить"),"main",settingsPage);
 auto *forgetMusic=StudioMusic::button(QStringLiteral("Отключить на этом ПК"),"danger",settingsPage);
 auto *endpointMusic=new QLineEdit(settingsPage);
@@ -365,14 +365,29 @@ auto *pairRow=new QHBoxLayout;linkCard->addLayout(pairRow);
 pairRow->addWidget(endpointMusic,1);pairRow->addWidget(pairMusic);pairRow->addWidget(forgetMusic);
 auto *connectNow=StudioMusic::button(QStringLiteral("Подключить сервер музыки"),"main",remoteMusic);
 remoteLayout->insertWidget(2,connectNow,0,Qt::AlignLeft);
-connect(connectNow,&QPushButton::clicked,remoteMusic,[musicTabs,endpointMusic](){musicTabs->button(4)->click();endpointMusic->setFocus();});
+// The address is taken from the old panel or from the player that is already on a scene.
+auto findMusicHost=[this]()->QString{
+    const int index=extraBrowserDockNames.indexOf(QStringLiteral("KR4V3R Music"));
+    if(index>=0&&index<extraBrowserDockTargets.size())return extraBrowserDockTargets.at(index);
+    QString found;
+    obs_enum_sources([](void *out,obs_source_t *src){
+        if(QByteArray(obs_source_get_unversioned_id(src))!="browser_source")return true;
+        OBSDataAutoRelease cfg=obs_source_get_settings(src);
+        const QUrl url(QString::fromUtf8(obs_data_get_string(cfg,"url")));
+        if(url.scheme()!="https"||url.path()!="/overlay.html"||!QUrlQuery(url).hasQueryItem("key"))return true;
+        *static_cast<QString *>(out)=url.toString();return false;
+    },&found);
+    return found;
+};
 auto *tokenMusic=new QLineEdit(remoteMusic);
 tokenMusic->setEchoMode(QLineEdit::Password);
 tokenMusic->hide();
 auto queueHost=[](QString text){
-    QUrl u(text.trimmed(),QUrl::StrictMode);
-    if(!u.isValid()||u.scheme()!="https"||u.host().isEmpty()||!u.userInfo().isEmpty()||u.hasQuery()||u.hasFragment()||(!u.path().isEmpty()&&u.path()!="/"))return QString();
-    u.setPath(QString());return u.toString();
+    // Any link of the server will do: the panel, the player or just the name. Only the address is kept.
+    text=text.trimmed();if(!text.isEmpty()&&!text.contains("://"))text.prepend("https://");
+    const QUrl u(text,QUrl::StrictMode);
+    if(!u.isValid()||u.scheme()!="https"||u.host().isEmpty()||!u.userInfo().isEmpty())return QString();
+    return u.adjusted(QUrl::RemovePath|QUrl::RemoveQuery|QUrl::RemoveFragment).toString();
 };
 auto musicCredential=[](QString host,QString action,QByteArray value=QByteArray())->QByteArray{
     if(host.isEmpty())return {};
@@ -408,6 +423,8 @@ attachMusic(storedMusicHost,musicCredential(storedMusicHost,"read"));
 auto submitMusic=[this,remoteMusic,musicStatus,songList,songQuery,playlistQuery,musicTabs,networkMusic,renderQueue,tokenMusic,songSeek](QString op,QJsonObject extra=QJsonObject()){
     if(remoteMusic->property("pending").toBool()){if(op!="state"){musicStatus->setText(QStringLiteral("Дождитесь ответа сервера и повторите действие"));musicStatus->show();}return;}
     if(op=="state"&&extra.isEmpty()&&songSeek->isSliderDown())return;
+    // The code for the browser stays on screen until the server is connected.
+    if(op=="state"&&!remoteMusic->property("pairSecret").toString().isEmpty())return;
     if(op!="state"&&!remoteMusic->property("synced").toBool()){musicStatus->setText(QStringLiteral("Нет связи с музыкальным сервером."));musicStatus->show();return;}
     auto *typed=op=="playlist"?playlistQuery:songQuery;
     if((op=="add"||op=="playlist")&&typed->text().trimmed().isEmpty()){typed->setFocus();return;}
@@ -442,13 +459,13 @@ auto submitMusic=[this,remoteMusic,musicStatus,songList,songQuery,playlistQuery,
             const auto response=QJsonDocument::fromJson(reply->readAll()).object();
             if(auto *details=remoteMusic->findChild<QAction *>("StudioMusicDetails")){
                 auto shown=response;
-                if(http!=200&&!shown.contains("error"))shown["error"]=http==401?QStringLiteral("Ключ Studio отозван. Подключите сервер заново."):QStringLiteral("Музыкальный сервер не отвечает");
+                if(http!=200&&!shown.contains("error"))shown["error"]=http==401?QStringLiteral("Подключение отозвано. Подключите сервер заново."):QStringLiteral("Музыкальный сервер не отвечает");
                 details->setData(QJsonDocument(shown).toJson(QJsonDocument::Compact));details->trigger();
             }
             // A rejected action is not a lost connection: the queue stays on screen.
             if((http==400||http==200)&&response.contains("error")){musicStatus->setText(response.value("error").toString().left(160));musicStatus->show();return;}
             if(http!=200||!response.value("items").isArray()){
-                renderQueue(QJsonObject{{"error",http==401?QStringLiteral("Проверьте ключ Studio. Отключите и подключите сервер заново."):response.value("error").toString(QStringLiteral("Сервер не отвечает или не поддерживает прямое подключение"))}});return;
+                renderQueue(QJsonObject{{"error",http==401?QStringLiteral("Подключение устарело. Нажмите «Отключить», затем «Подключить»."):response.value("error").toString(QStringLiteral("Сервер не отвечает или не поддерживает прямое подключение"))}});return;
             }
             if(sent)sent->clear();
             renderQueue(response);
@@ -457,7 +474,8 @@ auto submitMusic=[this,remoteMusic,musicStatus,songList,songQuery,playlistQuery,
     if(qApp->property("studioNoBrowser").toBool())return;
     const auto index=extraBrowserDockNames.indexOf(QStringLiteral("KR4V3R Music"));
     if(index<0||index>=extraBrowserDocks.size()||index>=extraBrowserDockTargets.size()){
-        musicStatus->setText(QStringLiteral("Сначала подключите панель KR4V3R Music."));return;
+        if(op!="state")musicStatus->setText(QStringLiteral("Подключите сервер музыки: вкладка «Настройки»."));
+        return;
     }
     const QUrl origin(extraBrowserDockTargets.at(index));
     auto *cmd=extraBrowserDocks[index]->findChild<QAction *>("kr4PlayerRequest");
@@ -469,23 +487,84 @@ auto submitMusic=[this,remoteMusic,musicStatus,songList,songQuery,playlistQuery,
     if(op!="state")musicStatus->setText(QStringLiteral("Ожидание ответа музыкального сервера…"));
 };
 
-connect(pairMusic,&QPushButton::clicked,remoteMusic,[=](){
-    const auto host=queueHost(endpointMusic->text());
-    if(host.isEmpty()){musicStatus->setText(QStringLiteral("Нужен адрес HTTPS без пути и параметров"));return;}
+auto acceptMusicKey=[=](QString host,QByteArray token){
+    if(musicCredential(host,"save",token).isEmpty()){musicStatus->setText(QStringLiteral("Windows не сохранила ключ"));musicStatus->show();return;}
+    endpointMusic->setText(host);musicPrefs->setValue("queueHost",host);
+    attachMusic(host,token);submitMusic("state");musicTabs->button(0)->click();
+};
+// A server without one-button pairing still gives a key on its page.
+auto pairByHand=[=](QString host){
     QDesktopServices::openUrl(QUrl(host+"/studio"));
     bool ok=false;
-    const auto token=QInputDialog::getText(remoteMusic,QStringLiteral("Подключение очереди"),QStringLiteral("Выдайте ключ на %1/studio и вставьте его сюда").arg(host),QLineEdit::Password,{},&ok).trimmed();
+    const auto token=QInputDialog::getText(remoteMusic,QStringLiteral("Подключение музыки"),QStringLiteral("Сервер старой версии. Выдайте ключ на %1/studio и вставьте его сюда").arg(host),QLineEdit::Password,{},&ok).trimmed();
     if(!ok)return;
-    if(!QRegularExpression("^[0-9a-f]{64}$").match(token).hasMatch()){musicStatus->setText(QStringLiteral("Нужен ключ очереди из раздела Studio"));return;}
-    if(musicCredential(host,"save",token.toLatin1()).isEmpty()){musicStatus->setText(QStringLiteral("Windows не сохранила ключ"));return;}
-    endpointMusic->setText(host);musicPrefs->setValue("queueHost",host);
-    attachMusic(host,token.toLatin1());submitMusic("state");musicTabs->button(0)->click();
+    if(!QRegularExpression("^[0-9a-f]{64}$").match(token).hasMatch()){musicStatus->setText(QStringLiteral("Нужен ключ из раздела Studio"));musicStatus->show();return;}
+    acceptMusicKey(host,token.toLatin1());
+};
+// The browser gets only the hash of the secret. The key comes back to the owner of the secret, once.
+auto *pairWait=new QTimer(remoteMusic);pairWait->setSingleShot(true);
+auto stopPairing=[=](QString text){
+    pairWait->stop();
+    for(const char *name:{"pairSecret","pairHost","pairOpened"})remoteMusic->setProperty(name,QVariant());
+    pairMusic->setText(QStringLiteral("Подключить"));endpointMusic->setEnabled(true);connectNow->show();
+    musicStatus->setText(text);musicStatus->show();
+};
+connect(pairWait,&QTimer::timeout,remoteMusic,[=](){
+    const auto secret=remoteMusic->property("pairSecret").toString(),host=remoteMusic->property("pairHost").toString();
+    if(secret.isEmpty())return;
+    QNetworkRequest req{QUrl(host+"/studio/claim")};
+    req.setAttribute(QNetworkRequest::RedirectPolicyAttribute,QNetworkRequest::ManualRedirectPolicy);
+    req.setHeader(QNetworkRequest::ContentTypeHeader,"application/json");
+    req.setTransferTimeout(15000);
+    auto *reply=networkMusic->post(req,QJsonDocument(QJsonObject{{"secret",secret}}).toJson(QJsonDocument::Compact));
+    connect(reply,&QNetworkReply::finished,remoteMusic,[=](){
+        reply->deleteLater();
+        if(remoteMusic->property("pairSecret").toString()!=secret)return;
+        const int http=reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        const auto answer=QJsonDocument::fromJson(reply->read(4096)).object();
+        const auto opened=remoteMusic->property("pairOpened").toLongLong(),now=QDateTime::currentMSecsSinceEpoch();
+        const auto key=answer.value("key").toString();
+        if(http==200&&QRegularExpression("^[0-9a-f]{64}$").match(key).hasMatch()){
+            stopPairing(QStringLiteral("Подключено"));acceptMusicKey(host,key.toLatin1());return;
+        }
+        if(!opened){
+            if(!http){stopPairing(QStringLiteral("Сервер не отвечает. Проверьте адрес и интернет."));return;}
+            if(http!=202){
+                stopPairing(QStringLiteral("Сервер музыки нужно обновить"));
+                if(http==302||http==404)pairByHand(host);
+                return;
+            }
+            const auto code=QString::fromLatin1(QCryptographicHash::hash(secret.toLatin1(),QCryptographicHash::Sha256).toHex());
+            remoteMusic->setProperty("pairOpened",now);
+            musicStatus->setText(QStringLiteral("Нажмите «Подключить» в браузере. Код: %1").arg((code.left(3)+"-"+code.mid(3,3)).toUpper()));musicStatus->show();
+            QDesktopServices::openUrl(QUrl(host+"/studio/connect?code="+code));
+        }else if(now-opened>600000){stopPairing(QStringLiteral("Время вышло. Нажмите «Подключить» ещё раз."));return;}
+        else if(http==403){stopPairing(QStringLiteral("Для этого аккаунта на сервере нет канала"));return;}
+        pairWait->start(2000);
+    });
+});
+connect(pairMusic,&QPushButton::clicked,remoteMusic,[=](){
+    if(!remoteMusic->property("pairSecret").toString().isEmpty()){stopPairing(QStringLiteral("Подключение отменено"));return;}
+    if(endpointMusic->text().trimmed().isEmpty())endpointMusic->setText(queueHost(findMusicHost()));
+    const auto host=queueHost(endpointMusic->text());
+    if(host.isEmpty()){musicStatus->setText(QStringLiteral("Укажите адрес сервера, например https://music.example"));musicStatus->show();endpointMusic->setFocus();return;}
+    endpointMusic->setText(host);
+    quint32 raw[8];QRandomGenerator::system()->fillRange(raw);
+    remoteMusic->setProperty("pairHost",host);
+    remoteMusic->setProperty("pairSecret",QString::fromLatin1(QByteArray(reinterpret_cast<const char *>(raw),sizeof raw).toHex()));
+    endpointMusic->setEnabled(false);pairMusic->setText(QStringLiteral("Отменить"));connectNow->hide();
+    musicStatus->setText(QStringLiteral("Связь с сервером…"));musicStatus->show();
+    pairWait->start(0);
+});
+connect(connectNow,&QPushButton::clicked,remoteMusic,[=](){
+    musicTabs->button(4)->click();
+    if(remoteMusic->property("pairSecret").toString().isEmpty())pairMusic->click();
 });
 connect(forgetMusic,&QPushButton::clicked,remoteMusic,[=](){
     if(remoteMusic->property("pending").toBool())return;
     musicCredential(remoteMusic->property("host").toString(),"delete");
     musicPrefs->remove("queueHost");attachMusic({},{});
-    musicStatus->setText(QStringLiteral("Чтобы отозвать ключ на сервере, откройте /studio и нажмите «Отключить Studio»."));
+    musicStatus->setText(QStringLiteral("Музыка отключена на этом ПК"));
 });
 *musicSend=[submitMusic](QString op,QJsonObject extra){submitMusic(op,extra);};
 auto musicButton=[&](QLayout *into,QString op,QString title,const char *kind){

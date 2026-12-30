@@ -17,7 +17,7 @@
     box->setWindowTitle(QStringLiteral("Обновления KR4V3R Studio"));
     box->resize(580,420);
     auto *column=new QVBoxLayout(box);
-    auto *info=new QLabel(QStringLiteral("Установлена версия 0.8.12"),box);
+    auto *info=new QLabel(QStringLiteral("Установлена версия 0.8.13"),box);
     info->setWordWrap(true);
     info->setTextFormat(Qt::PlainText);
     auto *automatic=new QCheckBox(QStringLiteral("Проверять обновления Studio при запуске"),box);
@@ -97,7 +97,7 @@
         const auto file=data.value("name").toString();
         const bool download=job->property("download").toBool();
         refresh();
-        if(code||exitState!=QProcess::NormalExit||!error.isEmpty()||data.value("current").toString()!="0.8.12"){
+        if(code||exitState!=QProcess::NormalExit||!error.isEmpty()||data.value("current").toString()!="0.8.13"){
             job->setProperty("tag",QVariant());refresh();
             info->setText(error=="rate"?QStringLiteral("Превышен лимит запросов GitHub.") : error=="access"?QStringLiteral("GitHub не предоставил доступ к релизам Studio."):
                 error=="integrity"||error=="format"?QStringLiteral("Не удалось проверить установщик. Установка отменена."):
@@ -114,11 +114,11 @@
             return;
         }
         if(tag.isEmpty()){
-            info->setText(QStringLiteral("У вас актуальная версия Studio 0.8.12"));return;
+            info->setText(QStringLiteral("У вас актуальная версия Studio 0.8.13"));return;
         }
         if(!download){
             job->setProperty("tag",tag);job->setProperty("digest",digest);
-            info->setText(QStringLiteral("Доступна KR4V3R Studio %1   •   Установлена 0.8.12   •   %2 МБ").arg(tag).arg(data.value("size").toInt()/1048576));
+            info->setText(QStringLiteral("Доступна KR4V3R Studio %1   •   Установлена 0.8.13   •   %2 МБ").arg(tag).arg(data.value("size").toInt()/1048576));
             notes->setPlainText(data.value("notes").toString());
             if(!installed)notes->appendPlainText(QStringLiteral("\nПортативная версия. Скачайте ZIP со страницы релиза и распакуйте в отдельную папку, сохранив config.\nhttps://github.com/RazerDisa/KR4V3R-Studio/releases/tag/")+tag);
             if(job->property("background").toBool()&&!blocked()&&!isMinimized()&&!QApplication::activeModalWidget())box->show();
