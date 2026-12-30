@@ -36,6 +36,8 @@ QWidget#StudioMusicBody QPushButton[look="tab"]{padding:9px 2px;background:trans
 QWidget#StudioMusicBody QPushButton[look="tab"]:hover{background:#18232a;color:#ffffff;}
 QWidget#StudioMusicBody QPushButton:checked{background:#1b423d;border-color:#1b423d;color:#4cecc8;}
 QWidget#StudioMusicBody QPushButton[look="row"]{padding:0;border-radius:7px;font-size:14px;}
+QWidget#StudioMusicBody QPushButton[look="heart"]{padding:0;border-radius:7px;font-size:15px;color:#ff9ecb;}
+QWidget#StudioMusicBody QPushButton[look="heart"][on="true"]{background:#56304a;border-color:#7e4168;color:#ff6fb3;}
 QWidget#StudioMusicBody QPushButton[look="left"]{text-align:left;}
 QWidget#StudioMusicBody QPushButton[look="leftMain"]{text-align:left;background:#4cecc8;border-color:#4cecc8;color:#07211c;}
 QWidget#StudioMusicBody QPushButton[look="leftMain"]:hover{background:#80f5da;}
@@ -134,13 +136,13 @@ static QPair<QString,QString> split(const QString &full){
     const auto at=full.indexOf(QStringLiteral(" — "));
     return at<0?QPair<QString,QString>{QString(),full}:QPair<QString,QString>{full.left(at),full.mid(at+3)};
 }
-struct Key {QString text,tip;std::function<void()> run;};
-struct Row {QString id,type,title,note;bool active=false;};
+struct Key {QString text,tip;std::function<void()> run;const char *look="row";bool on=false;};
+struct Row {QString id,type,title,note;bool active=false,liked=false;};
 static void grow(QListWidget *list,int most){list->setFixedHeight(qBound(46,list->count()*50+6,most));}
 // Fills a list with rows. Rows that did not change stay as they are: a click is never lost to a refresh.
 static void fill(QListWidget *list,const QList<Row> &rows,int most,const QString &empty,const std::function<QList<Key>(const Row &)> &keys){
     QString mark=empty;
-    for(const auto &row:rows)mark+=QStringList{QString(),row.id,row.type,row.title,row.note,row.active?"1":"0"}.join(QChar(1));
+    for(const auto &row:rows)mark+=QStringList{QString(),row.id,row.type,row.title,row.note,row.active?"1":"0",row.liked?"1":"0"}.join(QChar(1));
     if(list->property("mark").toString()==mark)return;
     list->setProperty("mark",mark);
     const auto chosen=list->currentItem()?list->currentItem()->data(Qt::UserRole).toString():QString();
@@ -158,7 +160,7 @@ static void fill(QListWidget *list,const QList<Row> &rows,int most,const QString
         if(!row.note.isEmpty()){auto *note=new Line(row.note,box);note->setObjectName("MusicMuted");words->addWidget(note);}
         for(const auto &key:keys(row)){
             const bool word=key.text.size()>3;
-            auto *btn=button(key.text,word?"danger":"row",box);if(!word)btn->setFixedSize(32,30);btn->setToolTip(key.tip);btn->setAccessibleName(key.tip);line->addWidget(btn);
+            auto *btn=button(key.text,word?"danger":key.look,box);btn->setProperty("on",key.on);if(!word)btn->setFixedSize(32,30);btn->setToolTip(key.tip);btn->setAccessibleName(key.tip);line->addWidget(btn);
             // The answer of the server may rebuild this very row: run after the click is over.
             QObject::connect(btn,&QPushButton::clicked,list,[list,run=key.run](){QTimer::singleShot(0,list,run);});
         }

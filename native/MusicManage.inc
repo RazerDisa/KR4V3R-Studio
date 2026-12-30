@@ -118,13 +118,19 @@ connect(musicDetails,&QAction::triggered,remoteMusic,[=](){
     manageEnabled(true);
     auto rows=[musicViewer](const QJsonArray &source,const char *key){
         QList<StudioMusic::Row> out;
-        for(const auto entry:source){const auto r=entry.toObject();out.append({r.value(QLatin1String(key)).toString(),r.contains("type")?r.value("type").toString():musicViewer(r),r.value("title").toString(),r.value("user").toString()});}
+        for(const auto entry:source){const auto r=entry.toObject();out.append({r.value(QLatin1String(key)).toString(),r.contains("type")?r.value("type").toString():musicViewer(r),r.value("title").toString(),r.value("user").toString(),false,r.value("liked").toBool()});}
         return out;
     };
-    StudioMusic::fill(historyList,rows(details.value("history").toArray(),"uid"),620,QStringLiteral("Пока ничего не играло"),[=](const StudioMusic::Row &row)->QList<StudioMusic::Key>{
+    const auto played=details.value("history").toArray();
+    // An older server cannot like a song that has already been played.
+    const bool hearts=!played.isEmpty()&&played.first().toObject().contains("liked");
+    StudioMusic::fill(historyList,rows(played,"uid"),620,QStringLiteral("Пока ничего не играло"),[=](const StudioMusic::Row &row)->QList<StudioMusic::Key>{
         const auto uid=row.id;
-        return {{QStringLiteral("⏭"),QStringLiteral("Играть следующим"),[=](){submitMusic("enqueueHistory",{{"item",uid},{"next",true}});}},{QStringLiteral("＋"),QStringLiteral("В конец очереди"),[=](){submitMusic("enqueueHistory",{{"item",uid}});}},
-            {QStringLiteral("⭐"),QStringLiteral("Сделать стартовым"),[=](){submitMusic("startSet",{{"item",uid}});}},{QStringLiteral("🚫"),QStringLiteral("Забанить"),[openBan,row](){openBan(row.id,row.title,row.type);}}};
+        QList<StudioMusic::Key> keys{{QStringLiteral("⏭"),QStringLiteral("Играть следующим"),[=](){submitMusic("enqueueHistory",{{"item",uid},{"next",true}});}},
+            {QStringLiteral("＋"),QStringLiteral("В конец очереди"),[=](){submitMusic("enqueueHistory",{{"item",uid}});}},
+            {QStringLiteral("⭐"),QStringLiteral("Сделать стартовым"),[=](){submitMusic("startSet",{{"item",uid}});}}};
+        if(hearts)keys.append({QStringLiteral("♥"),row.liked?QStringLiteral("Уже в понравившихся"):QStringLiteral("В понравившиеся"),[=](){submitMusic("likeHistory",{{"item",uid}});},"heart",row.liked});
+        keys.append({QStringLiteral("🚫"),QStringLiteral("Забанить"),[openBan,row](){openBan(row.id,row.title,row.type);}});return keys;
     });
     StudioMusic::fill(likedList,rows(details.value("liked").toArray(),"key"),420,QStringLiteral("Нажмите «Нравится», и трек появится здесь"),[=](const StudioMusic::Row &row)->QList<StudioMusic::Key>{
         const auto key=row.id;
