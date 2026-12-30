@@ -127,7 +127,7 @@ if(qEnvironmentVariable("KR4V3R_UI_CHECK")=="1"){
                 StudioNative::feed().publish("timers",sample.run("timers"));StudioNative::feed().publish("goals",reached);
                 obs_enter_graphics();
                 board.paint(QDateTime::currentMSecsSinceEpoch());
-                const bool drawn=board.texture&&gs_texture_get_height(board.texture)==board.height;
+                const bool drawn=board.texture&&gs_texture_get_height(board.texture)==board.areaHeight;
                 if(board.texture)gs_texture_destroy(board.texture);
                 obs_leave_graphics();
                 StudioEngine::counters().run("timers");StudioEngine::counters().run("goals");

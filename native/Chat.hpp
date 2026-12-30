@@ -284,6 +284,7 @@ public:
 struct Layer final:StudioNative::Painted,StudioNative::Sizable {
     static constexpr QSize least{200,100},most{1920,2160};
     QSize drawn;
+    Layer(){areaWidth=420;areaHeight=720;}
     void resized() override {next=0;}
     int seen=-1;
     qint64 expiry=0;

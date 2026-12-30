@@ -162,6 +162,7 @@ struct Display final:Painted,Sizable {
     QString over;
     QString previous;
     static constexpr QSize least{160,36},most{3840,720};
+    Display(){areaWidth=800;areaHeight=144;}
     void resized() override {next=0;}
     void configure(obs_data_t *cfg){
         std::lock_guard<std::mutex> lock(guard);
@@ -240,6 +241,7 @@ struct Display final:Painted,Sizable {
 struct Board final:Painted,Sizable {
     static constexpr int most=12,gap=12;
     static constexpr QSize leastArea{160,36},mostArea{3840,720};
+    Board(){areaWidth=800;areaHeight=144;}
     bool timers=true,goals=true,counters=true,idle=false,title=true,hide=false;
     QColor accent;
     int opacity=85;
