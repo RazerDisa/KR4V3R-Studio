@@ -316,7 +316,7 @@ auto openNativeSection=[this,openPage,studioOverlay](QProcess *worker,QString ke
                 auto act=entry.toObject();
                 auto op=act.value("key").toString();
                 auto *btn=new QPushButton(act.value("label").toString(),frame);
-                const bool confirm=op=="manual"||op=="remove"||op=="delete"||op=="clear"||op=="reset"||op=="forget"||op=="removeManual"||op=="designRemove"||op=="commandDelete"||op=="timerDelete"||op=="rewardDelete"||op=="momentDelete"||op=="momentsClear"||op=="unfollowsClear"||op=="ban"||op=="pollCancel"||op=="predictionCancel"||op=="predictionResolve";
+                const bool confirm=op=="manual"||op=="remove"||op=="delete"||op=="clear"||op=="reset"||op=="forget"||op=="removeManual"||op=="designRemove"||op=="commandDelete"||op=="timerDelete"||op=="rewardDelete"||op=="voiceDelete"||op=="forgetAzure"||op=="momentDelete"||op=="momentsClear"||op=="unfollowsClear"||op=="ban"||op=="pollCancel"||op=="predictionCancel"||op=="predictionResolve";
                 if(confirm)btn->setObjectName("NativeRemove");
                 else if(!i)btn->setObjectName("NativePrimary");
                 actions->addWidget(btn,i/3,i%3);++i;

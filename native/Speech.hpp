@@ -30,7 +30,7 @@ static QStringList voices(const QString &wanted={},ISpVoice *speaker=nullptr){
     }
     return names;
 }
-static QByteArray pcm(const QString &text,const QString &voice,int seconds,int volume){
+static QByteArray pcm(const QString &text,const QString &voice,int seconds,int volume,int rate=0){
     Apartment com;
     ComPtr<ISpVoice> speaker;
     ComPtr<ISpStream> stream;
@@ -42,6 +42,7 @@ static QByteArray pcm(const QString &text,const QString &voice,int seconds,int v
        FAILED(stream->SetBaseStream(memory.Get(),SPDFID_WaveFormatEx,&fmt))||
        FAILED(speaker->SetOutput(stream.Get(),FALSE)))return {};
     voices(voice,speaker.Get());
+    if(rate)speaker->SetRate(qBound(-10,rate/10,10));
     speaker->SetVolume(static_cast<USHORT>(qBound(0,volume,100)));
     if(FAILED(speaker->Speak(text.left(500).toStdWString().c_str(),SPF_IS_NOT_XML,nullptr)))return {};
     LARGE_INTEGER zero{};
@@ -80,14 +81,62 @@ static QByteArray decodeSpeech(const QByteArray &wave,int seconds,int volume){
     return bytes;
 }
 struct Player {
-    QProcess neural;
+    QProcess neural,online;
+    std::function<StudioVoices::Pick(QString)> resolve;                          // name and effect of a voice
+    std::function<QJsonObject(StudioVoices::Pick,QString)> request;              // job for the online voices
+    std::function<bool()> hold;                                                  // the streamer is talking
+    std::function<QStringList()> more;
+    QStringList local;
+    QString currentEffect,currentText;
+    int rate=0,onlineJob=0,onlineEpoch=-1;
     QTimer watchdog,idle;
     int submitted=-1;
     QStringList windowsVoices;
     void refresh(){
-        available=windowsVoices;
-        if(modelInstalled())available.append(silero().keys());
+        local=windowsVoices;
+        if(modelInstalled())local.append(silero().keys());
+        available=more?more():local;
     }
+    void ready(const QByteArray &data){samples=StudioVoices::applyEffect(data,currentEffect).left(qsizetype(qBound(1,limit,120)+3)*48000);offset=0;timestamp=0;}
+    void windows(const QString &text,const QString &voice,const QString &problem={}){
+        QThreadPool::globalInstance()->start([this,text,voice,problem,duration=limit,vol=volume,speed=rate,ticket=epoch](){
+            const auto data=pcm(text,voice,duration,vol,speed);
+            QMetaObject::invokeMethod(&clock,[this,ticket,data,problem](){
+                busy=false;
+                if(ticket!=epoch)return;
+                ready(data);
+                error=data.isEmpty()?QStringLiteral("Проверьте голоса Windows"):problem;
+            },Qt::QueuedConnection);
+        });
+    }
+    void onlineFailed(const QString &problem){
+        if(onlineEpoch<0)return;
+        const bool same=onlineEpoch==epoch;
+        onlineEpoch=-1;onlineWatch.stop();
+        if(same)windows(currentText,{},problem);else busy=false;
+    }
+    void receiveOnline(const QJsonObject &reply){
+        if(onlineEpoch<0||reply.value("id").toInt()!=onlineJob)return;
+        QByteArray data;
+        for(const auto part:reply.value("data").toArray()){
+            const auto file=QByteArray::fromBase64(part.toString().toLatin1());
+            data+=file.startsWith("RIFF")?StudioVoices::wave(file):StudioVoices::mp3(file);
+        }
+        if(data.isEmpty()){onlineFailed(reply.value("error").toString(QStringLiteral("Звук не распознан"))+QStringLiteral(" • прочитано голосом Windows"));return;}
+        const bool same=onlineEpoch==epoch;
+        onlineEpoch=-1;onlineWatch.stop();busy=false;
+        if(!same)return;
+        ready(StudioVoices::scaled(data,volume));
+        const auto note=reply.value("note").toString();
+        error=note.isEmpty()?QString():note+QStringLiteral(" • прочитано через ")+(reply.value("engine")=="azure"?"Azure":"Google");
+    }
+    void speakOnline(QJsonObject job){
+        onlineEpoch=epoch;job["id"]=++onlineJob;
+        if(online.state()==QProcess::NotRunning)online.start(QCoreApplication::applicationDirPath()+"/studio-runtime.exe",QStringList{"speech"});
+        onlineWatch.start(60000);
+        online.write(QJsonDocument(job).toJson(QJsonDocument::Compact)+'\n');
+    }
+    QTimer onlineWatch;
     void failed(){
         watchdog.stop();
         if(submitted<0)return;
@@ -156,20 +205,17 @@ struct Player {
         if(name.isEmpty()){stop(true);error=QStringLiteral("Добавьте KR4V3R TTS на активную сцену");return;}
         if(samples.isEmpty()){
             if(queue.head().after>QDateTime::currentMSecsSinceEpoch())return;
+            if(hold&&!queue.head().id.startsWith("alert:")&&hold())return;
             busy=true;
             const auto msg=queue.dequeue();
             currentId=msg.id;currentUser=msg.user;
-            const auto job=qMakePair(msg.text,msg.voice);
+            StudioVoices::Pick pick;
+            if(resolve)pick=resolve(msg.voice);
+            currentEffect=pick.effect;currentText=msg.text;
+            if(const auto task=request?request(pick,msg.text):QJsonObject{};!task.isEmpty()){speakOnline(task);return;}
+            const auto job=qMakePair(msg.text,pick.ok()?pick.name.section('+',0,0):msg.voice);
             if(silero().contains(job.second)){synthesize(job);return;}
-            QThreadPool::globalInstance()->start([this,job,duration=limit,vol=volume,ticket=epoch](){
-                const auto data=pcm(job.first,job.second,duration,vol);
-                QMetaObject::invokeMethod(&clock,[this,ticket,data](){
-                    busy=false;
-                    if(ticket!=epoch)return;
-                    samples=data;offset=0;timestamp=0;
-                    error=data.isEmpty()?QStringLiteral("Проверьте голоса Windows"):QString();
-                },Qt::QueuedConnection);
-            });
+            windows(job.first,job.second);
             return;
         }
         OBSSourceAutoRelease src=obs_get_source_by_name(name.toUtf8().constData());
@@ -199,14 +245,18 @@ struct Player {
                 if(submitted<0)continue;
                 watchdog.stop();idle.start(180000);
                 if(submitted==epoch){
-                    samples=decodeSpeech(QByteArray::fromBase64(line),limit,volume);
+                    ready(decodeSpeech(QByteArray::fromBase64(line),limit,volume));
                     error=samples.isEmpty()?QStringLiteral("Silero не смог озвучить фразу"):QString();
-                    offset=0;timestamp=0;
                 }
                 submitted=-1;busy=false;
             }
         });
-        QObject::connect(qApp,&QCoreApplication::aboutToQuit,&clock,[this](){neural.kill();});
+        QObject::connect(qApp,&QCoreApplication::aboutToQuit,&clock,[this](){neural.kill();online.kill();});
+        onlineWatch.setSingleShot(true);
+        QObject::connect(&onlineWatch,&QTimer::timeout,&clock,[this](){online.kill();onlineFailed(QStringLiteral("Онлайн-голос не ответил • прочитано голосом Windows"));});
+        QObject::connect(&online,&QProcess::errorOccurred,&clock,[this](QProcess::ProcessError){onlineFailed(QStringLiteral("Синтез остановлен • прочитано голосом Windows"));});
+        online.setStandardErrorFile(QProcess::nullDevice());
+        QObject::connect(&online,&QProcess::readyReadStandardOutput,&clock,[this](){while(online.canReadLine())receiveOnline(QJsonDocument::fromJson(online.readLine()).object());});
         clock.setTimerType(Qt::PreciseTimer);QObject::connect(&clock,&QTimer::timeout,&clock,[this](){tick();});}
 };
 static Player &player(){static Player instance;return instance;}

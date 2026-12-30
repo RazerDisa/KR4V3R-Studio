@@ -220,6 +220,10 @@ if(qEnvironmentVariable("KR4V3R_UI_CHECK")=="1"){
                 blog(LOG_INFO,"Studio native speech moderation verified");
             testQueue.stop(true);
         }
+        const auto encoded=QByteArray::fromBase64("//NExAASeGp8P1gYAAu2SWgM7Z2w9d6p1juO8BfwznNJzOUxhLRopsTh+XyykpKSkpKTAEwfB8H31AhwfP5QMSnKB/h739Hv6Pf/DAPn6wICGgH+U9/QQQggwggAAACN//NExAkU6T6EV5toAMWe3U+6YWpHbFQwWnhgwNKjvisyUMLbPb18+BNQWkJ7+O4YYYYm/45RwmQ9h7f+Yl0umReL3/5iXS6kkZI/wVEQVBX/lgqCoiPArWBOM75gAQAi//NExAgUGFokAd8AAAIANMAQABzAWQPAwOIKOMBuBFzAyQWw0GUoKMUMBZzA3wOQwHUBuMB/APDACAB0wAYAHBwAalUwaBrP/+z/////1fp+z2f6vQqvDDW1AASAJgYD//NExAoQ4FocAO/0QEYekCb03yZHAKYECD4mj8LkZhSoIOfiYac2YoMWbRUVO1+HLeH/6bP7/9OmhFn+tSqtBT7Ow7//TooiWgGC9F3EU3LiGCYEmJQmHKjgGZomEITc//NExBkT6FocTu/0QGWIt0xgwQKQbPSYJUFyIoCTTXI7kDznaxutavJ0Wdzn61VaP7Pe7XGU9f0bGnvrdX0Cakk1rEWekzzr8GgAMSAMAMBdmFrgIBgigEmYE0GCmCAw//NExBwUsuoYAP7EaJOYB0DMmKxRgh+DR4RBaUzI4He2e4+v1///Vl6f9v1p/z/bSvX/t/rtpX6Tf/b9Je3+v0/41KGWxaBWbJIgYGjEQOTlh/zPUmDA4wowy6xtyMG///NExBwRKFYcAO/0QAVQ8HM0rIxhcChEqYKkMDTpu3/rrr+jt+zqWtdXT2o2d3r6y37f7d1ajUZdphqJxgICZhiOhvnkRm0UJgjgRWaTCtdmFeAjpy7AZ8VmNiBgwCik//NExCoRwFYcAO/2QPzKodpjOz3fWr6E+3271L/+1rWv5/16lFf+3ufuiblq7BABxgFAGGBYBQYIYcJhKFRmMWRSZnxbB9wRPGi2LKYHQLBgSAgGC4B0gFCoAIOATL3t//NExDYQ2F4oAV4AAD6Oxr////////29//LVAAghDQaDgkDgoAAMCAjCAwKApggfrpClkfeZIdmHHO8TdD4SHDOiEwoF/wOKwM4Q38L5BaMFw3FACgCIE2I5D5Q+Ecry//NExEUiIbp5vZuYAS5uYFxhcwrYho5o5v0U745QuYVsQ0c0ZX80sbppmhNEWIEUSKkVMv6DJpuggyZeJoxLpdMi8Xjf//HgCMeAIwWEVBclTEFNRTMuMTAwVVVVVVVV//NExA8AAANIAcAAAFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV");
+        const auto decoded=StudioVoices::mp3(encoded);
+        if(decoded.size()>6000&&decoded.count(char(0))<decoded.size()/2&&StudioVoices::applyEffect(decoded,"echo").size()>decoded.size()&&
+           runtime.desk.find(QStringLiteral("бурундук")).engine=="online")blog(LOG_INFO,"Studio native online voices and effects verified");
         const auto voices=StudioSpeech::player().windowsVoices;
         if(!voices.isEmpty()){
             const auto buffer=StudioSpeech::pcm("Studio test",voices.first(),4,80);

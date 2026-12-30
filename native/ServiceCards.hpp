@@ -68,7 +68,7 @@ static QJsonArray serviceCards(const QString &page,const QJsonObject &state)
         fields.append(setting("voiceCommand",QStringLiteral("Команда голоса")));
         if(state.value("native").toBool()){
             auto access=setting("accessLevel",QStringLiteral("Кому доступна озвучка"));
-            access["options"]=QJsonObject{{"everyone",QStringLiteral("Всем")},{"mods",QStringLiteral("Модераторам и стримеру")},{"subs",QStringLiteral("Подписчикам и модераторам")},{"vip",QStringLiteral("VIP и модераторам")}};
+            access["options"]=QJsonObject{{"everyone",QStringLiteral("Всем")},{"followers",QStringLiteral("Фолловерам")},{"mods",QStringLiteral("Модераторам и стримеру")},{"subs",QStringLiteral("Подписчикам и модераторам")},{"vip",QStringLiteral("VIP и модераторам")}};
             fields.append(access);
             fields.append(setting("userCooldown",QStringLiteral("Пауза на зрителя, с"),0,3600));
             fields.append(setting("globalCooldown",QStringLiteral("Общая пауза, с"),0,600));

@@ -330,6 +330,12 @@ struct Session {
                 auto made = first(api(op == "clip" ? "clips" : "videos/clips", channel, {}, "POST"));
                 require(!made["id"].toString().isEmpty());
                 return {{"done", op}, {"tag", tag}, {"id", made["id"]}, {"edit", made["edit_url"].toString()}};
+            } else if (op == "followedAt") {
+                auto login = msg["login"].toString();
+                require(matches(login, "[a-z0-9_]{1,25}"));
+                auto id = first(api("users", {{"login", login}}))["id"].toString();
+                auto rows = api("channels/followers", {{"broadcaster_id", uid}, {"user_id", id}})["data"].toArray();
+                return {{"done", op}, {"tag", tag}, {"since", rows.isEmpty() ? qint64(0) : QDateTime::fromString(rows.first().toObject()["followed_at"].toString(), Qt::ISODate).toMSecsSinceEpoch()}};
             } else if (op == "followers") {
                 Object query{{"broadcaster_id", uid}, {"first", 100}}, page;
                 if (auto after = msg["after"].toString(); !after.isEmpty())
@@ -534,6 +540,7 @@ struct Session {
                     {"id", item["message_id"].toString()},
                     {"name", person(item, "chatter_user")},
                     {"user", item.value("chatter_user_login")},
+                    {"bits", item["cheer"].toObject()["bits"].toInt()},
                     {"owner", item["chatter_user_id"] == uid},
                     {"mod", badges.contains("moderator") || badges.contains("broadcaster")},
                     {"sub", badges.contains("subscriber") || badges.contains("founder")},

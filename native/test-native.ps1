@@ -23,7 +23,7 @@ try {
     if (!$log) {throw 'No startup log'}
     Get-Content $log.FullName -Tail 60
     if ($p.HasExited) {throw "Studio stopped: $($p.ExitCode)"}
-    foreach ($needle in 'Studio native-only startup verified','Studio Link TLS game desktop and outage verified','Studio native automation and speech source verified','Studio native polls predictions and library verified','Studio native donation source and manual entry verified','Studio native donate designs verified','Studio native alert picture and sound verified') {
+    foreach ($needle in 'Studio native-only startup verified','Studio native online voices and effects verified','Studio Link TLS game desktop and outage verified','Studio native automation and speech source verified','Studio native polls predictions and library verified','Studio native donation source and manual entry verified','Studio native donate designs verified','Studio native alert picture and sound verified') {
         if (!(Select-String -Path $log.FullName -SimpleMatch -Pattern $needle -Quiet)) {throw "Missing check: $needle"}
     }
     if ($p.Modules | Where-Object { $_.ModuleName -in 'obs-browser.dll','libcef.dll' }) {throw 'Unexpected browser'}

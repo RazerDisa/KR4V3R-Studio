@@ -9,9 +9,6 @@ public:
     QString root=QCoreApplication::applicationDirPath()+"/../../";
     QString account,note,detected,applied,waiting,gameTitle;
     QJsonObject speech,clips,category,shout,pending;
-    QHash<QString,QString> selected;
-    QHash<QString,qint64> spoken;
-    qint64 lastSpoken=0;
     QJsonArray history,grants;
     QHash<QString,qint64> clipTimes;
     QHash<QString,QHash<QString,qint64>> responses;
@@ -35,7 +32,7 @@ public:
         meterSource=src;micLevels=QJsonArray{};micPeak.store(0);
         if(src)obs_source_add_audio_capture_callback(src,listen,this);
     }
-    ~Automation() override {meter(false);}
+    ~Automation() override {meter(false);watchTalk(false);}
 
     static QString panelData(const QString &name){return QCoreApplication::applicationDirPath()+"/../../config/studio-services/panel/data/"+name;}
     StudioBot::Bot bot{panelData("chatbot.json")};
@@ -78,8 +75,9 @@ public:
             auto &player=StudioSpeech::player();
             if(StudioSpeech::Player::output().isEmpty())return false;
             auto voice=alerts.voice();
-            if(!player.available.contains(voice))voice=speech.value("defaultVoice").toString();
-            if(!player.available.contains(voice))return false;
+            if(!desk.find(voice,true).ok())voice=alerts.shared().value("alertVoice").toString();
+            if(!desk.find(voice,true).ok())voice=speech.value("defaultVoice").toString();
+            if(!desk.find(voice,true).ok())return false;
             player.enqueue(text,voice,id,{},0,alerts.option("alertsFirst"));return true;
         };
         stage.talking=[](const QString &id){return StudioSpeech::player().pending(id);};
@@ -119,7 +117,7 @@ public:
     QString alertStatus(){
         if(!director.problem.isEmpty())return director.problem;
         if(account.isEmpty())return QStringLiteral("Подключите Twitch, чтобы приходили события. Проверка работает и без входа.");
-        if(!alerts.rewards().isEmpty()&&!grants.contains("channel:manage:redemptions")&&!grants.contains("channel:read:redemptions"))
+        if((!alerts.rewards().isEmpty()||!speech.value("rewardName").toString().trimmed().isEmpty())&&!grants.contains("channel:manage:redemptions")&&!grants.contains("channel:read:redemptions"))
             return QStringLiteral("Чтобы приходили награды, войдите в Twitch заново");
         return QStringLiteral("Уведомлений в очереди: %1").arg(director.waiting());
     }
@@ -151,7 +149,7 @@ public:
         report(QStringLiteral("Подключение Twitch…"));
         QStringList args{"automation",login?(prefs.value("deck/extended",false).toBool()?"extended":"login"):"resume"};
         if(prefs.value("music/readRewards",false).toBool())args<<"--music";
-        if(!login||!alerts.rewards().isEmpty())args<<"--rewards";
+        if(!login||!alerts.rewards().isEmpty()||!speech.value("rewardName").toString().trimmed().isEmpty())args<<"--rewards";
         if(prefs.value("deck/votes",false).toBool())args<<"--votes";
         if(args.contains("--music")&&prefs.value("music/manage",false).toBool())args<<"--manage-music";
         api.start(QCoreApplication::applicationDirPath()+"/studio-runtime.exe",args);
@@ -208,35 +206,117 @@ public:
         if(m.value("mod").toBool()&&!cmd.isEmpty()&&text.startsWith(cmd+" ")){
             recommend(text.mid(cmd.size()+1).trimmed().remove('@').toLower());return;
         }
-        if(!speech.value("enabled").toBool())return;
-        const auto prefix=speech.value("prefix").toString(),voiceCmd=speech.value("voiceCommand").toString();
+        desk.chat(m,QDateTime::currentMSecsSinceEpoch());
+    }
+    QString control(const QString &op,const QString &value){
         auto &player=StudioSpeech::player();
-        if(!voiceCmd.isEmpty()&&text.startsWith(voiceCmd+" ")){
-            auto voice=text.mid(voiceCmd.size()+1).trimmed();
-            for(const auto &name:player.available)
-                if(!name.compare(voice,Qt::CaseInsensitive)||!StudioSpeech::silero().value(name,"-").compare(voice,Qt::CaseInsensitive))
-                    {selected[user]=name;break;}
-            return;
+        auto keep=[this](){prefs.setValue("tts",QJsonDocument(speech).toJson(QJsonDocument::Compact));applySpeech();redraw("tts");};
+        auto set=[&](const char *key,int low,int high,const QString &name)->QString{
+            bool good=false;
+            const auto k=QLatin1String(key);
+            int n=value.toInt(&good);
+            if(!value.isEmpty()&&!good)return QStringLiteral("нужно число");
+            if(good){if(op=="vol"&&(value.startsWith('+')||value.startsWith('-')))n+=speech.value(k).toInt();speech[k]=qBound(low,n,high);keep();}
+            return name.arg(speech.value(k).toInt());
+        };
+        if(op=="on"||op=="off"){speech["enabled"]=op=="on";keep();return op=="on"?QStringLiteral("озвучка включена"):QStringLiteral("озвучка выключена");}
+        if(op=="pause"||op=="resume"){player.paused=op=="pause";player.timestamp=0;redraw("tts");return op=="pause"?QStringLiteral("пауза"):QStringLiteral("озвучка продолжена");}
+        if(op=="skip"||op=="clear"){player.stop(op=="clear");return op=="skip"?QStringLiteral("сообщение пропущено"):QStringLiteral("очередь очищена");}
+        if(op=="vol")return set("volume",0,100,QStringLiteral("громкость %1%"));
+        if(op=="speed")return set("rate",-50,100,QStringLiteral("скорость %1%"));
+        if(op=="cooldown")return set("userCooldown",0,3600,QStringLiteral("пауза на зрителя %1 с"));
+        if(op=="access"){
+            static const QMap<QString,QString> levels{{"everyone","everyone"},{"followers","followers"},{"subscribers","subs"},{"subs","subs"},{"vip","vip"},{"moderators","mods"},{"mods","mods"}};
+            if(!levels.contains(value))return QStringLiteral("варианты: everyone, followers, subs, vip, mods");
+            speech["accessLevel"]=levels.value(value);keep();return QStringLiteral("доступ: ")+value;
         }
-        if(prefix.isEmpty()||!text.startsWith(prefix)||player.output().isEmpty())return;
-        const auto now=QDateTime::currentSecsSinceEpoch();
-        const auto level=speech.value("accessLevel").toString();
-        const bool mod=m.value("mod").toBool();
-        if(!mod&&level!="everyone"&&!(level=="subs"&&m.value("sub").toBool())&&!(level=="vip"&&m.value("vip").toBool()))return;
-        if(!mod||!speech.value("modsBypassCooldown").toBool()){
-            if(now-spoken.value(user)<qBound(0,speech.value("userCooldown").toInt(5),3600))return;
-            if(now-lastSpoken<speech.value("globalCooldown").toInt())return;
+        if(op=="ban"||op=="unban"){
+            if(value.isEmpty())return QStringLiteral("пример: !tts ban ник");
+            QStringList list;
+            for(const auto &name:speech.value("excludedUsers").toString().split(',',Qt::SkipEmptyParts))if(name.trimmed().remove('@').compare(value,Qt::CaseInsensitive))list<<name.trimmed();
+            if(op=="ban"){list<<value;player.moderate({},value,false);}
+            speech["excludedUsers"]=list.join(", ");keep();syncAlerts();
+            return value+(op=="ban"?QStringLiteral(" больше не может пользоваться озвучкой"):QStringLiteral(" снова может пользоваться озвучкой"));
         }
-        QString phrase=(speech.value("removeEmotes").toBool()?m.value("clean").toString(text).trimmed():text).mid(prefix.size()).trimmed();
-        if(speech.value("removeLinks").toBool())phrase.replace(QRegularExpression(QStringLiteral("(?i)(?:https?://|www[.])[^ ]+")),QStringLiteral("ссылка"));
-        if(phrase.isEmpty()||phrase.size()>qBound(1,speech.value("messageLimit").toInt(300),500)||player.queue.size()>=player.capacity)return;
-        for(auto word:speech.value("bannedWords").toString().split(',',Qt::SkipEmptyParts))
-            if(!word.trimmed().isEmpty()&&phrase.contains(word.trimmed(),Qt::CaseInsensitive))return;
-        if(speech.value("readUsername").toBool())phrase=user+QStringLiteral(" говорит. ")+phrase;
-        for(QString blocked:speech.value("excludedUsers").toString().split(',',Qt::SkipEmptyParts))
-            if(blocked.trimmed().remove('@').compare(user,Qt::CaseInsensitive)==0)return;
-        spoken[user]=lastSpoken=now;
-        player.enqueue(phrase,selected.value(user,speech.value("defaultVoice").toString()),m.value("id").toString(),user,speech.value("delaySeconds").toInt());
+        return QStringLiteral("озвучка %1, громкость %2%, в очереди %3. Команды: on, off, pause, resume, skip, clear, vol, speed, cooldown, access, ban, unban, voice, unlock")
+            .arg(speech.value("enabled").toBool()?QStringLiteral("включена"):QStringLiteral("выключена")).arg(speech.value("volume").toInt()).arg(player.queue.size());
+    }
+    // ---- the queue waits while the streamer is talking ----
+    obs_source_t *talkSource=nullptr;
+    std::atomic<qint64> talkedAt{0},heardAt{0};
+    std::atomic<float> talkLevel{0.01f};
+    static void talk(void *ctx,obs_source_t *,const audio_data *buf,bool muted){
+        if(!buf||!buf->data[0])return;
+        auto *self=static_cast<Automation *>(ctx);
+        const auto now=qint64(os_gettime_ns()/1000000);
+        self->heardAt.store(now);
+        if(muted)return;
+        const auto *samples=reinterpret_cast<const float *>(buf->data[0]);
+        const auto level=self->talkLevel.load();
+        for(uint32_t i=0;i<buf->frames;++i)if(std::abs(samples[i])>level){self->talkedAt.store(now);return;}
+    }
+    void watchTalk(bool enabled){
+        obs_source_t *src=nullptr;
+        if(enabled&&speech.value("enabled").toBool()&&speech.value("waitSilence").toBool()){
+            auto name=speech.value("silenceMic").toString();
+            if(name.isEmpty())obs_enum_sources([](void *ctx,obs_source_t *item){
+                static const QRegularExpression mic(QStringLiteral("mic|микро|мик\\b|голос|voice|rode|shure|blue yeti|fifine|hyperx"),QRegularExpression::CaseInsensitiveOption|QRegularExpression::UseUnicodePropertiesOption);
+                const auto title=QString::fromUtf8(obs_source_get_name(item));
+                if(!(obs_source_get_output_flags(item)&OBS_SOURCE_AUDIO)||title.startsWith("KR4V3R")||!mic.match(title).hasMatch())return true;
+                *static_cast<QString *>(ctx)=title;return false;
+            },&name);
+            if(!name.isEmpty())src=obs_get_source_by_name(name.toUtf8().constData());
+            talkLevel.store(float(std::pow(10.,speech.value("silenceDb").toInt(-40)/20.)));
+        }
+        if(src==talkSource){if(src)obs_source_release(src);return;}
+        if(talkSource){obs_source_remove_audio_capture_callback(talkSource,talk,this);obs_source_release(talkSource);}
+        talkSource=src;talkedAt.store(0);heardAt.store(0);
+        if(src)obs_source_add_audio_capture_callback(src,talk,this);
+    }
+    bool talking() const {
+        const auto now=qint64(os_gettime_ns()/1000000);
+        return talkSource&&speech.value("waitSilence").toBool()&&now-heardAt.load()<3000&&talkedAt.load()&&now-talkedAt.load()<qint64(speech.value("silenceSeconds").toInt(2))*1000;
+    }
+    StudioVoices::Desk desk;
+    QProcess piperJob;
+    QString piperNote;
+    static QStringList piperModels(){
+        QStringList list;
+        const QDir dir(panelData("piper/voices"));
+        for(const auto &file:dir.entryList({"*.onnx"},QDir::Files))if(dir.exists(file+".json"))list<<file.chopped(5);
+        return list;
+    }
+    void applySpeech(){
+        auto &player=StudioSpeech::player();
+        player.capacity=qBound(1,speech.value("maxQueue").toInt(30),200);player.volume=speech.value("volume").toInt();player.limit=speech.value("maxDuration").toInt();player.rate=speech.value("rate").toInt();
+    }
+    void prepareSpeech(){
+        auto &player=StudioSpeech::player();
+        desk.settings=&speech;desk.file=&alerts.shared();
+        desk.store=[this](){return alerts.keep();};
+        desk.local=[](){return StudioSpeech::player().local;};
+        desk.full=[](){auto &p=StudioSpeech::player();return p.queue.size()>=p.capacity||StudioSpeech::Player::output().isEmpty();};
+        desk.say=[](QString text,QString voice,QString id,QString user,int delay){if(!StudioSpeech::Player::output().isEmpty())StudioSpeech::player().enqueue(text,voice,id,user,delay);};
+        desk.reply=[this](QString text){call("announce",{{"text",text.left(450)}});};
+        desk.control=[this](QString op,QString value){return control(op,value);};
+        desk.askFollow=[this](QString login){call("followedAt",{{"login",login},{"tag","follow:"+login}});};
+        player.more=[this](){return desk.names();};
+        player.resolve=[this](QString name){auto pick=desk.find(name,true);return pick.ok()?pick:desk.find(speech.value("defaultVoice").toString(),true);};
+        player.request=[this](StudioVoices::Pick pick,QString text){return desk.request(pick,text,piperModels());};
+        player.hold=[this](){return talking();};
+        player.refresh();applySpeech();
+        piperJob.setStandardErrorFile(QProcess::nullDevice());
+        connect(&piperJob,&QProcess::finished,this,[this](int,QProcess::ExitStatus){
+            const auto reply=QJsonDocument::fromJson(piperJob.readAllStandardOutput()).object();
+            piperNote=reply.contains("installed")?QStringLiteral("Piper • готово"):QStringLiteral("Piper • ")+reply.value("error").toString(QStringLiteral("загрузка прервана"));
+            redraw("tts");
+        });
+    }
+    void downloadPiper(const QString &model){
+        if(piperJob.state()!=QProcess::NotRunning)return;
+        piperNote=QStringLiteral("Piper • загрузка идёт, это может занять несколько минут");
+        piperJob.start(QCoreApplication::applicationDirPath()+"/studio-runtime.exe",QStringList{"speech"});
+        piperJob.write(QJsonDocument(QJsonObject{{"id",1},{"op","piper"},{"voice",model}}).toJson(QJsonDocument::Compact)+'\n');piperJob.closeWriteChannel();
     }
     void recommend(QString login){
         if(QRegularExpression("^[a-z0-9_]{1,25}$").match(login).hasMatch())call("shout",{{"login",login},{"tag",login}});
@@ -244,11 +324,13 @@ public:
     std::function<void(QJsonObject)> musicRequest;
     void handle(QJsonObject m){
         if(m.contains("voteCard")){StudioVotes::state().update(m["voteCard"]=="prediction"?1:0,m);return;}
+        if(const auto tag=m.value("tag").toString();tag.startsWith("follow:")){desk.followed(tag.mid(7),m.value("since").toInteger(),QDateTime::currentMSecsSinceEpoch());return;}
         if(moments.receive(m,QDateTime::currentMSecsSinceEpoch()))return;
         if(stats.receive(m,QDateTime::currentMSecsSinceEpoch()))return;
         if(channel.receive(m)){if(m.contains("info")){bot.context=channel.info;stats.info(channel.info,QDateTime::currentMSecsSinceEpoch());}return;}
         stats.event(m,QDateTime::currentMSecsSinceEpoch());
         alerts.event(m,QDateTime::currentMSecsSinceEpoch());
+        if(m.contains("redemption")||m.contains("reaction"))desk.reward(m.contains("reaction")?m.value("reaction").toObject():m,QDateTime::currentMSecsSinceEpoch());
         if(m.contains("redemption"))return;
         if(m.contains("localSong")||m["done"].toString().startsWith("music")||m["failed"].toString().startsWith("music")){if(musicRequest)musicRequest(m);return;}
         if(m.contains("code")){
@@ -327,6 +409,7 @@ public:
         call("category",{{"title",gameTitle},{"game",desktop?QStringLiteral("509658"):!boundId.isEmpty()?boundId:match.value("remote").toBool()?QString():category.value("gameId").toString()},{"tag",exe}});
     }
     void step(){
+        watchTalk(true);
         meter(!account.isEmpty()&&clips.value("enabled").toBool()&&obs_frontend_streaming_active());
         if(account.isEmpty())return;
         const auto now=QDateTime::currentMSecsSinceEpoch();
@@ -387,15 +470,17 @@ public:
     explicit Automation(QObject *parent):QObject(parent){
         auto &player=StudioSpeech::player();
         player.windowsVoices=StudioSpeech::voices();player.refresh();
-        speech=read("tts",{{"enabled",false},{"volume",80},{"prefix","!!!"},{"voiceCommand","!voice"},{"maxDuration",20},{"userCooldown",5},{"messageLimit",300},{"globalCooldown",0},{"maxQueue",30},{"delaySeconds",0},{"modsBypassCooldown",false},{"readUsername",false},{"removeLinks",true},{"removeEmotes",false},{"syncModeration",true},{"bannedWords",""},{"accessLevel","everyone"},{"excludedUsers",""},{"defaultVoice",player.available.value(0)}});
+        speech=read("tts",{{"enabled",false},{"volume",80},{"prefix","!!!"},{"voiceCommand","!voice"},{"maxDuration",20},{"userCooldown",5},{"messageLimit",300},{"globalCooldown",0},{"maxQueue",30},{"delaySeconds",0},{"modsBypassCooldown",false},{"readUsername",false},{"removeLinks",true},{"removeEmotes",false},{"syncModeration",true},{"bannedWords",""},{"accessLevel","everyone"},{"excludedUsers",""},{"defaultVoice",player.available.value(0)},
+            {"viewerVoice",true},{"inlineVoice",true},{"effects",true},{"voicesCommand",QStringLiteral("!голоса")},{"modCommand","!tts"},{"replyInChat",false},{"rewardName",""},{"minBits",0},{"paidBypass",true},{"followMinutes",0},
+            {"maxRepeatChars",3},{"maxRepeatWords",3},{"bannedWordsAction","block"},{"rate",0},{"waitSilence",true},{"silenceMic",""},{"silenceSeconds",2},{"silenceDb",-40},{"detectLanguage",true}});
         clips=read("clips",{{"enabled",false},{"clip",true},{"marker",false},{"replay",false},{"clipDuration",30},{"sensitivity",5},{"hype",true},{"event",true},{"loud",true},{"epic",true},{"funny",true},{"scary",false},{"sad",false},{"useMic",false},{"micName",""},{"cooldown",90},{"maxPerStream",10},
             {"kinds",QJsonObject{{"hype",true},{"event",true},{"loud",true},{"epic",true},{"funny",true}}}});
         shout=read("shout",{{"command","!so"},{"autoRaid",false},{"announce",false},{"text",QStringLiteral("Загляните к https://twitch.tv/{login}")}});
         category=read("category",{{"enabled",false},{"onlyLive",true},{"gameSeconds",0},{"desktopSeconds",15},{"gameId",""},{"sceneRules",""},{"ignoreApps",""},{"announce",false},{"announceText",QStringLiteral("Категория • {game}")}});
-        player.capacity=qBound(1,speech.value("maxQueue").toInt(30),200);player.volume=speech.value("volume").toInt();player.limit=speech.value("maxDuration").toInt();
+        prepareSpeech();
         prepareAlerts();
         prepareMoments();
-        connect(qApp,&QCoreApplication::aboutToQuit,this,[this](){tick.stop();stageTick.stop();meter(false);moments.store();stats.store();});
+        connect(qApp,&QCoreApplication::aboutToQuit,this,[this](){tick.stop();stageTick.stop();meter(false);watchTalk(false);moments.store();stats.store();});
         connect(&tick,&QTimer::timeout,this,[this](){step();});tick.start(1000);
         connect(&api,&QProcess::readyReadStandardOutput,this,[this](){while(api.canReadLine())handle(QJsonDocument::fromJson(api.readLine()).object());});
         connect(&api,&QProcess::finished,this,[this](int code,QProcess::ExitStatus){
@@ -435,12 +520,20 @@ public:
         }
         if(key=="tts"&&op.isEmpty()){
             player.refresh();
-            if(!player.available.contains(speech.value("defaultVoice").toString()))speech["defaultVoice"]=player.available.value(0);
+            if(!desk.find(speech.value("defaultVoice").toString(),true).ok())speech["defaultVoice"]=player.available.value(0);
+        }
+        if(key=="tts"){
+            if(op=="piperInstall"||op=="piperVoice")downloadPiper(op=="piperVoice"?fields.value("model").toString():QString());
+            const auto problem=desk.edit(op,fields);
+            if(!problem.isEmpty())return {{"error",problem}};
+            if(op=="saveOnline")prefs.setValue("tts",QJsonDocument(speech).toJson(QJsonDocument::Compact));
+            if(op=="voiceTry"){op="say";fields={{"text",QStringLiteral("Привет! Так звучит этот голос.")},{"voiceId",desk.editing}};}
+            player.refresh();
         }
         auto &cfg=key=="tts"?speech:key=="category"?category:key=="clips"?clips:shout;
         auto error=[](QString message){return QJsonObject{{"error",message}};};
         if(op=="save"){
-            if(key=="tts"&&fields.value("prefix").toString().trimmed().isEmpty())return error(QStringLiteral("Укажите префикс озвучки"));
+            if(key=="tts"&&fields.contains("prefix")&&fields.value("prefix").toString().trimmed().isEmpty())return error(QStringLiteral("Укажите префикс озвучки"));
             if(key=="category"&&!QRegularExpression("^[0-9]{0,15}$").match(fields.value("gameId").toString()).hasMatch())return error(QStringLiteral("ID категории должен содержать только цифры"));
             if(key=="category"){
                 QString bad;
@@ -452,7 +545,7 @@ public:
             if(prefs.status()!=QSettings::NoError)return error(QStringLiteral("Ошибка сохранения"));
             if(key=="category"){applied.clear();retry=0;detected.clear();}
             syncAlerts();
-            player.capacity=qBound(1,speech.value("maxQueue").toInt(30),200);player.volume=speech.value("volume").toInt();player.limit=speech.value("maxDuration").toInt();
+            applySpeech();
         }
         if(op=="send"){if(account.isEmpty())return error(QStringLiteral("Подключите Twitch"));recommend(fields.value("login").toString());}
         if(op=="check")detect(true);
@@ -463,9 +556,18 @@ public:
             if(player.output().isEmpty())return error(QStringLiteral("Сначала добавьте KR4V3R TTS на активную сцену"));
             player.enqueue(fields.value("text").toString(),fields.value("voiceId").toString());
         }
-        return {{"state",QJsonObject{{"settings",cfg},{"title",gameTitle},{"native",true},{"queue",int(player.queue.size())},
+        QJsonObject reply{{"state",QJsonObject{{"settings",cfg},{"title",gameTitle},{"native",true},{"queue",int(player.queue.size())},
             {"players",player.output().isEmpty()?0:1},{"paused",player.paused},{"voices",QJsonArray::fromStringList(player.available)}}},
-            {"notice",key=="tts"&&!player.error.isEmpty()?player.error:note.isEmpty()?QStringLiteral("Локально • Studio"):note}};
+            {"notice",key=="tts"&&!piperNote.isEmpty()?piperNote:key=="tts"&&!player.error.isEmpty()?player.error:key=="tts"&&!player.queue.isEmpty()&&talking()?QStringLiteral("Жду паузу в вашей речи"):note.isEmpty()?QStringLiteral("Локально • Studio"):note}};
+        if(key=="tts"){
+            QStringList sources;
+            obs_enum_sources([](void *ctx,obs_source_t *src){if(obs_source_get_output_flags(src)&OBS_SOURCE_AUDIO)static_cast<QStringList *>(ctx)->append(QString::fromUtf8(obs_source_get_name(src)));return true;},&sources);
+            auto cards=serviceCards("tts",reply.value("state").toObject());
+            for(const auto card:desk.cards(sources,piperModels(),QFileInfo::exists(panelData("piper/bin/piper/piper.exe"))))cards.append(card);
+            reply["cards"]=cards;
+            if(piperJob.state()==QProcess::NotRunning)piperNote.clear();
+        }
+        return reply;
     }
 };
 static Automation &automation(){static auto *runtime=new Automation(qApp);return *runtime;}
@@ -531,7 +633,7 @@ static QString savedStep(QJsonObject a,bool execute)
             auto voice=a.value("voice").toString();
             if(voice.isEmpty())voice=runtime.speech.value("defaultVoice").toString();
             for(auto name:player.available)if(StudioSpeech::silero().value(name,"-")==voice||"silero:"+StudioSpeech::silero().value(name,"-")==voice)voice=name;
-            if(!player.available.contains(voice))return QStringLiteral("Голос недоступен • ")+voice;
+            if(!runtime.desk.find(voice,true).ok())return QStringLiteral("Голос недоступен • ")+voice;
             return runtime.section("tts","say",{{"text",a.value("text")},{"voiceId",voice}}).value("error").toString();
         }
         if(cmd=="skip"||cmd=="clear"||cmd=="togglePause")return runtime.section("tts",cmd,{}).value("error").toString();

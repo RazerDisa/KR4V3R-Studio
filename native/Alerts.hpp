@@ -77,6 +77,8 @@ class Alerts {
         return c;
     }
 public:
+    QJsonObject &shared(){return file;}   // the same file holds the voices
+    bool keep(){return store();}
     QStringList blocked,ignored;           // phrases and logins from the speech settings
     QJsonArray twitchRewards;
     std::function<void(Cue)> show;

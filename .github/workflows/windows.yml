@@ -15,7 +15,7 @@ jobs:
           persist-credentials: false
       - run: g++ -std=c++17 -Wall -Wextra -Werror test.cpp -o check && ./check
       - run: g++ -std=c++17 -Wall -Wextra -Werror tests/signal.cpp -o signal-test && ./signal-test
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq qt6-base-dev
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq qt6-base-dev libavcodec-dev
       - run: |
           g++ -O1 -std=c++17 -Wall -Wextra -fPIC tests/funds.cpp -o funds-test $(pkg-config --cflags --libs Qt6Gui Qt6Network)
           QT_QPA_PLATFORM=offscreen ./funds-test tests/funds-cases.json
@@ -24,6 +24,8 @@ jobs:
           QT_QPA_PLATFORM=offscreen ./alerts-test tests/alerts-cases.json
           g++ -O1 -std=c++17 -Wall -Wextra -fPIC tests/moments.cpp -o moments-test $(pkg-config --cflags --libs Qt6Core)
           ./moments-test
+          g++ -O1 -std=c++17 -Wall -Wextra -fPIC tests/voices.cpp -o voices-test $(pkg-config --cflags --libs Qt6Core libavcodec libavutil)
+          ./voices-test tests/voices-cases.json tests/tone.mp3
       - run: |
           g++ -std=c++20 -fPIC native/runtime/main.cpp -o runtime-test $(pkg-config --cflags --libs Qt6Network)
           ./runtime-test test
