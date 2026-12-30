@@ -69,7 +69,9 @@ static void studio_mark(const char *stage,bool threads=false){
         LocalFree(title);CloseHandle(thread);
     }
     CloseHandle(snap);
-    HEAP_SUMMARY heap{};heap.cb=sizeof(heap);HeapSummary(GetProcessHeap(),0,&heap);
+    struct {DWORD cb;SIZE_T cbAllocated,cbCommitted,cbReserved,cbMaxReserve;} heap{};heap.cb=sizeof(heap);
+    using Summary=BOOL(WINAPI *)(HANDLE,DWORD,void *);
+    if(const auto summary=reinterpret_cast<Summary>(reinterpret_cast<void *>(GetProcAddress(GetModuleHandleW(L"kernel32.dll"),"HeapSummary"))))summary(GetProcessHeap(),0,&heap);
     blog(LOG_INFO,"Studio profile: %s, %.1f MB, %d threads, heap %.1f of %.1f MB",stage,double(info.PrivateUsage)/1048576,count,double(heap.cbAllocated)/1048576,double(heap.cbCommitted)/1048576);
     if(threads){
         // Which allocations hold the private memory: sizes of whole reservations, largest first.
@@ -81,7 +83,7 @@ static void studio_mark(const char *stage,bool threads=false){
             else if(part.Type==MEM_IMAGE&&(part.Protect&(PAGE_READWRITE|PAGE_EXECUTE_READWRITE)))images+=part.RegionSize;
         }
         QList<size_t> sizes;size_t all=0;for(const auto &r:regions){sizes<<r.first;all+=r.first;}
-        std::sort(sizes.begin(),sizes.end(),std::greater<size_t>());
+        std::sort(sizes.begin(),sizes.end(),[](size_t a,size_t b){return a>b;});
         QStringList top;for(int i=0;i<qMin(24,int(sizes.size()));++i)top<<QString::number(double(sizes.at(i))/1048576,'f',1);
         blog(LOG_INFO,"Studio profile: private %.1f MB in %d parts, written images %.1f MB, largest %s",double(all)/1048576,int(sizes.size()),double(images)/1048576,top.join(' ').toUtf8().constData());
     }
