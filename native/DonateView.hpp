@@ -160,8 +160,8 @@ class View {
                 if(hb>0)pills(x,y,stage.right());
             }
         }else{
-            auto small=font(6,QFont::Bold);
-            const double right=QFontMetricsF(small).horizontalAdvance(amount+' '+target)+(percent.isEmpty()?0:3*unit+QFontMetricsF(small).horizontalAdvance(percent));
+            auto minor=font(6,QFont::Bold);
+            const double right=QFontMetricsF(minor).horizontalAdvance(amount+' '+target)+(percent.isEmpty()?0:3*unit+QFontMetricsF(minor).horizontalAdvance(percent));
             const double lineHeight=QFontMetricsF(font(7,QFont::ExtraBold)).height();
             double y=stage.y();
             if(!title.isEmpty()||!amount.isEmpty()||!percent.isEmpty()){
@@ -170,9 +170,9 @@ class View {
                 const double room=stacked?stage.width():stage.width()-right-3*unit;
                 label(p,QRectF(stage.x(),y,room,lineHeight),Qt::AlignLeft|Qt::AlignVCenter,p.fontMetrics().elidedText(title,Qt::ElideRight,int(room)),tint);
                 if(stacked)y+=lineHeight;
-                p.setFont(small);
+                p.setFont(minor);
                 double x=stage.right()-right;
-                const QFontMetricsF metric(small);
+                const QFontMetricsF metric(minor);
                 if(!amount.isEmpty()){
                     label(p,QRectF(x,y,right,lineHeight),Qt::AlignLeft|Qt::AlignVCenter,amount,tint);x+=metric.horizontalAdvance(amount+' ');
                     label(p,QRectF(x,y,right,lineHeight),Qt::AlignLeft|Qt::AlignVCenter,target,faded);x+=metric.horizontalAdvance(target)+3*unit;
