@@ -575,7 +575,7 @@ public:
         prepareMoments();
         // Whoever comes from Stream Panel gets the same analyser at the first start.
         if(firstClips&&QFileInfo::exists(panelConfigs().first()))importClips(panelConfigs().first());
-        connect(qApp,&QCoreApplication::aboutToQuit,this,[this](){tick.stop();stageTick.stop();meter(false);watchTalk(false);moments.store();stats.store();});
+        connect(qApp,&QCoreApplication::aboutToQuit,this,[this](){tick.stop();stageTick.stop();meter(false);watchTalk(false);moments.store();stats.store(true);});
         connect(&tick,&QTimer::timeout,this,[this](){step();});tick.start(1000);
         connect(&api,&QProcess::readyReadStandardOutput,this,[this](){while(api.canReadLine())handle(QJsonDocument::fromJson(api.readLine()).object());});
         connect(&api,&QProcess::finished,this,[this](int code,QProcess::ExitStatus){

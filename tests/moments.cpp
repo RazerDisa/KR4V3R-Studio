@@ -87,11 +87,12 @@ int main(int argc,char **argv){
         s.event({{"raid","dan"},{"by","Dan"},{"viewers",12}},now);
         for(int i=0;i<3;++i)s.event({{"chat","hi"},{"user","ann"}},now);
         s.event({{"chat","hi"},{"user","bob"}},now);
-        auto cur=s.sessions[0].toObject();
+        OK(s.sessions[0].toObject()["chatMessages"].toInt()==0);s.settle();s.settle();
+        auto cur=s.sessions[0].toObject();OK(cur["chatMessages"].toInt()==4);
         OK(s.sessions.size()==1&&cur["peak"].toInt()==30&&cur["viewerSum"].toInt()==40&&cur["game"]=="A → B"&&cur["follows"].toArray().size()==1&&StudioStats::Stats::gifts(cur)==5&&cur["bits"].toInt()==100);
         OK(StudioStats::Stats::details(cur).contains("ann (3), bob (1)")&&StudioStats::Stats::details(cur).contains("Dan (12)"));
-        s.store();
-        StudioStats::Stats restarted(folder);restarted.call=s.call;
+        s.event({{"chat","hi"},{"user","bob"}},now);s.store(true);
+        StudioStats::Stats restarted(folder);OK(restarted.sessions[0].toObject()["chatters"].toObject()["bob"].toInt()==2);restarted.call=s.call;
         restarted.info({{"live",true},{"startedAt",at},{"viewers",5}},now+120000);OK(restarted.sessions.size()==1);
         // Followers: two pages, then somebody leaves.
         auto page=[](QStringList ids){QJsonObject o;for(const auto &id:ids)o[id]=QJsonArray{"l"+id,"N"+id,1000};return o;};
@@ -104,7 +105,8 @@ int main(int argc,char **argv){
         s.check(now+2);s.receive({{"failed","followers"},{"tag","stats:page"},{"status",500}},now+2);OK(s.followers==2&&s.unfollows.size()==1&&!s.problem.isEmpty());
         s.limit=1;s.check(now+3);s.receive({{"done","followers"},{"tag","stats:page"},{"rows",page({"3"})},{"after","y"}},now+3);
         OK(s.unfollows.size()==1);   // an incomplete list proves nothing
-        s.info({{"live",false}},now+3600000);
+        s.event({{"chat","hi"},{"user","last"}},now);
+        s.info({{"live",false}},now+3600000);OK(s.sessions[0].toObject()["chatters"].toObject().contains("last"));   // the last words belong to the finished broadcast
         s.totals({{"followers",107}},now+3600000);
         const auto id=s.sessions[0].toObject()["id"].toString();
         s.receive({{"done","clipsBetween"},{"tag","stats:"+id},{"rows",QJsonArray{QJsonObject{{"title","Клип"},{"views",3},{"url","u"}}}}},now);

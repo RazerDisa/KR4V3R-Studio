@@ -24,11 +24,14 @@ class Stats {
         const int last=int(sessions.size())-1;
         return last>=0&&sessions.at(last).toObject().value("endedAt").toDouble()<=0?last:-1;
     }
-    void touch(qint64 now){if(!saveAt)saveAt=now+5000;}
+    void touch(qint64 now,int delay=5000){if(!saveAt||saveAt>now+delay)saveAt=now+delay;}
+    QHash<QString,int> talk;                   // chat since the last settle(): the record of a broadcast is too big to copy for each message
+    QThreadPool disk;
     void append(int index,const QString &key,const QJsonValue &value,qint64 now){
         auto s=sessions.at(index).toObject();auto list=s.value(key).toArray();list.append(value);s[key]=list;sessions.replace(index,s);touch(now);
     }
     void close(int index,qint64 at,qint64 now){
+        settle();
         auto s=sessions.at(index).toObject();s["endedAt"]=at;sessions.replace(index,s);touch(now);
         const auto id=s.value("id").toString();
         call("totals",{});ending=id;clips(id,now);checkAt=now+1000;
@@ -76,14 +79,34 @@ public:
     std::function<void(QString,QJsonObject)> call;
     std::function<void()> onChange;
     explicit Stats(QString folder):dir(std::move(folder)){
+        disk.setMaxThreadCount(1);disk.setExpiryTimeout(5000);
         for(const auto value:read(dir+"streams.json").array())if(!value.toObject().value("id").toString().isEmpty())sessions.append(value);
         unfollows=read(dir+"unfollows.json").array();
         const auto snap=read(dir+"followers.json").object();
         if(!snap.isEmpty()){checkedAt=snap.value("at").toInteger();followers=int(snap.value("users").toObject().size());}
     }
-    void store(){if(saveAt){saveAt=0;write(dir+"streams.json",QJsonDocument(sessions));}}
+    // Chat goes into the record of the current broadcast.
+    void settle(){
+        const int i=current();
+        if(i>=0&&!talk.isEmpty()){
+            auto s=sessions.at(i).toObject();auto people=s.take("chatters").toObject();
+            int said=0;
+            for(auto it=talk.cbegin();it!=talk.cend();++it){said+=it.value();people[it.key()]=people.value(it.key()).toInt()+it.value();}
+            s["chatMessages"]=s.value("chatMessages").toInt()+said;s["chatters"]=people;sessions.replace(i,s);
+        }
+        talk.clear();
+    }
+    // The file holds up to a hundred broadcasts and is written in the background.
+    void store(bool wait=false){
+        if(saveAt){
+            saveAt=0;settle();
+            disk.start([path=dir+"streams.json",copy=sessions](){write(path,QJsonDocument(copy));});
+        }
+        if(wait)disk.waitForDone();
+    }
     // Twitch says whether the broadcast is on. A restarted Studio continues the same record.
     void info(const QJsonObject &now_,qint64 now){
+        settle();
         const bool live=now_.value("live").toBool();
         const auto started=now_.value("startedAt").toString();
         int i=current();
@@ -128,8 +151,7 @@ public:
         const int i=current();if(i<0)return;
         if(m.contains("chat")){
             const auto login=m.value("user").toString();if(login.isEmpty())return;
-            auto s=sessions.at(i).toObject();s["chatMessages"]=s.value("chatMessages").toInt()+1;
-            auto people=s.value("chatters").toObject();people[login]=people.value(login).toInt()+1;s["chatters"]=people;sessions.replace(i,s);touch(now);return;
+            ++talk[login];touch(now,60000);return;
         }
         QJsonObject who{{"name",m.value("by").toString()},{"login",m.value("login").toString()},{"at",now}};
         if(m.contains("raid")){who["login"]=m.value("raid");who["viewers"]=m.value("viewers");append(i,"raids",who,now);return;}
@@ -211,6 +233,7 @@ public:
         return lines.isEmpty()?QStringLiteral("Подробностей нет"):lines.join('\n');
     }
     QJsonObject section(const QString &op,const QString &id,qint64 now,bool online){
+        settle();
         using namespace StudioCards;
         QString notice;
         if(op=="checkFollowers"){if(!online)return failure(QStringLiteral("Подключите Twitch"));check(now);}
