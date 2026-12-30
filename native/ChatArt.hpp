@@ -123,9 +123,9 @@ public:
         const double need=qMin(width(name,20),150.);
         if(W-210-rw-tw-reserve<need)tw=0;
         if(W-210-rw-reserve<need){rw=0;role.clear();}
-        if(W-210-reserve<need)reserve=0;
+        if(W-210-reserve<need&&key!="broadcast"&&key!="manga")reserve=0;
         const double most=W-210-rw-tw-reserve;
-        if(width(name,20)>most)name=QFontMetricsF(font(20)).elidedText(name,Qt::ElideRight,qMax(30.,most)*k);
+        if(width(name,20)>most)name=QFontMetricsF(font(20)).elidedText(name,Qt::ElideRight,qMax(60.,most)*k);
         const double nw=width(name,20),base=qMin(W-186,qMax(210.,qMax(nw+rw+tw+18+reserve,doc.idealWidth()/k)));
         const double R=std::ceil(X+base+34),B=T+63+body,Y=T+44,M=(R+88)/2,ny=T+30;
         const auto box=[&](const Paint &fill,const Paint &line,double r=15,double w=2){rect(87,T,R-87,B-T,r,fill,line,w);};
@@ -272,7 +272,7 @@ public:
                 const auto outline=last;
                 p.save();p.setClipPath(outline,Qt::IntersectClip);p.setRenderHint(QPainter::SmoothPixmapTransform);p.drawImage(QRectF(51-rad,Y-rad,rad*2,rad*2),m.avatar);p.restore();
                 path(outline,{},edge,2);
-            }elsetext(initial,51-width(initial,27)/2,Y+10,letter,27);
+            }else text(initial,51-width(initial,27)/2,Y+10,letter,27);
         }
         text(name,X,ny,accent,20);
         double at=X+nw+14;
