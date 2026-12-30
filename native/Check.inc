@@ -152,6 +152,25 @@ if(qEnvironmentVariable("KR4V3R_UI_CHECK")=="1"){
                 blog(LOG_INFO,"Studio native counter actions verified");
         }
     }
+    // Every look on the real window: the menu entry works, the rail moves to its side, no long freeze.
+    QTimer::singleShot(29700,this,[this,rail](){
+        const auto before=StudioLook::current();
+        bool good=true;
+        for(const QString &name:QStringList{"Carbon","Minimal","Aurora"}){
+            QAction *entry=nullptr;
+            for(auto *a:findChildren<QAction *>())if(a->text()==name&&a->isCheckable())entry=a;
+            if(!entry){good=false;break;}
+            QElapsedTimer clock;clock.start();
+            entry->trigger();
+            const auto own=clock.elapsed();
+            QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
+            blog(LOG_INFO,"Studio look %s: %lld ms, drawn %lld ms",name.toUtf8().constData(),(long long)own,(long long)clock.elapsed());
+            good=good&&StudioLook::current()==name&&toolBarArea(rail)==(name=="Aurora"?Qt::LeftToolBarArea:Qt::TopToolBarArea)&&rail->isVisible();
+            grab().save("studio-look-"+name+".png");
+        }
+        for(auto *a:findChildren<QAction *>())if(a->text()==before&&a->isCheckable())a->trigger();
+        if(good)blog(LOG_INFO,"Studio looks verified");
+    });
     if(qEnvironmentVariable("KR4V3R_NATIVE_ONLY")=="1"){
         {
             // A real media source decodes the chime; its sound has to come out of the alert source.
@@ -324,25 +343,6 @@ if(qEnvironmentVariable("KR4V3R_UI_CHECK")=="1"){
         grab().save("studio-editor.png");layoutKey->click();
     });
 
-    // Every look on the real window: the menu entry works, the rail moves to its side, no long freeze.
-    QTimer::singleShot(29700,this,[this,rail](){
-        const auto before=StudioLook::current();
-        bool good=true;
-        for(const QString &name:QStringList{"Carbon","Minimal","Aurora"}){
-            QAction *entry=nullptr;
-            for(auto *a:findChildren<QAction *>())if(a->text()==name&&a->isCheckable())entry=a;
-            if(!entry){good=false;break;}
-            QElapsedTimer clock;clock.start();
-            entry->trigger();
-            const auto own=clock.elapsed();
-            QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
-            blog(LOG_INFO,"Studio look %s: %lld ms, drawn %lld ms",name.toUtf8().constData(),(long long)own,(long long)clock.elapsed());
-            good=good&&StudioLook::current()==name&&toolBarArea(rail)==(name=="Aurora"?Qt::LeftToolBarArea:Qt::TopToolBarArea)&&rail->isVisible();
-            grab().save("studio-look-"+name+".png");
-        }
-        for(auto *a:findChildren<QAction *>())if(a->text()==before&&a->isCheckable())a->trigger();
-        if(good)blog(LOG_INFO,"Studio looks verified");
-    });
     if(qEnvironmentVariableIsSet("GITHUB_ACTIONS")){
         QTimer::singleShot(27400,this,[this,studioFilterButton](){
             ui->sources->selectionModel()->setCurrentIndex(ui->sources->selectionModel()->model()->index(0,0),QItemSelectionModel::ClearAndSelect|QItemSelectionModel::Rows);
