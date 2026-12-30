@@ -57,7 +57,7 @@ def measure(app,iteration,stage,p,c):
            changed=changes,processes=end[4])
 def bench(app,i):
     folder='Candidate' if app in ['Eco','Balanced','Quality'] else app
-    exe=next((root/folder).rglob('obs64.exe'))
+    exe=next(p for name in ('KR4V3R-Studio.exe','obs64.exe') for p in (root/folder).rglob(name))
     if not (root/'.disposable-studio-test').exists():
         raise RuntimeError('Run in isolated CI directory only')
     cfg=exe.parents[2]/'config'/'obs-studio'

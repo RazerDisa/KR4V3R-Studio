@@ -108,7 +108,8 @@ def measure(name, mode, turn):
     videos = set(out.glob('*.mkv'))
     # The previous run was stopped by force, without this both programs ask about it at the start.
     shutil.rmtree(app / 'config/obs-studio/.sentinel', ignore_errors=True)
-    args = [str(folder / 'obs64.exe'), '--portable', '--disable-updater', '--disable-shutdown-check', '--disable-missing-files-check']
+    program = folder / 'KR4V3R-Studio.exe'
+    args = [str(program if program.exists() else folder / 'obs64.exe'), '--portable', '--disable-updater', '--disable-shutdown-check', '--disable-missing-files-check']
     if mode == 'record':
         args.append('--startrecording')
     env = {k: v for k, v in os.environ.items() if not k.startswith('KR4V3R')}

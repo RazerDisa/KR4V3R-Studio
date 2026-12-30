@@ -1,7 +1,7 @@
 // The list "game - Twitch category". Shares data/auto-category.json with Stream Panel.
 namespace StudioCategory {
 static const QStringList &programs(){                                    // captured programs that are not games
-    static const QStringList list=QString("obs64.exe|obs32.exe|obs.exe|explorer.exe|chrome.exe|msedge.exe|firefox.exe|opera.exe|browser.exe|yandex.exe|discord.exe|telegram.exe|skype.exe|zoom.exe|teams.exe|ms-teams.exe|slack.exe|steam.exe|steamwebhelper.exe|"
+    static const QStringList list=QString("kr4v3r-studio.exe|obs64.exe|obs32.exe|obs.exe|explorer.exe|chrome.exe|msedge.exe|firefox.exe|opera.exe|browser.exe|yandex.exe|discord.exe|telegram.exe|skype.exe|zoom.exe|teams.exe|ms-teams.exe|slack.exe|steam.exe|steamwebhelper.exe|"
         "epicgameslauncher.exe|battle.net.exe|galaxyclient.exe|eadesktop.exe|ubisoftconnect.exe|upc.exe|spotify.exe|vlc.exe|mpc-hc64.exe|potplayermini64.exe|notepad.exe|notepad++.exe|code.exe|winword.exe|excel.exe|powerpnt.exe|acrobat.exe|stream panel.exe|electron.exe|applicationframehost.exe|"
         "vtube studio.exe|vtubestudio.exe|vseeface.exe|warudo.exe|vnyan.exe|veadotube mini.exe|veadotube-mini.exe|veadotube.exe|animaze.exe|prprlive.exe|vtuber maker.exe|vtubermaker.exe|luppet.exe|facerig.exe|3tene.exe|vmagicmirror.exe|webcam motion capture.exe|kalidoface.exe|mocopi.exe|"
         "tracking world.exe|pngtuber plus.exe|pngtuberplus.exe|reface.exe|live2dviewerex.exe|nizima live.exe|nizimalive.exe|vroid studio.exe|virtualmotioncapture.exe|shoost.exe").split('|');

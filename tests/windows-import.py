@@ -20,7 +20,7 @@ def request(op):
     return json.loads(subprocess.run([str(app/'services/node.exe'),str(app/'services/migrate.mjs')],input=json.dumps(op).encode(),capture_output=True,check=True).stdout)
 def launch(plan):
     write(root/'studio-transfer.json',json.dumps(plan))
-    exe=app/'bin/64bit/obs64.exe'
+    exe=app/'bin/64bit/KR4V3R-Studio.exe'
     seen={log.name for log in (cfg/'logs').glob('*.txt')}
     p=subprocess.Popen([str(exe),'--portable','--disable-updater','--disable-shutdown-check'],cwd=exe.parent)
     user=ct.windll.user32

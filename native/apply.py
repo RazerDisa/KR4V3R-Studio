@@ -93,6 +93,16 @@ ui = "frontend/widgets/OBSBasic.cpp"
 edit(ui, "if (!first_run && !has_last_version && !Active())", 'if (!first_run && !has_last_version && !Active() && qEnvironmentVariable("KR4V3R_UI_CHECK") != "1")')
 lang = 'const char *lang = config_get_string(userConfig, "General", "Language");'
 edit("frontend/OBSApp.cpp", lang, 'if (!config_has_user_value(userConfig, "General", "Language"))\n\t\tconfig_set_string(userConfig, "General", "Language", "ru-RU");\n\t' + lang)
+# Task Manager, the volume mixer and Windows settings show these names, so Studio is not taken for the original OBS.
+edit('frontend/CMakeLists.txt', '$<IF:$<PLATFORM_ID:Windows>,obs64,obs>', '$<IF:$<PLATFORM_ID:Windows>,KR4V3R-Studio,obs>')
+rc = 'frontend/cmake/windows/obs.rc.in'
+edit(rc, 'VALUE "CompanyName", "OBS"', 'VALUE "CompanyName", "KR4V3R"')
+edit(rc, 'VALUE "FileDescription", "OBS Studio"', 'VALUE "FileDescription", "KR4V3R Studio"')
+edit(rc, 'VALUE "InternalName", "obs"', 'VALUE "InternalName", "KR4V3R-Studio"')
+edit(rc, 'VALUE "OriginalFilename", "obs"', 'VALUE "OriginalFilename", "KR4V3R-Studio.exe"')
+edit(rc, 'VALUE "ProductName", "OBS Studio"', 'VALUE "ProductName", "KR4V3R Studio"')
+edit(rc, 'Free and open source software for video recording and live streaming', 'Based on OBS Studio, free and open source software')
+edit('plugins/win-dshow/virtualcam-module/virtualcam-filter.cpp', 'in_obs = !!wcsstr(file, obs_process);', 'in_obs = wcsstr(file, obs_process) || wcsstr(file, L"KR4V3R-Studio.exe");')
 resources = Path(__file__).parent
 def read(name):
     return (resources/name).read_text(encoding="utf-8")

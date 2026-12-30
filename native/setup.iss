@@ -51,14 +51,17 @@ Source: "..\package\*"; DestDir: "{app}"; Excludes: "*.pdb,config\*"; Flags: rec
 Source: "branding\KR4V3R-Studio.ico"; DestDir: "{app}"; Flags: ignoreversion
 [Icons]
 #ifdef NativeOnly
-Name: "{autoprograms}\KR4V3R Studio Native"; Filename: "{app}\bin\64bit\obs64.exe"; IconFilename: "{app}\KR4V3R-Studio.ico"; Parameters: "--portable"; WorkingDir: "{app}\bin\64bit"
-Name: "{autodesktop}\KR4V3R Studio Native"; Filename: "{app}\bin\64bit\obs64.exe"; IconFilename: "{app}\KR4V3R-Studio.ico"; Parameters: "--portable"; WorkingDir: "{app}\bin\64bit"
+Name: "{autoprograms}\KR4V3R Studio Native"; Filename: "{app}\bin\64bit\KR4V3R-Studio.exe"; IconFilename: "{app}\KR4V3R-Studio.ico"; Parameters: "--portable"; WorkingDir: "{app}\bin\64bit"
+Name: "{autodesktop}\KR4V3R Studio Native"; Filename: "{app}\bin\64bit\KR4V3R-Studio.exe"; IconFilename: "{app}\KR4V3R-Studio.ico"; Parameters: "--portable"; WorkingDir: "{app}\bin\64bit"
 
 #else
-Name: "{autoprograms}\KR4V3R Studio"; Filename: "{app}\bin\64bit\obs64.exe"; IconFilename: "{app}\KR4V3R-Studio.ico"; Parameters: "--portable"; WorkingDir: "{app}\bin\64bit"
-Name: "{autodesktop}\KR4V3R Studio"; Filename: "{app}\bin\64bit\obs64.exe"; IconFilename: "{app}\KR4V3R-Studio.ico"; Parameters: "--portable"; WorkingDir: "{app}\bin\64bit"
+Name: "{autoprograms}\KR4V3R Studio"; Filename: "{app}\bin\64bit\KR4V3R-Studio.exe"; IconFilename: "{app}\KR4V3R-Studio.ico"; Parameters: "--portable"; WorkingDir: "{app}\bin\64bit"
+Name: "{autodesktop}\KR4V3R Studio"; Filename: "{app}\bin\64bit\KR4V3R-Studio.exe"; IconFilename: "{app}\KR4V3R-Studio.ico"; Parameters: "--portable"; WorkingDir: "{app}\bin\64bit"
 
 #endif
+[InstallDelete]
+; The program had the name of the original OBS up to 0.8.19.
+Type: files; Name: "{app}\bin\64bit\obs64.exe"
 [UninstallDelete]
 #ifdef NativeOnly
 Type: files; Name: "{userstartup}\KR4V3R Studio Native.lnk"
@@ -66,10 +69,44 @@ Type: files; Name: "{userstartup}\KR4V3R Studio Native.lnk"
 Type: files; Name: "{userstartup}\KR4V3R Studio.lnk"
 #endif
 [Run]
-Filename: "{app}\bin\64bit\obs64.exe"; Parameters: "--portable"; WorkingDir: "{app}\bin\64bit"; Flags: nowait; Check: RestartStudio
+Filename: "{app}\bin\64bit\KR4V3R-Studio.exe"; Parameters: "--portable"; WorkingDir: "{app}\bin\64bit"; Flags: nowait; Check: RestartStudio
 
 [Code]
 function RestartStudio(): Boolean;
 begin
   Result := ExpandConstant('{param:STUDIOAUTO|0}') = '1';
+end;
+
+// Autostart, pinned and copied shortcuts of the user still point to the old file. Only the ones of this folder are changed.
+procedure MoveShortcuts(Folder: String);
+var
+  Row: TFindRec;
+  Shell, Link: Variant;
+begin
+  if not FindFirst(Folder + '\*.lnk', Row) then exit;
+  try
+    repeat
+      try
+        Shell := CreateOleObject('WScript.Shell');
+        Link := Shell.CreateShortcut(Folder + '\' + Row.Name);
+        if CompareText(Link.TargetPath, ExpandConstant('{app}\bin\64bit\obs64.exe')) = 0 then
+        begin
+          Link.TargetPath := ExpandConstant('{app}\bin\64bit\KR4V3R-Studio.exe');
+          Link.Save;
+        end;
+      except
+        Log('Shortcut skipped: ' + Row.Name);
+      end;
+    until not FindNext(Row);
+  finally
+    FindClose(Row);
+  end;
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep <> ssPostInstall then exit;
+  MoveShortcuts(ExpandConstant('{userstartup}'));
+  MoveShortcuts(ExpandConstant('{userdesktop}'));
+  MoveShortcuts(ExpandConstant('{userappdata}\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar'));
 end;

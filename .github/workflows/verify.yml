@@ -31,7 +31,7 @@ jobs:
           $app = "$env:RUNNER_TEMP\Studio"
           $p = Start-Process $exe.FullName -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=$app" -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "Installer exit $($p.ExitCode)" }
-          foreach ($item in 'bin/64bit/obs64.exe','obs-plugins/64bit/obs-browser.dll','services/node.exe','services/services.mjs','Link/KR4V3R-Link.exe','Install-NDI.cmd') {
+          foreach ($item in 'bin/64bit/KR4V3R-Studio.exe','obs-plugins/64bit/obs-browser.dll','services/node.exe','services/services.mjs','Link/KR4V3R-Link.exe','Install-NDI.cmd') {
             if (!(Test-Path "$app/$item")) { throw "Missing $item" }
           }
       - name: Verify installed shortcut and icon
@@ -218,7 +218,7 @@ jobs:
           cd "$app/bin/64bit"
           $env:APPDATA = "$env:RUNNER_TEMP/sample-obs"
           $env:KR4V3R_UI_CHECK = "1"
-          $p = Start-Process .\obs64.exe -ArgumentList '--portable --disable-updater --disable-shutdown-check' -PassThru
+          $p = Start-Process .\KR4V3R-Studio.exe -ArgumentList '--portable --disable-updater --disable-shutdown-check' -PassThru
           try {
             Get-ChildItem $app -Recurse -Filter '*backend*.dll' | ForEach-Object { Write-Host "Qt plugin $($_.FullName)" }
             for($sec=0;$sec -lt 64;$sec+=2){
@@ -281,7 +281,7 @@ jobs:
           $env:KR4V3R_UI_CHECK = '1'
           $env:APPDATA = "$env:RUNNER_TEMP/sample-obs"
           $start = Get-Date
-          $p = Start-Process .\obs64.exe -ArgumentList '--portable --disable-updater --disable-shutdown-check' -PassThru
+          $p = Start-Process .\KR4V3R-Studio.exe -ArgumentList '--portable --disable-updater --disable-shutdown-check' -PassThru
           try {
             for ($n=0; $n -lt 40; ++$n) {
               Start-Sleep 1
@@ -328,6 +328,17 @@ jobs:
           Copy-Item $exe.FullName "$dest\$name"
           $hash = 'sha256:'+(Get-FileHash $exe.FullName).Hash.ToLowerInvariant()
           Set-Content "$app\config\check-config.txt" 'preserve'
+          # Versions up to 0.8.19 are started as obs64.exe: their autostart and pinned shortcuts must survive
+          if (!(Test-Path "$app\bin\64bit\obs64.exe")) {throw 'Unexpected baseline'}
+          $shell = New-Object -ComObject WScript.Shell
+          $pins = "$env:APPDATA\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar"
+          New-Item -ItemType Directory -Force $pins | Out-Null
+          $links = @("$([Environment]::GetFolderPath('Startup'))\KR4V3R Studio.lnk", "$pins\Studio pin.lnk")
+          foreach ($file in $links) {
+            $link = $shell.CreateShortcut($file)
+            $link.TargetPath = "$app\bin\64bit\obs64.exe"; $link.Arguments = '--portable --minimize-to-tray'; $link.WorkingDirectory = "$app\bin\64bit"; $link.Save()
+          }
+          $foreign = $shell.CreateShortcut("$pins\Other.lnk"); $foreign.TargetPath = "$env:WINDIR\notepad.exe"; $foreign.Save()
           $env:KR4V3R_UI_CHECK = '1'
           $env:APPDATA = "$env:RUNNER_TEMP\sample-obs"
           $env:PYTHONUTF8 = '1'
@@ -337,11 +348,18 @@ jobs:
           if ($pass.HasExited) {throw 'Did not wait for app exit'}
           if (!$pass.WaitForExit(30000) -or $pass.ExitCode -ne 0) {throw 'Handoff failed'}
           for ($i=0; $i -lt 120; $i++) {
-            $studio = Get-Process -Name obs64 -ErrorAction SilentlyContinue | Where-Object Path -eq "$app\bin\64bit\obs64.exe" | Select-Object -First 1
+            $studio = Get-Process -Name KR4V3R-Studio -ErrorAction SilentlyContinue | Where-Object Path -eq "$app\bin\64bit\KR4V3R-Studio.exe" | Select-Object -First 1
             if ($studio) {break}
             Start-Sleep 1
           }
           if (!$studio) { throw 'Studio did not restart' }
+          if ($studio.MainModule.FileVersionInfo.FileDescription -ne 'KR4V3R Studio') {throw 'Wrong name in Task Manager'}
+          if (Test-Path "$app\bin\64bit\obs64.exe") {throw 'The old program file is left'}
+          foreach ($file in $links) {
+            $link = $shell.CreateShortcut($file)
+            if ($link.TargetPath -ne "$app\bin\64bit\KR4V3R-Studio.exe" -or $link.Arguments -ne '--portable --minimize-to-tray') {throw "Shortcut is broken: $file $($link.TargetPath)"}
+          }
+          if ($shell.CreateShortcut("$pins\Other.lnk").TargetPath -notlike '*notepad.exe') {throw 'A foreign shortcut was changed'}
           try {
             Start-Sleep 6
             if ($studio.HasExited) { throw 'Studio exited after update' }

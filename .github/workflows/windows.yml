@@ -94,12 +94,12 @@ jobs:
         working-directory: upstream
       - shell: pwsh
         run: |
-          if (!(Test-Path package/bin/64bit/obs64.exe)) { throw "Missing application" }
+          if (!(Test-Path package/bin/64bit/KR4V3R-Studio.exe)) { throw "Missing application" }
           if (!(Test-Path package/obs-plugins/64bit/obs-browser.dll)) { throw "Missing browser" }
           Copy-Item upstream/COPYING package/
           Copy-Item README.md package/
           New-Item package/portable_mode.txt -ItemType File
-          Set-Content package/KR4V3R-Studio.cmd '@echo off','cd /d "%~dp0bin\64bit"','start "" obs64.exe --portable' -Encoding ascii
+          Set-Content package/KR4V3R-Studio.cmd '@echo off','cd /d "%~dp0bin\64bit"','start "" KR4V3R-Studio.exe --portable' -Encoding ascii
       - uses: actions/setup-node@v4
         with:
           node-version: '22'

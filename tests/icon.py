@@ -11,6 +11,6 @@ for i in range(10):
         png=src[offset:offset+length]
         assert png.startswith(b'\x89PNG')
 assert sizes=={16,20,24,32,40,48,64,96,128,256}
-for exe in ('package/bin/64bit/obs64.exe','installer/KR4V3R-Studio-Setup-x64.exe'):
+for exe in ('package/bin/64bit/KR4V3R-Studio.exe','installer/KR4V3R-Studio-Setup-x64.exe'):
     assert png in Path(exe).read_bytes(),exe
     print('Studio icon embedded:',exe)
