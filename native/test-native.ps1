@@ -18,12 +18,12 @@ try {
         Start-Sleep 1
         $log=Get-ChildItem "$app/config/obs-studio/logs" -Filter '*.txt' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1
         if ($p.HasExited) {break}
-        if ($log -and (Select-String -Path $log.FullName -SimpleMatch -Pattern 'Studio native-only startup verified' -Quiet) -and (Select-String -Path $log.FullName -SimpleMatch -Pattern 'Studio Link TLS game desktop and outage verified' -Quiet)) {break}
+        if ($log -and (Select-String -Path $log.FullName -SimpleMatch -Pattern 'Studio native-only startup verified' -Quiet) -and (Select-String -Path $log.FullName -SimpleMatch -Pattern 'Studio Link TLS game desktop and outage verified' -Quiet) -and (Select-String -Path $log.FullName -SimpleMatch -Pattern 'Studio native alert' -Quiet)) {break}
     }
     if (!$log) {throw 'No startup log'}
     Get-Content $log.FullName -Tail 60
     if ($p.HasExited) {throw "Studio stopped: $($p.ExitCode)"}
-    foreach ($needle in 'Studio native-only startup verified','Studio Link TLS game desktop and outage verified','Studio native automation and speech source verified','Studio native polls predictions and library verified','Studio native donation source and manual entry verified','Studio native donate designs verified') {
+    foreach ($needle in 'Studio native-only startup verified','Studio Link TLS game desktop and outage verified','Studio native automation and speech source verified','Studio native polls predictions and library verified','Studio native donation source and manual entry verified','Studio native donate designs verified','Studio native alert picture and sound verified') {
         if (!(Select-String -Path $log.FullName -SimpleMatch -Pattern $needle -Quiet)) {throw "Missing check: $needle"}
     }
     if ($p.Modules | Where-Object { $_.ModuleName -in 'obs-browser.dll','libcef.dll' }) {throw 'Unexpected browser'}

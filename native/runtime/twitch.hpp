@@ -4,7 +4,8 @@ const QString scopes =
     "clips:edit channel:manage:broadcast moderator:manage:shoutouts moderator:read:followers "
     "channel:read:subscriptions bits:read user:read:chat user:write:chat";
 const QString extended = " moderator:manage:announcements moderator:manage:chat_settings "
-                         "moderator:manage:chat_messages channel:edit:commercial channel:manage:redemptions";
+                         "moderator:manage:chat_messages channel:edit:commercial channel:manage:redemptions "
+                         "channel:manage:polls channel:manage:predictions moderator:manage:banned_users";
 inline Bytes protect(Bytes data, bool decrypt) {
 #ifdef Q_OS_WIN
     DATA_BLOB input{DWORD(data.size()), reinterpret_cast<BYTE *>(data.data())}, result{};
@@ -67,7 +68,7 @@ struct Session {
             auto message = obj["message"].toString();
             if (url == oauth + "token" && (message == "slow_down" || message == "authorization_pending"))
                 throw Failure{message, status};
-            throw Failure{status == 401 || status == 403 || status == 400 ? "access" : "network", status};
+            throw Failure{status == 401 || status == 403 || status == 400 ? "access" : "network", status, message.left(200)};
         }
         return obj;
     }
@@ -155,6 +156,43 @@ struct Session {
         require(!arr.isEmpty(), "access");
         return arr.first().toObject();
     }
+    Object votesState() {
+        Object result;
+        for (bool poll : {true, false}) {
+            try {
+                auto rows = api(poll ? "polls" : "predictions", {{"broadcaster_id", uid}, {"first", 1}})["data"].toArray();
+                if (rows.isEmpty())
+                    continue;
+                auto item = rows.first().toObject();
+                Array options;
+                for (auto v : item[poll ? "choices" : "outcomes"].toArray()) {
+                    auto row = v.toObject();
+                    options.append(Object{{"id", row["id"]}, {"title", row["title"]},
+                                          {"amount", row[poll ? "votes" : "channel_points"].toInteger()}});
+                }
+                result[poll ? "poll" : "prediction"] =
+                    Object{{"id", item["id"]}, {"title", item["title"]}, {"status", item["status"]}, {"options", options}};
+            } catch (const Failure &) {
+            }
+        }
+        return {{"votesState", result}};
+    }
+    Object rewardList() {
+        const QString route = "channel_points/custom_rewards";
+        QSet<QString> own;
+        for (auto v : api(route, {{"broadcaster_id", uid}, {"only_manageable_rewards", "true"}})["data"].toArray())
+            own.insert(v.toObject()["id"].toString());
+        Array rows;
+        for (auto v : api(route, {{"broadcaster_id", uid}})["data"].toArray()) {
+            auto r = v.toObject();
+            auto pause = r["global_cooldown_setting"].toObject();
+            rows.append(Object{{"id", r["id"]}, {"title", r["title"]}, {"cost", r["cost"]}, {"prompt", r["prompt"].toString()},
+                               {"input", r["is_user_input_required"]}, {"enabled", r["is_enabled"]}, {"paused", r["is_paused"]},
+                               {"cooldown", pause["is_enabled"].toBool() ? pause["global_cooldown_seconds"].toInt() : 0},
+                               {"own", own.contains(r["id"].toString())}});
+        }
+        return {{"rewards", rows}};
+    }
     Object action(const Object msg) {
         auto op = msg["op"].toString(), tag = msg["tag"].toString(), text = msg["text"].toString();
         Object channel{{"broadcaster_id", uid}}, mod{{"broadcaster_id", uid}, {"moderator_id", uid}};
@@ -194,6 +232,88 @@ struct Session {
                     }
                 }
                 return {{"totals", values}};
+            } else if (op == "info") {
+                auto now = first(api("channels", channel));
+                auto rows = api("streams", {{"user_id", uid}})["data"].toArray();
+                auto stream = rows.isEmpty() ? Object{} : rows.first().toObject();
+                return {{"info", Object{{"title", now["title"]}, {"game", now["game_name"]}, {"live", !stream.isEmpty()},
+                                        {"viewers", stream["viewer_count"].toInt()}, {"startedAt", stream["started_at"].toString()}}}};
+            } else if (op == "games") {
+                Array rows;
+                for (auto v : api("search/categories", {{"query", text.left(100)}, {"first", 10}})["data"].toArray())
+                    rows.append(Object{{"id", v.toObject()["id"]}, {"name", v.toObject()["name"]}});
+                return {{"games", rows}};
+            } else if (op == "setGame") {
+                require(matches(msg["game"].toString(), "[0-9]{1,15}"));
+                api("channels", channel, {{"game_id", msg["game"]}}, "PATCH");
+            } else if (op == "votes")
+                return votesState();
+            else if (op == "pollCreate" || op == "predictionCreate") {
+                bool poll = op == "pollCreate";
+                Array rows;
+                for (auto v : msg["rows"].toArray())
+                    if (auto label = v.toString().trimmed(); !label.isEmpty())
+                        rows.append(Object{{"title", label.left(25)}});
+                require(!text.trimmed().isEmpty() && rows.size() >= 2 && rows.size() <= (poll ? 5 : 10));
+                channel["title"] = text.trimmed().left(poll ? 60 : 45);
+                channel[poll ? "choices" : "outcomes"] = rows;
+                channel[poll ? "duration" : "prediction_window"] = qBound(poll ? 15 : 30, msg["seconds"].toInt(120), 1800);
+                if (int price = msg["points"].toInt(); poll && price > 0) {
+                    channel["channel_points_voting_enabled"] = true;
+                    channel["channel_points_per_vote"] = qMin(price, 1000000);
+                }
+                api(poll ? "polls" : "predictions", {}, channel, "POST");
+                return votesState();
+            } else if (op == "pollEnd" || op == "predictionEnd") {
+                bool poll = op == "pollEnd";
+                auto status = msg["status"].toString();
+                require(matches(status, poll ? "TERMINATED|ARCHIVED" : "RESOLVED|CANCELED|LOCKED") && !msg["id"].toString().isEmpty());
+                channel["id"] = msg["id"];
+                channel["status"] = status;
+                if (status == "RESOLVED") {
+                    require(!msg["winner"].toString().isEmpty());
+                    channel["winning_outcome_id"] = msg["winner"];
+                }
+                api(poll ? "polls" : "predictions", {}, channel, "PATCH");
+                return votesState();
+            } else if (op == "ban" || op == "unban") {
+                auto login = msg["login"].toString();
+                require(matches(login, "[a-z0-9_]{1,25}"));
+                auto id = first(api("users", {{"login", login}}))["id"].toString();
+                require(!id.isEmpty());
+                if (op == "ban") {
+                    Object data{{"user_id", id}, {"reason", text.left(500)}};
+                    if (int seconds = msg["seconds"].toInt(); seconds > 0)
+                        data["duration"] = qMin(seconds, 1209600);
+                    api("moderation/bans", mod, {{"data", data}}, "POST");
+                } else {
+                    mod["user_id"] = id;
+                    api("moderation/bans", mod, {}, "DELETE");
+                }
+            } else if (op == "rewards")
+                return rewardList();
+            else if (op == "rewardSave" || op == "rewardDelete") {
+                auto id = msg["rewardId"].toString();
+                const QString route = "channel_points/custom_rewards";
+                require(id.isEmpty() ? op == "rewardSave" : matches(id, "[a-zA-Z0-9-]{1,80}"));
+                if (!id.isEmpty())
+                    channel["id"] = id;
+                if (op == "rewardDelete")
+                    api(route, channel, {}, "DELETE");
+                else {
+                    Object body{{"title", msg["title"].toString().trimmed().left(45)}, {"cost", qBound(1, msg["cost"].toInt(1), 1000000000)},
+                                {"prompt", msg["prompt"].toString().left(200)}, {"is_user_input_required", msg["input"].toBool()},
+                                {"is_enabled", msg["enabled"].toBool(true)}};
+                    require(!body["title"].toString().isEmpty());
+                    int pause = qBound(0, msg["cooldown"].toInt(), 604800);
+                    body["is_global_cooldown_enabled"] = pause > 0;
+                    if (pause > 0)
+                        body["global_cooldown_seconds"] = pause;
+                    if (!id.isEmpty())
+                        body["is_paused"] = msg["paused"].toBool();
+                    api(route, channel, body, id.isEmpty() ? "POST" : "PATCH");
+                }
+                return rewardList();
             } else if (op == "clip") {
                 channel["duration"] = qBound(5, msg["duration"].toInt(30), 60);
                 first(api("clips", channel, {}, "POST"));
@@ -285,8 +405,23 @@ struct Session {
                 throw Failure{"command"};
             return {{"done", op}, {"tag", tag}};
         } catch (const Failure &e) {
-            return {{"failed", op}, {"tag", tag}, {"status", e.status}};
+            return {{"failed", op}, {"tag", tag}, {"status", e.status}, {"detail", e.detail}};
         }
+    }
+    static QString person(const Object &item, const QString &prefix) {
+        const auto name = item[prefix + "_name"].toString();
+        return (name.isEmpty() ? item[prefix + "_login"].toString() : name).left(60);
+    }
+    static QString withoutEmotes(const Object &message) {
+        auto points = message["text"].toString().toUcs4();
+        QList<QPair<int, int>> cuts;
+        for (auto v : message["emotes"].toArray())
+            cuts.append({v.toObject()["begin"].toInt(), v.toObject()["end"].toInt()});
+        std::sort(cuts.begin(), cuts.end());
+        for (auto it = cuts.crbegin(); it != cuts.crend(); ++it)
+            if (it->first >= 0 && it->second >= it->first && it->second < points.size())
+                points.remove(it->first, it->second - it->first + 1);
+        return QString::fromUcs4(reinterpret_cast<const char32_t *>(points.constData()), points.size()).simplified();
     }
     QQueue<QString> seen;
     Object event(Object packet) {
@@ -319,9 +454,15 @@ struct Session {
         }
         if (kind == "channel.channel_points_custom_reward_redemption.add") {
             auto song=item["user_input"].toString().trimmed();
-            if(item["broadcaster_user_id"]!=uid || item["status"]!="unfulfilled" )
+            const auto status=item["status"].toString();
+            if(item["broadcaster_user_id"]!=uid || (status!="unfulfilled"&&status!="fulfilled"))
                 return {};
-            return {{"localSong",song.left(161)},{"channelId",uid},{"requestId",item["id"]},{"rewardId",item["reward"].toObject()["id"].toString()},{"rewardName",item["reward"].toObject()["title"].toString()},
+            // Rewards that skip the request queue arrive as fulfilled: only reactions use them.
+            const auto prize=item["reward"].toObject();
+            Object reaction{{"redemption",prize["title"].toString()},{"rewardId",prize["id"].toString()},{"cost",prize["cost"].toInt()},
+                {"by",person(item,"user")},{"login",item["user_login"].toString()},{"input",song.left(500)}};
+            if(status=="fulfilled")return reaction;
+            return {{"reaction",reaction},{"localSong",song.left(161)},{"channelId",uid},{"requestId",item["id"]},{"rewardId",item["reward"].toObject()["id"].toString()},{"rewardName",item["reward"].toObject()["title"].toString()},
                     {"viewer",item["user_login"].toString()}};
         }
         if (kind == "channel.chat.message_delete")
@@ -346,15 +487,19 @@ struct Session {
             return {{"chat", text.left(500)},
                     {"clean", (fragments.isEmpty() ? text : clean).left(500)},
                     {"id", item["message_id"].toString()},
+                    {"name", person(item, "chatter_user")},
                     {"user", item.value("chatter_user_login")},
                     {"mod", badges.contains("moderator") || badges.contains("broadcaster")},
                     {"sub", badges.contains("subscriber") || badges.contains("founder")},
                     {"vip", badges.contains("vip")}};
         }
         if (kind == "channel.raid")
-            return {{"raid", item.value("from_broadcaster_user_login")}};
-        if (kind == "channel.subscribe" && item["is_gift"].toBool())
-            return {};
+            return {{"raid", item.value("from_broadcaster_user_login")}, {"by", person(item, "from_broadcaster_user")}, {"viewers", item["viewers"].toInt()}};
+        if (kind == "channel.subscribe" && item["is_gift"].toBool()) {
+            // Names the recipient of a single gift; the gift itself is a separate event.
+            auto name = person(item, "user");
+            return name.isEmpty() ? Object{} : Object{{"giftTo", name}};
+        }
         Object labels{{"channel.follow", "follow"},
                       {"channel.subscribe", "sub"},
                       {"channel.subscription.gift", "gift"},
@@ -362,16 +507,22 @@ struct Session {
                       {"channel.cheer", "cheer"}};
         if (!labels.contains(kind))
             return {};
-        return {{"kind", labels.value(kind)}, {"amount", item["total"].toInt(item["bits"].toInt(1))}};
+        const bool hidden = item["is_anonymous"].toBool();
+        // A resubscription carries an object, a cheer carries a plain string.
+        const auto said = item["message"].isObject() ? withoutEmotes(item["message"].toObject()) : item["message"].toString();
+        return {{"kind", labels.value(kind)}, {"amount", item["total"].toInt(item["bits"].toInt(1))},
+                {"by", hidden ? QString() : person(item, "user")}, {"login", hidden ? QString() : item["user_login"].toString()},
+                {"tier", item["tier"].toString("1000").left(1)}, {"months", item["cumulative_months"].toInt()},
+                {"streak", item["streak_months"].toInt()}, {"message", said.left(500)}};
     }
-    bool music=false,votes=false;
+    bool music=false,votes=false,rewards=false;
     void subscribe(QString sid) {
         QStringList names{"chat.message", "chat.message_delete", "chat.clear", "chat.clear_user_messages", "follow",
               "subscribe", "subscription.gift", "subscription.message", "cheer", "raid"};
         auto permissions = state["grants"].toArray();
-        if(votes&&permissions.contains("channel:read:polls"))names<<"poll.begin"<<"poll.progress"<<"poll.end";
-        if(votes&&permissions.contains("channel:read:predictions"))names<<"prediction.begin"<<"prediction.progress"<<"prediction.lock"<<"prediction.end";
-        if (music && (permissions.contains("channel:manage:redemptions") || permissions.contains("channel:read:redemptions")))
+        if(votes&&(permissions.contains("channel:read:polls")||permissions.contains("channel:manage:polls")))names<<"poll.begin"<<"poll.progress"<<"poll.end";
+        if(votes&&(permissions.contains("channel:read:predictions")||permissions.contains("channel:manage:predictions")))names<<"prediction.begin"<<"prediction.progress"<<"prediction.lock"<<"prediction.end";
+        if ((music || rewards) && (permissions.contains("channel:manage:redemptions") || permissions.contains("channel:read:redemptions")))
             names << "channel_points_custom_reward_redemption.add";
         for (const QString &name : names) {
             Object condition{{"broadcaster_user_id", uid}};
@@ -572,6 +723,7 @@ inline void run(QStringList args) {
     Session s;
     s.votes=args.contains("--votes");
     s.music=args.contains("--music");
+    s.rewards=args.contains("--rewards");
     s.automation = args.value(0) == "automation";
     auto op = args.value(1), slot = args.value(2);
     require(s.automation ? matches(op, "login|extended|resume")
@@ -582,7 +734,7 @@ inline void run(QStringList args) {
     bool fresh = op == "login" || op == "extended";
     if (fresh) {
         require(matches(s.client, "[a-zA-Z0-9]{10,64}"), "account");
-        s.login(s.automation ? scopes + (s.votes ? QString(" channel:read:polls channel:read:predictions") : QString()) + (op == "extended" ? extended : args.contains("--manage-music") ? QString(" channel:manage:redemptions") : s.music ? QString(" channel:read:redemptions") : QString())
+        s.login(s.automation ? scopes + (s.votes ? QString(" channel:read:polls channel:read:predictions") : QString()) + (op == "extended" ? extended : args.contains("--manage-music") ? QString(" channel:manage:redemptions") : s.music || s.rewards ? QString(" channel:read:redemptions") : QString())
                              : QString("channel:read:stream_key"));
     } else {
         try {
@@ -631,6 +783,18 @@ inline void test() {
     require(event("follow", "1")["kind"] == "follow" && event("follow", "1").isEmpty());
     require(event("subscribe", "2", {{"is_gift", true}}).isEmpty());
     require(event("subscription.gift", "3", {{"total", 5}})["amount"].toInt() == 5);
+    auto gift=event("subscription.gift","g1",{{"total",3},{"tier","2000"},{"user_name","Даша"},{"is_anonymous",false}});
+    require(gift["by"]=="Даша"&&gift["tier"]=="2");
+    require(event("subscription.gift","g2",{{"total",1},{"user_name","x"},{"is_anonymous",true}})["by"]=="");
+    require(event("subscribe","g3",{{"is_gift",true},{"user_name","Petr"}})["giftTo"]=="Petr");
+    auto again=event("subscription.message","g4",{{"user_name","A"},{"cumulative_months",7},{"message",Object{{"text","Привет Kappa друг"},{"emotes",Array{Object{{"begin",7},{"end",11}}}}}}});
+    require(again["months"].toInt()==7&&again["message"]=="Привет друг");
+    require(event("cheer","g5",{{"bits",100},{"message","Cheer100 hi"}})["message"]=="Cheer100 hi");
+    require(event("raid","g6",{{"from_broadcaster_user_login","ann"},{"from_broadcaster_user_name","Ann"},{"viewers",42}})["viewers"].toInt()==42);
+    Object done{{"broadcaster_user_id","1"},{"status","fulfilled"},{"user_name","Z"},{"reward",Object{{"title","Boo"},{"cost",50}}}};
+    auto boo=event(redemption,"g7",done);
+    require(boo["redemption"]=="Boo"&&boo["cost"].toInt()==50&&!boo.contains("localSong"));
+    done["status"]="canceled";require(event(redemption,"g8",done).isEmpty());
     require(event("chat.message", "4", {{"channel_points_custom_reward_id", "x"}}).isEmpty());
     require(event("chat.message", "5", {{"source_broadcaster_user_id", "2"}}).isEmpty());
     require(event("chat.message", "6", {{"message", Object{{"text", "!!! hello"}}}})["clean"] == "!!! hello");
@@ -662,6 +826,28 @@ inline void test() {
     require(last["game_id"] == "9" && s.previous == "123");
     s.action({{"op", "clip"}, {"duration", 90}});
     require(count == 8);
+    {
+        Session v;v.uid="1";
+        QStringList calls;Object sent;
+        v.mock=[&](QString route,Object,Object body,Bytes method){
+            calls<<QString::fromLatin1(method)+" "+route;
+            if(!body.isEmpty())sent=body;
+            return Object{{"data",Array{Object{{"id","77"},{"title","T"},{"status","ACTIVE"}}}}};
+        };
+        require(v.action({{"op","pollCreate"},{"text","?"},{"rows",Array{"a"," "}}})["failed"]=="pollCreate"&&calls.isEmpty());
+        auto made=v.action({{"op","pollCreate"},{"text","?"},{"rows",Array{"a","b"}},{"seconds",5},{"points",10}});
+        require(made["votesState"].toObject()["poll"].toObject()["id"]=="77"&&sent["duration"].toInt()==15&&sent["channel_points_per_vote"].toInt()==10);
+        require(v.action({{"op","predictionEnd"},{"id","77"},{"status","RESOLVED"}})["failed"]=="predictionEnd");
+        v.action({{"op","predictionEnd"},{"id","77"},{"status","RESOLVED"},{"winner","9"}});
+        require(sent["winning_outcome_id"]=="9");
+        v.action({{"op","ban"},{"login","bad_guy"},{"seconds",600}});
+        require(sent["data"].toObject()["duration"].toInt()==600&&sent["data"].toObject()["user_id"]=="77");
+        require(v.action({{"op","ban"},{"login","не ник"}})["failed"]=="ban");
+        auto list=v.action({{"op","rewardSave"},{"title","Boo"},{"cost",0},{"cooldown",60}});
+        require(list["rewards"].toArray().first().toObject()["own"].toBool()&&sent["cost"].toInt()==1&&sent["global_cooldown_seconds"].toInt()==60);
+        require(v.action({{"op","rewardDelete"}})["failed"]=="rewardDelete");
+        require(v.action({{"op","info"}})["info"].toObject()["live"].toBool());
+    }
     Object settle{{"op","musicSettle"},{"channelId","1"},{"requestId","abc"},{"rewardId","9"},{"refund",true}};
     require(s.action(settle)["failed"]=="musicSettle"&&count==8);
     s.music=true;s.state["grants"]=Array{"channel:manage:redemptions"};

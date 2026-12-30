@@ -19,6 +19,12 @@ jobs:
       - run: |
           g++ -O1 -std=c++17 -Wall -Wextra -fPIC tests/funds.cpp -o funds-test $(pkg-config --cflags --libs Qt6Gui Qt6Network)
           QT_QPA_PLATFORM=offscreen ./funds-test tests/funds-cases.json
+      - run: |
+          g++ -O1 -std=c++17 -Wall -Wextra -fPIC tests/alerts.cpp -o alerts-test $(pkg-config --cflags --libs Qt6Gui)
+          QT_QPA_PLATFORM=offscreen ./alerts-test tests/alerts-cases.json
+      - run: |
+          g++ -std=c++20 -fPIC native/runtime/main.cpp -o runtime-test $(pkg-config --cflags --libs Qt6Network)
+          ./runtime-test test
       - run: node donate.test.cjs
       - run: node tests/migrate.mjs
       - run: node tests/updates.mjs

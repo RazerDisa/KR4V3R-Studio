@@ -55,6 +55,9 @@ auto studioIcon = [](int symbol) {
         case 17: ink.drawEllipse(QPointF(11,13),9,9);ink.drawEllipse(QPointF(11,13),4,4);line(11,13,21,3);line(17,3,21,3);line(21,3,21,7);break;
         case 20: ink.drawRoundedRect(QRectF(3,6,18,15),3,3);line(3,10,21,10);line(7,6,10,10);line(14,6,17,10);line(10,13,15,15);line(15,15,10,18);line(10,18,10,13);break;
         case 19: ink.drawRoundedRect(QRectF(3,4,18,14),4,4);line(7,18,6,22);line(6,22,12,18);line(7,9,17,9);line(7,13,13,13);break;
+        case 21: line(12,2,14,9);line(14,9,21,9);line(21,9,15,13);line(15,13,18,20);line(18,20,12,16);line(12,16,6,20);line(6,20,9,13);line(9,13,3,9);line(3,9,10,9);line(10,9,12,2);break;
+        case 22: ink.drawRoundedRect(QRectF(4,7,16,13),3,3);line(12,7,12,3);ink.drawEllipse(QPointF(9,13),1,1);ink.drawEllipse(QPointF(15,13),1,1);line(9,17,15,17);break;
+        case 23: ink.drawRoundedRect(QRectF(3,4,18,12),2,2);line(12,16,12,21);line(8,21,16,21);line(10,7,15,10);line(15,10,10,13);line(10,13,10,7);break;
         case 18: line(3,8,19,8);line(15,4,19,8);line(19,8,15,12);line(21,16,5,16);line(5,16,9,12);line(5,16,9,20);break;
         case 7:
             ink.translate(12,12);

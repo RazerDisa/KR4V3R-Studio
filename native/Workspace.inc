@@ -258,7 +258,7 @@ collapse->setFixedHeight(31);rail->addWidget(collapse);
 // STUDIO_THUMBS
 auto nav = [rail,railGroup,studioIcon,sectionButtons](int glyph,const QString &shortName,const QString &label,auto callback) {
     auto *key = new QToolButton(rail);
-    key->setProperty("studioInline",glyph==4||glyph==5||glyph==11||(glyph>=15&&glyph<=20));
+    key->setProperty("studioInline",glyph==4||glyph==5||glyph==11||(glyph>=15&&glyph<=23));
     key->setFixedSize(132,40);
     key->setAccessibleName(label);
     key->setToolTip(label);
@@ -344,6 +344,11 @@ nav(16,QStringLiteral("Шаут-ауты"),QStringLiteral("Шаут-ауты и 
 nav(17,QStringLiteral("Цели и счётчики"),QStringLiteral("Цели и счётчики"),[localPanel](){localPanel(false,false,"goals",QStringLiteral("Цели и счётчики"));});
 nav(18,QStringLiteral("Автокатегория"),QStringLiteral("Автосмена категории Twitch"),[localPanel](){localPanel(false,true);});
 nav(11,QStringLiteral("TTS и алерты"),QStringLiteral("Озвучка, алерты и награды"),[localPanel](){localPanel(false);});
+if(StudioEngine::standalone()){
+    nav(21,QStringLiteral("Уведомления"),QStringLiteral("Фолловы, подписки, рейды, битсы и награды на стриме"),[localPanel](){localPanel(false,false,"alerts",QStringLiteral("Уведомления"));});
+    nav(22,QStringLiteral("Бот чата"),QStringLiteral("Команды чата и сообщения по таймеру"),[localPanel](){localPanel(false,false,"bot",QStringLiteral("Бот чата"));});
+    nav(23,QStringLiteral("Канал"),QStringLiteral("Название, категория, опросы, прогнозы, баны и награды"),[localPanel](){localPanel(false,false,"channel",QStringLiteral("Канал Twitch"));});
+}
 nav(4,QStringLiteral("Сборы"),QStringLiteral("Сборы Donate Goal"),[localPanel](){localPanel(true);});
 auto configureMusic=[musicDock,openPage]() {
     if(musicDock->isFloating()&&musicDock->isVisible()){

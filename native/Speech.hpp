@@ -139,10 +139,15 @@ struct Player {
         ++epoch;currentId.clear();currentUser.clear();samples.clear();offset=0;timestamp=0;
         if(clear)queue.clear();
     }
-    void enqueue(QString text,QString voice,QString id={},QString user={},int delay=0){
-        if(!text.trimmed().isEmpty()&&queue.size()<capacity)
-            queue.enqueue(Utterance{text.trimmed().left(500),voice,id,user,QDateTime::currentMSecsSinceEpoch()+qint64(delay)*1000});
+    void enqueue(QString text,QString voice,QString id={},QString user={},int delay=0,bool first=false){
+        const Utterance next{text.trimmed().left(500),voice,id,user,QDateTime::currentMSecsSinceEpoch()+qint64(delay)*1000};
+        // Alerts are never dropped because the chat has filled the queue.
+        if(!next.text.isEmpty()&&(queue.size()<capacity||id.startsWith("alert:"))){if(first)queue.prepend(next);else queue.enqueue(next);}
         if(!clock.isActive())clock.start(20);
+    }
+    bool pending(const QString &id) const {
+        for(const auto &item:queue)if(item.id==id)return true;
+        return currentId==id&&(busy||!samples.isEmpty());
     }
     void tick(){
         if(busy||paused)return;

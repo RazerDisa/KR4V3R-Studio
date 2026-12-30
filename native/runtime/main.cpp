@@ -24,6 +24,7 @@ static QString root;
 struct Failure {
     QString reason;
     int status = 0;
+    QString detail = {};
 };
 static void require(bool ok, QString reason = "format") {
     if (!ok)

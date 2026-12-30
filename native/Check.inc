@@ -130,6 +130,28 @@ if(qEnvironmentVariable("KR4V3R_UI_CHECK")=="1"){
     }
     if(qEnvironmentVariable("KR4V3R_NATIVE_ONLY")=="1"){
         {
+            // A real media source decodes the chime; its sound has to come out of the alert source.
+            auto *alertTest=new OBSSource;
+            OBSSourceAutoRelease made=obs_source_create_private("kr4v3r_alerts","Test alerts",nullptr);
+            *alertTest=OBSSource(made);
+            QTimer::singleShot(1500,this,[alertTest](){
+                std::lock_guard<std::mutex> lock(StudioAlerts::Source::listGuard());
+                StudioAlerts::Cue cue;cue.title="Test";cue.text="Test";cue.serial=1;
+                cue.sound=StudioEngine::automation().director.chimeFile;
+                for(auto *source:StudioAlerts::Source::list())source->play(cue);
+            });
+            QTimer::singleShot(6000,this,[alertTest](){
+                bool heard=false,over=false;
+                {
+                    std::lock_guard<std::mutex> lock(StudioAlerts::Source::listGuard());
+                    for(auto *source:StudioAlerts::Source::list()){heard|=source->played.load()>20000;over|=source->finished();source->close();}
+                }
+                if(*alertTest&&obs_source_get_width(*alertTest)==800&&heard&&over)blog(LOG_INFO,"Studio native alert picture and sound verified");
+                else blog(LOG_WARNING,"Studio native alerts failed: heard %d over %d",int(heard),int(over));
+                delete alertTest;
+            });
+        }
+        {
             OBSSourceAutoRelease pollCard=obs_source_create_private("kr4v3r_poll","Test poll",nullptr);
             OBSSourceAutoRelease predictionCard=obs_source_create_private("kr4v3r_prediction","Test prediction",nullptr);
             OBSSourceAutoRelease musicCard=obs_source_create_private("kr4v3r_library","Test library",nullptr);

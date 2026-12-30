@@ -170,7 +170,7 @@ auto openNativeSection=[this,openPage,studioOverlay](QProcess *worker,QString ke
             status->setText(QStringLiteral("Укажи название и сумму сбора больше нуля"));return;
         }
         if(StudioEngine::standalone()){
-            receive->setData(QJsonDocument(key=="deck"?StudioEngine::savedDeck(op,id,status):key=="donate"?StudioFunds::funds().section(op,id,fields):StudioEngine::automation().section(key,op,fields)).toJson(QJsonDocument::Compact));
+            receive->setData(QJsonDocument(key=="deck"?StudioEngine::savedDeck(op,id,status):key=="donate"?StudioFunds::funds().section(op,id,fields):StudioEngine::automation().section(key,op,fields,id)).toJson(QJsonDocument::Compact));
             QTimer::singleShot(0,receive,[receive](){receive->trigger();});
             return;
         }
@@ -279,15 +279,24 @@ auto openNativeSection=[this,openPage,studioOverlay](QProcess *worker,QString ke
                     auto *input=new QLineEdit(v.toString(),frame);input->setMaxLength(500);
                     if(field.value("secret").toBool()){input->setEchoMode(QLineEdit::Password);input->setPlaceholderText(field.value("hint").toString());}
                     input->setReadOnly(field.value("readOnly").toBool());
-                    if(field.value("file").toBool()){
+                    if(field.contains("file")){
+                        // "media" and "audio" pick alert files, true picks a picture for a donation design.
+                        const auto kind=field.value("file").toString();
+                        const auto filter=kind=="media"?QStringLiteral("Видео и картинки (*.mp4 *.webm *.mov *.mkv *.gif *.png *.jpg *.jpeg *.webp *.mp3 *.wav *.ogg)"):
+                            kind=="audio"?QStringLiteral("Звук (*.mp3 *.wav *.ogg *.opus *.m4a *.flac)"):QStringLiteral("Картинки (*.png *.jpg *.jpeg *.gif *.webp)");
                         input->setReadOnly(true);
                         auto *choose=input->addAction(QIcon(":/res/images/sources/image.svg"),QLineEdit::TrailingPosition);
-                        choose->setToolTip(QStringLiteral("Выбрать картинку"));
+                        choose->setToolTip(QStringLiteral("Выбрать файл"));
                         input->setPlaceholderText(QStringLiteral("Нажмите на значок справа"));
-                        connect(choose,&QAction::triggered,input,[input](){
-                            const auto path=QFileDialog::getOpenFileName(input,QStringLiteral("Картинка"),{},QStringLiteral("Картинки (*.png *.jpg *.jpeg *.gif *.webp)"));
+                        connect(choose,&QAction::triggered,input,[input,filter](){
+                            const auto path=QFileDialog::getOpenFileName(input,QStringLiteral("Выбор файла"),{},filter);
                             if(!path.isEmpty())input->setText(path);
                         });
+                        QPixmap cross(32,32);cross.fill(Qt::transparent);
+                        {QPainter ink(&cross);ink.setRenderHint(QPainter::Antialiasing);ink.setPen(QPen(QColor("#ff9797"),3,Qt::SolidLine,Qt::RoundCap));ink.drawLine(9,9,23,23);ink.drawLine(23,9,9,23);}
+                        auto *none=input->addAction(QIcon(cross),QLineEdit::TrailingPosition);
+                        none->setToolTip(QStringLiteral("Убрать файл"));
+                        connect(none,&QAction::triggered,input,[input](){input->clear();});
                     }
                     connect(input,&QLineEdit::textChanged,frame,[values,k](QString str){values->insert(k,str);});
                     widget=input;
@@ -302,7 +311,7 @@ auto openNativeSection=[this,openPage,studioOverlay](QProcess *worker,QString ke
                 auto act=entry.toObject();
                 auto op=act.value("key").toString();
                 auto *btn=new QPushButton(act.value("label").toString(),frame);
-                const bool confirm=op=="manual"||op=="remove"||op=="delete"||op=="clear"||op=="reset"||op=="forget"||op=="removeManual"||op=="designRemove";
+                const bool confirm=op=="manual"||op=="remove"||op=="delete"||op=="clear"||op=="reset"||op=="forget"||op=="removeManual"||op=="designRemove"||op=="commandDelete"||op=="timerDelete"||op=="rewardDelete"||op=="ban"||op=="pollCancel"||op=="predictionCancel"||op=="predictionResolve";
                 if(confirm)btn->setObjectName("NativeRemove");
                 else if(!i)btn->setObjectName("NativePrimary");
                 actions->addWidget(btn,i/3,i%3);++i;
@@ -315,7 +324,7 @@ auto openNativeSection=[this,openPage,studioOverlay](QProcess *worker,QString ke
                 auto *add=new QPushButton(QStringLiteral("＋ На сцены…"),frame);
                 actions->addWidget(add,i/3,i%3);
                 connect(add,&QPushButton::clicked,frame,[studioOverlay,card,key,id](){
-                    studioOverlay(QUrl(card.value("link").toString()),false,false,(key=="timers"||key=="goals"||(key=="donate"&&StudioEngine::standalone()))?id:(key=="tts"&&StudioEngine::standalone()?QStringLiteral("speech"):QString()));
+                    studioOverlay(QUrl(card.value("link").toString()),false,false,(key=="timers"||key=="goals"||(key=="donate"&&StudioEngine::standalone()))?id:(key=="alerts"?QStringLiteral("alerts"):key=="tts"&&StudioEngine::standalone()?QStringLiteral("speech"):QString()));
                 });
             }
             stack->addWidget(frame);
@@ -325,6 +334,7 @@ auto openNativeSection=[this,openPage,studioOverlay](QProcess *worker,QString ke
         QTimer::singleShot(0,scroll,[scroll,offset](){scroll->verticalScrollBar()->setValue(offset);});
     });
     if(key=="donate"&&StudioEngine::standalone())StudioFunds::funds().onChange=[guard=QPointer<QPushButton>(reload)](){if(guard)guard->click();};
+    if(StudioEngine::standalone())StudioEngine::automation().refresh[key]=[guard=QPointer<QPushButton>(reload)](){if(guard)guard->click();};
     openPage(dock);
     reload->click();
 };

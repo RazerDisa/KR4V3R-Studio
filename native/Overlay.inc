@@ -73,7 +73,10 @@ auto studioOverlay=[this,reloadStudio,pickStudioScenes](QUrl link,bool wide=fals
             }
         }else if(!params.isEmpty()&&!(nativeChat&&route=="/glass/index.html"))return {};
         else if(route=="/glass/index.html"){base="Glass Chat";w=420;h=720;}
-        else if(speech){base="Stream Panel TTS";w=1920;h=1080;}
+        else if(speech){
+            const bool alerts=recordId=="alerts";
+            base=alerts?"KR4V3R Alerts":"Stream Panel TTS";w=alerts?800:1920;h=alerts?600:1080;
+        }
         else if(route=="/poll.html"){base=QStringLiteral("Опросы и прогнозы");w=wide?1150:600;h=wide?320:500;}
         else return {};
     }else if(link.port()==3777&&route=="/overlay"){
@@ -97,9 +100,9 @@ auto studioOverlay=[this,reloadStudio,pickStudioScenes](QUrl link,bool wide=fals
     auto &scene=targets.front();
     const bool nativeRecord=!recordId.isEmpty()&&link.port()==3000&&(route=="/timer.html"||route=="/goal.html");
     const bool nativeMessages=recordId=="studio_chat"&&route=="/glass/index.html";
-    const bool localSpeech=speech&&recordId=="speech";
+    const bool localSpeech=speech&&recordId=="speech",localAlerts=speech&&recordId=="alerts";
     const bool nativeFund=route=="/overlay"&&!recordId.isEmpty()&&link.port()==3777;
-    const QByteArray sourceType=nativeFund?"kr4v3r_fund":localSpeech?"kr4v3r_tts":nativeMessages?"kr4v3r_chat":nativeRecord?(route=="/timer.html"?"kr4v3r_timer":"kr4v3r_goal"):"browser_source";
+    const QByteArray sourceType=nativeFund?"kr4v3r_fund":localSpeech?"kr4v3r_tts":localAlerts?"kr4v3r_alerts":nativeMessages?"kr4v3r_chat":nativeRecord?(route=="/timer.html"?"kr4v3r_timer":"kr4v3r_goal"):"browser_source";
     struct OverlayLookup {QUrl url;obs_scene_t *scene;QString match;QByteArray type;QString record;};
     OverlayLookup lookup{link,scene,{},sourceType,recordId};
     obs_enum_sources([](void *data,obs_source_t *src){
@@ -130,7 +133,7 @@ auto studioOverlay=[this,reloadStudio,pickStudioScenes](QUrl link,bool wide=fals
         }
     }
     OBSDataAutoRelease settings=obs_data_create();
-    if(nativeRecord||nativeMessages||localSpeech||nativeFund)obs_data_set_string(settings,"record",recordId.toUtf8().constData());
+    if(nativeRecord||nativeMessages||localSpeech||localAlerts||nativeFund)obs_data_set_string(settings,"record",recordId.toUtf8().constData());
     else obs_data_set_string(settings,"url",link.toEncoded().constData());
     obs_data_set_int(settings,"width",w);
     obs_data_set_int(settings,"height",h);
