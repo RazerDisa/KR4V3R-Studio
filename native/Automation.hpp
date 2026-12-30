@@ -214,6 +214,19 @@ public:
         wish.phrase=phrase;wish.source=source;wish.clip=cfg.value("clip").toBool();wish.replay=cfg.value("replay").toBool();wish.seconds=cfg.value("clipDuration").toInt();
         if(!moments.add(wish,QDateTime::currentMSecsSinceEpoch()).isEmpty()){report(QStringLiteral("Просьба клипа записана в «Моменты»"));redraw("moments");}
     }
+    // "!!клип" or "!!клип 45" of the streamer and moderators: a clip of what was before the command, by the settings of auto clips.
+    bool clipCommand(const QString &text,const QString &user,const QJsonObject &m){
+        const auto command=clips.value("chatCommand").toString().simplified();
+        if(command.isEmpty()||!text.startsWith(command,Qt::CaseInsensitive)||(text.size()>command.size()&&!text.at(command.size()).isSpace()))return false;
+        if(!m.value("mod").toBool()&&!m.value("owner").toBool())return true;
+        StudioMoments::Wish wish;
+        wish.source="chat";wish.phrase=text;wish.note=QStringLiteral("Клип по команде %1").arg(user);
+        wish.clip=clips.value("clip").toBool();wish.marker=clips.value("marker").toBool();wish.replay=clips.value("replay").toBool();wish.seconds=clips.value("clipDuration").toInt(30);
+        const bool added=!moments.add(wish,QDateTime::currentMSecsSinceEpoch()).isEmpty();
+        report(added?QStringLiteral("%1 просит клип • смотрите «Моменты»").arg(user):QStringLiteral("Клип уже создаётся, повтор команды через 15 секунд"));
+        if(added)redraw("moments");
+        return true;
+    }
     void prepareMoments(){
         moments.settings=read("moments",{{"clip",true},{"clipDuration",clips.value("clipDuration").toInt(30)},{"replay",false},{"chat",true},{"liveFallback",true}});
         moments.call=[this](QString op,QJsonObject args){call(op,args);};
@@ -242,7 +255,8 @@ public:
     }
     void message(const QJsonObject &m){
         const auto text=m.value("chat").toString().trimmed(),user=m.value("user").toString();
-        if(text.isEmpty()||user.isEmpty()||user.endsWith("bot"))return;
+        if(text.isEmpty()||user.isEmpty())return;
+        if(clipCommand(text,user,m)||user.endsWith("bot"))return;
         if(const auto reply=bot.chat(m,QDateTime::currentMSecsSinceEpoch());!reply.isEmpty())call("announce",{{"text",reply}});
         ++messages;
         if(m.value("owner").toBool()&&moments.settings.value("chat").toBool()&&StudioMoments::asksClip(text,clips)&&!spokenByStudio.contains(text.simplified()))requestClip(text,"chat");
@@ -560,7 +574,7 @@ public:
         speech=read("tts",{{"enabled",false},{"volume",80},{"prefix","!!!"},{"voiceCommand","!voice"},{"maxDuration",20},{"userCooldown",5},{"messageLimit",300},{"globalCooldown",0},{"maxQueue",30},{"delaySeconds",0},{"modsBypassCooldown",false},{"readUsername",false},{"removeLinks",true},{"removeEmotes",false},{"syncModeration",true},{"bannedWords",""},{"accessLevel","everyone"},{"excludedUsers",""},{"defaultVoice",player.available.value(0)},
             {"viewerVoice",true},{"inlineVoice",true},{"effects",true},{"voicesCommand",QStringLiteral("!голоса")},{"modCommand","!tts"},{"replyInChat",false},{"rewardName",""},{"minBits",0},{"paidBypass",true},{"followMinutes",0},
             {"maxRepeatChars",3},{"maxRepeatWords",3},{"bannedWordsAction","block"},{"rate",0},{"waitSilence",true},{"silenceMic",""},{"silenceSeconds",2},{"silenceDb",-40},{"detectLanguage",true},{"chime",false}});
-        clips=read("clips",{{"enabled",false},{"clip",true},{"marker",false},{"replay",false},{"clipDuration",30},{"sensitivity",5},{"hype",true},{"event",true},{"loud",true},{"epic",true},{"funny",true},{"scary",false},{"sad",false},{"useMic",false},{"micName",""},{"cooldown",90},{"maxPerStream",10},{"words_funny",""},{"words_epic",""},{"words_scary",""},{"words_sad",""},{"words_clip",""},
+        clips=read("clips",{{"enabled",false},{"clip",true},{"marker",false},{"replay",false},{"clipDuration",30},{"sensitivity",5},{"hype",true},{"event",true},{"loud",true},{"epic",true},{"funny",true},{"scary",false},{"sad",false},{"useMic",false},{"micName",""},{"cooldown",90},{"maxPerStream",10},{"words_funny",""},{"words_epic",""},{"words_scary",""},{"words_sad",""},{"words_clip",""},{"chatCommand",QStringLiteral("!!клип")},
             {"kinds",QJsonObject{{"hype",true},{"event",true},{"loud",true},{"epic",true},{"funny",true}}}});
         shout=read("shout",{{"command","!so"},{"autoRaid",false},{"announce",false},{"text",QStringLiteral("Загляните к https://twitch.tv/{login}")}});
         category=read("category",{{"enabled",false},{"onlyLive",true},{"gameSeconds",0},{"desktopSeconds",15},{"gameId",""},{"sceneRules",""},{"ignoreApps",""},{"announce",false},{"announceText",QStringLiteral("Категория • {game}")}});

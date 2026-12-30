@@ -48,6 +48,7 @@ static QJsonArray serviceCards(const QString &page,const QJsonObject &state)
         fields.append(setting("replay",QStringLiteral("Сохранять повтор")));
         fields.append(setting("useMic",QStringLiteral("Учитывать микрофон")));
         if(state.value("native").toBool()){
+            fields.append(setting("chatCommand",QStringLiteral("Команда клипа в чате для вас и модераторов")));
             fields.append(setting("micName",QStringLiteral("Микрофон")));
             fields.append(setting("loud",QStringLiteral("Громкая реакция")));
             fields.append(setting("hype",QStringLiteral("Активность чата")));
