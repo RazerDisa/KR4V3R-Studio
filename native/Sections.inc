@@ -170,7 +170,7 @@ auto openNativeSection=[this,openPage,studioOverlay](QProcess *worker,QString ke
             status->setText(QStringLiteral("Укажи название и сумму сбора больше нуля"));return;
         }
         if(StudioEngine::standalone()){
-            receive->setData(QJsonDocument(key=="deck"?StudioEngine::savedDeck(op,id,status):key=="donate"?StudioFunds::funds().section(op,id,fields):StudioEngine::automation().section(key,op,fields,id)).toJson(QJsonDocument::Compact));
+            receive->setData(QJsonDocument(key=="deck"?StudioEngine::savedDeck(op,id,status,fields):key=="donate"?StudioFunds::funds().section(op,id,fields):StudioEngine::automation().section(key,op,fields,id)).toJson(QJsonDocument::Compact));
             QTimer::singleShot(0,receive,[receive](){receive->trigger();});
             return;
         }
@@ -211,6 +211,31 @@ auto openNativeSection=[this,openPage,studioOverlay](QProcess *worker,QString ke
                 auto *text=new QLabel(card.value("text").toString(),frame);
                 text->setTextFormat(Qt::PlainText);text->setWordWrap(true);text->setTextInteractionFlags(Qt::TextSelectableByMouse);
                 inside->addWidget(text);
+            }
+            if(card.contains("tiles")){
+                auto *pad=new QGridLayout;pad->setSpacing(10);inside->addLayout(pad);
+                int place=0;
+                for(const auto entry:card.value("tiles").toArray()){
+                    const auto item=entry.toObject();
+                    auto *tile=new QPushButton(item.value("icon").toString()+(item.value("icon").toString().isEmpty()?"":"\n")+item.value("name").toString(),frame);
+                    tile->setObjectName("DeckTile");tile->setMinimumHeight(78);tile->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);
+                    tile->setToolTip(item.value("name").toString()+(item.value("key").toString().isEmpty()?QString():"\n"+item.value("key").toString()));
+                    auto paint=[tile,item](){
+                        const int lit=StudioEngine::macroLit(item);
+                        if(tile->property("lit").isValid()&&tile->property("lit").toInt()==lit)return;
+                        tile->setProperty("lit",lit);
+                        QColor base(item.value("color").toString("#2a2a30")),on(item.value("activeColor").toString());
+                        if(!base.isValid())base=QColor("#2a2a30");
+                        if(lit==1&&on.isValid())base=on;
+                        const bool pale=base.red()*299+base.green()*587+base.blue()*114>150000;
+                        tile->setStyleSheet(QString("QPushButton{background:%1;color:%2;border:3px solid %3;border-radius:10px;padding:6px;font-weight:600;} QPushButton:hover{border-color:#9aa6b2;}").arg(base.name(),pale?"#101010":"#ffffff",lit==1?"#58e6c4":base.lighter(125).name()));
+                    };
+                    paint();
+                    auto *watch=new QTimer(tile);connect(watch,&QTimer::timeout,tile,[tile,paint](){if(tile->isVisible())paint();});watch->start(700);
+                    connect(tile,&QPushButton::clicked,frame,[request,item](){request("run",item.value("id").toString(),{});});
+                    pad->addWidget(tile,place/4,place%4);++place;
+                }
+                for(int column=0;column<4;++column)pad->setColumnStretch(column,1);
             }
             if(card.contains("left")){
                 auto *clock=new QLabel(frame);
@@ -316,7 +341,7 @@ auto openNativeSection=[this,openPage,studioOverlay](QProcess *worker,QString ke
                 auto act=entry.toObject();
                 auto op=act.value("key").toString();
                 auto *btn=new QPushButton(act.value("label").toString(),frame);
-                const bool confirm=op=="manual"||op=="remove"||op=="delete"||op=="clear"||op=="reset"||op=="forget"||op=="removeManual"||op=="designRemove"||op=="commandDelete"||op=="timerDelete"||op=="rewardDelete"||op=="voiceDelete"||op=="forgetAzure"||op=="momentDelete"||op=="momentsClear"||op=="unfollowsClear"||op=="ban"||op=="pollCancel"||op=="predictionCancel"||op=="predictionResolve";
+                const bool confirm=op=="manual"||op=="remove"||op=="delete"||op=="clear"||op=="reset"||op=="forget"||op=="removeManual"||op=="designRemove"||op=="commandDelete"||op=="timerDelete"||op=="rewardDelete"||op=="voiceDelete"||op=="forgetGame"||op=="forgetAzure"||op=="momentDelete"||op=="momentsClear"||op=="unfollowsClear"||op=="ban"||op=="pollCancel"||op=="predictionCancel"||op=="predictionResolve";
                 if(confirm)btn->setObjectName("NativeRemove");
                 else if(!i)btn->setObjectName("NativePrimary");
                 actions->addWidget(btn,i/3,i%3);++i;

@@ -26,6 +26,8 @@ jobs:
           ./moments-test
           g++ -O1 -std=c++17 -Wall -Wextra -fPIC tests/voices.cpp -o voices-test $(pkg-config --cflags --libs Qt6Core libavcodec libavutil)
           ./voices-test tests/voices-cases.json tests/tone.mp3
+          g++ -O1 -std=c++17 -Wall -Wextra -fPIC tests/category.cpp -o category-test $(pkg-config --cflags --libs Qt6Core)
+          ./category-test tests/category-cases.json
       - run: |
           g++ -std=c++20 -fPIC native/runtime/main.cpp -o runtime-test $(pkg-config --cflags --libs Qt6Network)
           ./runtime-test test

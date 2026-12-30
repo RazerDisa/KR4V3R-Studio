@@ -330,6 +330,13 @@ struct Session {
                 auto made = first(api(op == "clip" ? "clips" : "videos/clips", channel, {}, "POST"));
                 require(!made["id"].toString().isEmpty());
                 return {{"done", op}, {"tag", tag}, {"id", made["id"]}, {"edit", made["edit_url"].toString()}};
+            } else if (op == "findCategory") {
+                const auto text = msg["query"].toString().trimmed().left(100);
+                require(!text.isEmpty());
+                Array rows;
+                for (auto item : api("search/categories", {{"query", text}, {"first", "10"}})["data"].toArray())
+                    rows.append(Object{{"id", item.toObject()["id"]}, {"name", item.toObject()["name"]}});
+                return {{"done", op}, {"tag", tag}, {"rows", rows}};
             } else if (op == "followedAt") {
                 auto login = msg["login"].toString();
                 require(matches(login, "[a-z0-9_]{1,25}"));

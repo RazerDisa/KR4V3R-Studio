@@ -1,3 +1,4 @@
+#include <tlhelp32.h>
 #include <QDesktopServices>
 namespace StudioEngine {
 static bool standalone(){return qApp->property("studioNoNode").toBool();}
@@ -278,6 +279,7 @@ public:
         return talkSource&&speech.value("waitSilence").toBool()&&now-heardAt.load()<3000&&talkedAt.load()&&now-talkedAt.load()<qint64(speech.value("silenceSeconds").toInt(2))*1000;
     }
     StudioVoices::Desk desk;
+    StudioCategory::Games games{panelData("auto-category.json")};
     QProcess piperJob;
     QString piperNote;
     static QStringList piperModels(){
@@ -324,6 +326,7 @@ public:
     std::function<void(QJsonObject)> musicRequest;
     void handle(QJsonObject m){
         if(m.contains("voteCard")){StudioVotes::state().update(m["voteCard"]=="prediction"?1:0,m);return;}
+        if(games.receive(m)){redraw("category");return;}
         if(const auto tag=m.value("tag").toString();tag.startsWith("follow:")){desk.followed(tag.mid(7),m.value("since").toInteger(),QDateTime::currentMSecsSinceEpoch());return;}
         if(moments.receive(m,QDateTime::currentMSecsSinceEpoch()))return;
         if(stats.receive(m,QDateTime::currentMSecsSinceEpoch()))return;
@@ -367,6 +370,14 @@ public:
             report(QStringLiteral("Ошибка Twitch • ")+m.value("failed").toString()+" "+QString::number(m.value("status").toInt())+(m.value("detail").toString().isEmpty()?QString():" • "+m.value("detail").toString()));
         }
     }
+    static QStringList sceneNames(){
+        QStringList names;
+        obs_frontend_source_list scenes{};
+        obs_frontend_get_scenes(&scenes);
+        for(size_t i=0;i<scenes.sources.num;++i)names<<QString::fromUtf8(obs_source_get_name(scenes.sources.array[i]));
+        obs_frontend_source_list_free(&scenes);
+        return names;
+    }
     static QJsonObject sceneRules(QString input,QString &error){
         QJsonObject result;
         for(auto rule:input.split(';',Qt::SkipEmptyParts)){
@@ -380,6 +391,27 @@ public:
         }
         return result;
     }
+    // Known games among the running programs, for a capture of the whole screen.
+    QJsonArray processes;
+    qint64 processesAt=0;
+    QJsonArray running(const QJsonArray &sources){
+        bool screen=false;
+        for(const auto src:sources)screen=screen||src.toObject().value("kind")=="monitor_capture";
+        const auto now=QDateTime::currentMSecsSinceEpoch();
+        if(!screen||now-processesAt<10000)return processes;
+        processesAt=now;processes={};
+        const auto all=games.games();
+        HANDLE list=CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS,0);
+        if(list==INVALID_HANDLE_VALUE)return processes;
+        PROCESSENTRY32W item{};item.dwSize=sizeof(item);
+        for(BOOL more=Process32FirstW(list,&item);more;more=Process32NextW(list,&item)){
+            const auto exe=QString::fromWCharArray(item.szExeFile).toLower();
+            const auto game=all.value(exe).toObject();
+            if(!game.value("category").toObject().isEmpty())processes.append(QJsonObject{{"exe",exe},{"title",game.value("title")}});
+        }
+        CloseHandle(list);
+        return processes;
+    }
     void detect(bool check=false){
         if(!check&&!category.value("enabled").toBool())return;
         OBSSourceAutoRelease current=obs_frontend_get_current_scene();
@@ -389,9 +421,9 @@ public:
         if(!scene||!snap.valid)return;
         QString invalidRule;
         auto rules=sceneRules(category.value("sceneRules").toString(),invalidRule);
-        QJsonArray ignored{"obs64.exe","chrome.exe","firefox.exe","msedge.exe","explorer.exe","discord.exe","vtube studio.exe","steam.exe","telegram.exe"};
+        auto ignored=QJsonArray::fromStringList(StudioCategory::programs()),known=QJsonArray::fromStringList(games.games().keys());
         for(auto exe:category.value("ignoreApps").toString().split(',',Qt::SkipEmptyParts))ignored.append(exe.trimmed().toLower());
-        auto match=categoryFor(QString::fromUtf8(obs_source_get_name(current)),snap.sources,{{"ignore",ignored},{"scenes",rules}});
+        auto match=categoryFor(QString::fromUtf8(obs_source_get_name(current)),snap.sources,{{"ignore",ignored},{"scenes",rules},{"known",known},{"useProcesses",true},{"running",running(snap.sources)}});
         if(!StudioLink::link().route(snap.visibleNdi,match)){
             gameTitle=QStringLiteral("Нет сигнала игрового ПК • категория сохранена");detected.clear();return;
         }
@@ -405,8 +437,16 @@ public:
         if(check||!waiting.isEmpty()||applied==exe||now<retry||account.isEmpty()||
            (category.value("onlyLive").toBool()&&!obs_frontend_streaming_active())||
            now-since<category.value(desktop?"desktopSeconds":"gameSeconds").toInt())return;
+        if(boundId.isEmpty()){
+            QJsonObject chosen;
+            if(desktop)chosen=games.desktop();
+            else if(const auto fixed=category.value("gameId").toString();!fixed.isEmpty())chosen=QJsonObject{{"id",fixed},{"name",gameTitle}};
+            else if(!games.decide(match.value("exe").toString(),match.value("title").toString(),chosen,QDateTime::currentMSecsSinceEpoch()))return;
+            if(chosen.value("id").toString().isEmpty()){applied=exe;return;}
+            boundId=chosen.value("id").toString();gameTitle=chosen.value("name").toString();
+        }
         waiting=exe;
-        call("category",{{"title",gameTitle},{"game",desktop?QStringLiteral("509658"):!boundId.isEmpty()?boundId:match.value("remote").toBool()?QString():category.value("gameId").toString()},{"tag",exe}});
+        call("category",{{"title",gameTitle},{"game",boundId},{"tag",exe}});
     }
     void step(){
         watchTalk(true);
@@ -477,6 +517,7 @@ public:
             {"kinds",QJsonObject{{"hype",true},{"event",true},{"loud",true},{"epic",true},{"funny",true}}}});
         shout=read("shout",{{"command","!so"},{"autoRaid",false},{"announce",false},{"text",QStringLiteral("Загляните к https://twitch.tv/{login}")}});
         category=read("category",{{"enabled",false},{"onlyLive",true},{"gameSeconds",0},{"desktopSeconds",15},{"gameId",""},{"sceneRules",""},{"ignoreApps",""},{"announce",false},{"announceText",QStringLiteral("Категория • {game}")}});
+        games.call=[this](QString op,QJsonObject args){call(op,args);};games.notice=[this](QString text){report(text);};
         prepareSpeech();
         prepareAlerts();
         prepareMoments();
@@ -530,6 +571,29 @@ public:
             if(op=="voiceTry"){op="say";fields={{"text",QStringLiteral("Привет! Так звучит этот голос.")},{"voiceId",desk.editing}};}
             player.refresh();
         }
+        if(key=="category"){
+            if(op=="search"){
+                if(account.isEmpty())return {{"error",QStringLiteral("Подключите Twitch")}};
+                games.searched=fields.value("query").toString().trimmed();
+                if(!games.searched.isEmpty())call("findCategory",{{"query",games.searched},{"tag","search"}});
+            }
+            if(op=="assignCategory"||op=="forgetGame"){
+                auto target=fields.value("exe").toString().trimmed().toLower();
+                if(target.isEmpty())target=fields.value("target").toString();
+                const auto wanted=fields.value("categoryId").toString();
+                QJsonObject chosen;
+                for(const auto row:games.found)if(row.toObject().value("id")==wanted)chosen=row.toObject();
+                if(target.startsWith("scene:")){
+                    QStringList rules;
+                    for(const auto &rule:category.value("sceneRules").toString().split(';',Qt::SkipEmptyParts))if(rule.left(rule.lastIndexOf('=')).trimmed()!=target.mid(6))rules<<rule.trimmed();
+                    if(op=="assignCategory"&&!wanted.isEmpty())rules<<target.mid(6)+"="+wanted;
+                    category["sceneRules"]=rules.join("; ");
+                    prefs.setValue("category",QJsonDocument(category).toJson(QJsonDocument::Compact));
+                }else if(op=="forgetGame")games.remove(target);
+                else if(!games.set(target,{},chosen))return {{"error",QStringLiteral("Укажите программу игры, например game.exe")}};
+                applied.clear();retry=0;
+            }
+        }
         auto &cfg=key=="tts"?speech:key=="category"?category:key=="clips"?clips:shout;
         auto error=[](QString message){return QJsonObject{{"error",message}};};
         if(op=="save"){
@@ -566,6 +630,11 @@ public:
             for(const auto card:desk.cards(sources,piperModels(),QFileInfo::exists(panelData("piper/bin/piper/piper.exe"))))cards.append(card);
             reply["cards"]=cards;
             if(piperJob.state()==QProcess::NotRunning)piperNote.clear();
+        }
+        if(key=="category"){
+            auto cards=serviceCards("category",reply.value("state").toObject());
+            for(const auto card:games.cards(sceneNames()))cards.append(card);
+            reply["cards"]=cards;
         }
         return reply;
     }
@@ -758,22 +827,128 @@ static QJsonArray savedRows(){
         const auto id=val.toObject().value("id").toString();
         if(id.isEmpty())continue;
         for(int i=0;i<rows.size();++i)if(rows.at(i).toObject().value("id")==id){index=i;break;}
+        if(val.toObject().value("hidden").toBool()){if(index>=0)rows.removeAt(index);continue;}
         if(index<0)rows.append(val);else rows.replace(index,val);
     }
     return rows;
 }
+// Pages of Stream Panel, then the pages made in Studio. Buttons without a page go to the first one.
+static QJsonArray savedPages(const QJsonArray &rows){
+    QFile file(QCoreApplication::applicationDirPath()+"/../../config/studio-services/panel/data/macros.json");
+    QJsonArray pages;
+    if(file.open(QIODevice::ReadOnly))pages=QJsonDocument::fromJson(file.readAll()).object().value("pages").toArray();
+    if(pages.isEmpty())pages.append(QJsonObject{{"id","main"},{"name",QStringLiteral("Основные")}});
+    QStringList known;for(const auto page:pages)known<<page.toObject().value("id").toString();
+    for(const auto row:rows)if(const auto id=row.toObject().value("page").toString();!id.isEmpty()&&!known.contains(id)){known<<id;pages.append(QJsonObject{{"id",id},{"name",id}});}
+    return pages;
+}
+// 1: the button is lit, 0: not, -1: it has nothing to show.
+static int macroLit(const QJsonObject &item){
+    auto spec=item.value("state").toObject();
+    auto type=spec.value("type").toString("auto");
+    if(type=="none")return -1;
+    if(type.isEmpty()||type=="auto"){
+        spec=item.value("actions").toArray().at(0).toObject();
+        const auto action=spec.value("type").toString(),op=spec.value("op").toString("togglePause");
+        static const QMap<QString,QString> same{{"mute","muted"},{"source","sourceVisible"},{"filter","filterOn"},{"scene","scene"},{"stream","streaming"},{"record","recording"},{"vcam","vcam"}};
+        type=same.value(action);
+        if(action=="replay"&&spec.value("mode")=="toggle")type="replay";
+        if(action=="tts")type=QStringList{"pause","resume","togglePause"}.contains(op)?"ttsPaused":QStringList{"enable","disable","toggle","toggleEnabled"}.contains(op)?"ttsOff":"";
+    }
+    if(type=="muted"||type=="filterOn"){
+        OBSSourceAutoRelease src=obs_get_source_by_name(spec.value(type=="muted"?"input":"source").toString().toUtf8().constData());
+        if(!src)return -1;
+        if(type=="muted")return obs_source_muted(src);
+        OBSSourceAutoRelease filter=obs_source_get_filter_by_name(src,spec.value("filter").toString().toUtf8().constData());
+        return filter?int(obs_source_enabled(filter)):-1;
+    }
+    if(type=="sourceVisible"){
+        OBSSourceAutoRelease src=obs_get_source_by_name(spec.value("scene").toString().toUtf8().constData());
+        auto *scene=src?obs_scene_from_source(src):nullptr;
+        auto *entry=scene?obs_scene_find_source(scene,spec.value("source").toString().toUtf8().constData()):nullptr;
+        return entry?int(obs_sceneitem_visible(entry)):-1;
+    }
+    if(type=="scene"){OBSSourceAutoRelease src=obs_frontend_get_current_scene();return src&&spec.value("scene").toString()==QString::fromUtf8(obs_source_get_name(src));}
+    if(type=="streaming")return obs_frontend_streaming_active();
+    if(type=="recording")return obs_frontend_recording_active();
+    if(type=="replay")return obs_frontend_replay_buffer_active();
+    if(type=="vcam")return obs_frontend_virtualcam_active();
+    if(type=="ttsPaused")return StudioSpeech::player().paused;
+    if(type=="ttsOff")return !automation().speech.value("enabled").toBool();
+    return -1;
+}
+// Ready buttons of Stream Panel. Names of scenes and sources are guessed from the current collection.
+static QJsonArray macroTemplates(){
+    struct Lists {QStringList sound,texts,all;} lists;
+    obs_enum_sources([](void *ctx,obs_source_t *src){
+        auto &out=*static_cast<Lists *>(ctx);
+        const auto name=QString::fromUtf8(obs_source_get_name(src));
+        out.all<<name;
+        if(obs_source_get_output_flags(src)&OBS_SOURCE_AUDIO)out.sound<<name;
+        if(QByteArray(obs_source_get_unversioned_id(src)).startsWith("text_"))out.texts<<name;
+        return true;
+    },&lists);
+    const auto scenes=Automation::sceneNames();
+    auto find=[](const QStringList &list,const QString &pattern){
+        const QRegularExpression rx(pattern,QRegularExpression::CaseInsensitiveOption|QRegularExpression::UseUnicodePropertiesOption);
+        for(const auto &name:list)if(rx.match(name).hasMatch())return name;
+        return list.value(0);
+    };
+    const auto mic=find(lists.sound,QStringLiteral("mic|микро|aux")),desk=find(lists.sound,QStringLiteral("desktop|рабоч|стол|пк")),cam=find(lists.all,QStringLiteral("cam|веб|камер")),deaths=find(lists.texts,QStringLiteral("смерт|death|сч[её]т"));
+    QString now;{OBSSourceAutoRelease src=obs_frontend_get_current_scene();if(src)now=QString::fromUtf8(obs_source_get_name(src));}
+    QJsonArray list;
+    auto add=[&](const char *icon,const char *name,const char *color,QJsonArray actions,const char *active="",bool ask=false,const char *state="auto"){
+        list.append(QJsonObject{{"icon",QString::fromUtf8(icon)},{"name",QString::fromUtf8(name)},{"color",color},{"activeColor",active},{"confirm",ask},{"actions",actions},{"state",QJsonObject{{"type",state}}}});
+    };
+    auto say=[](const char *text){return QJsonObject{{"type","chat"},{"text",QString::fromUtf8(text)}};};
+    auto scene=[&](const QString &pattern){return QJsonObject{{"type","scene"},{"scene",find(scenes,pattern)}};};
+    auto sound=[](const QString &input,const char *mode){return QJsonObject{{"type","mute"},{"input",input},{"mode",mode}};};
+    const QJsonObject wait{{"type","delay"},{"ms",15000}};
+    add("🎙️","Микрофон","#065f46",{sound(mic,"toggle")},"#b91c1c");
+    add("🔈","Звук ПК","#155e75",{sound(desk,"toggle")},"#b91c1c");
+    add("🎬","Начало стрима","#6d28d9",{scene(QStringLiteral("начал|старт|start|intro|скоро")),QJsonObject{{"type","stream"},{"mode","start"}},wait,say("Стрим начался! Всем привет 👋")},"",true,"streaming");
+    add("☕","Перерыв","#b45309",{scene(QStringLiteral("перерыв|break|brb|отош")),sound(mic,"mute"),say("Небольшой перерыв, скоро вернусь!")});
+    add("▶️","Вернулся","#15803d",{scene(QStringLiteral("игра|game|основ|main")),sound(mic,"unmute")});
+    add("👋","Конец стрима","#374151",{scene(QStringLiteral("конец|end|outro|финал")),say("Спасибо, что были с нами! До встречи 💜"),wait,QJsonObject{{"type","stream"},{"mode","stop"}}},"",true,"none");
+    add("📷","Вебка","#0e7490",{QJsonObject{{"type","source"},{"scene",now},{"source",cam},{"mode","toggle"}}});
+    add("💀","Смерть +1","#991b1b",{QJsonObject{{"type","counter"},{"input",deaths},{"step",1}}});
+    add("↩️","Смерть −1","#57534e",{QJsonObject{{"type","counter"},{"input",deaths},{"step",-1}}});
+    add("📍","Момент","#7c3aed",{QJsonObject{{"type","moment"},{"marker","yes"},{"replay","no"}}});
+    add("✂️","Клип 30 с","#1e3a8a",{QJsonObject{{"type","clip"},{"duration",30}}});
+    add("🔴","Запись","#7f1d1d",{QJsonObject{{"type","record"},{"mode","toggle"}}},"#dc2626");
+    add("💾","Сохранить повтор","#334155",{QJsonObject{{"type","replay"},{"mode","save"}}},"",false,"replay");
+    add("📢","Реклама 60 с","#854d0e",{QJsonObject{{"type","ad"},{"length","60"}}},"",true);
+    return list;
+}
 static void bindSavedKeys(QLabel *status);
 static QString editSteps(QLabel *status,QJsonObject item,bool restore){
     auto &prefs=automation().prefs;
+    const bool hide=restore&&!item.value("custom").toBool();
     auto custom=QJsonDocument::fromJson(prefs.value("deck/overrides").toByteArray()).array();
     const auto id=item.value("id").toString(QUuid::createUuid().toString(QUuid::WithoutBraces));
     for(int i=0;i<custom.size();++i)if(custom.at(i).toObject().value("id")==id){custom.removeAt(i);break;}
+    if(hide)custom.append(QJsonObject{{"id",id},{"hidden",true}});
     if(!restore){
         QDialog dlg(status);
         dlg.setWindowTitle(QStringLiteral("Кнопка Studio"));
         auto *box=new QVBoxLayout(&dlg);
         auto *name=new QLineEdit(item.value("name").toString(),&dlg);
         name->setPlaceholderText(QStringLiteral("Название кнопки"));name->setMaxLength(60);box->addWidget(name);
+        auto *look=new QHBoxLayout;box->addLayout(look);
+        auto *icon=new QLineEdit(item.value("icon").toString(),&dlg);icon->setPlaceholderText(QStringLiteral("Значок 🎮"));icon->setMaxLength(8);look->addWidget(icon);
+        auto *page=new QComboBox(&dlg);page->setEditable(true);
+        for(const auto value:savedPages(savedRows())){page->addItem(value.toObject().value("name").toString(),value.toObject().value("id").toString());if(value.toObject().value("id")==item.value("page"))page->setCurrentIndex(page->count()-1);}
+        page->setToolTip(QStringLiteral("Страница пульта. Новое название создаёт страницу"));look->addWidget(page,1);
+        QString shade=item.value("color").toString("#2a2a30"),glow=item.value("activeColor").toString();
+        auto swatch=[&dlg,look](const QString &text,QString *value){
+            auto *btn=new QPushButton(text,&dlg);btn->setAutoDefault(false);look->addWidget(btn);
+            auto show=[btn,value](){btn->setStyleSheet(value->isEmpty()?QString():QString("border-bottom:4px solid %1;").arg(*value));};
+            show();
+            QObject::connect(btn,&QPushButton::clicked,&dlg,[&dlg,value,show](){const auto c=QColorDialog::getColor(QColor(value->isEmpty()?QStringLiteral("#2a2a30"):*value),&dlg);if(c.isValid()){*value=c.name();show();}});
+        };
+        swatch(QStringLiteral("Цвет"),&shade);swatch(QStringLiteral("Цвет, когда активна"),&glow);
+        auto *lamp=new QCheckBox(QStringLiteral("Подсвечивать, когда действие активно"),&dlg);
+        lamp->setChecked(item.value("state").toObject().value("type").toString()!="none");box->addWidget(lamp);
         auto *combo=new QLineEdit(item.value("key").toString(),&dlg);
         combo->setPlaceholderText(QStringLiteral("Глобальная клавиша, например Ctrl+Shift+F8"));box->addWidget(combo);
         auto *global=new QCheckBox(QStringLiteral("Работает в других приложениях"),&dlg);
@@ -863,18 +1038,33 @@ static QString editSteps(QLabel *status,QJsonObject item,bool restore){
         });
         dlg.resize(580,450);
         if(dlg.exec()!=QDialog::Accepted)return QStringLiteral("Отменено");
-        item["id"]=id;item["name"]=name->text().trimmed();item["actions"]=rows;item["confirm"]=ask->isChecked();item["global"]=global->isChecked();item["key"]=combo->text().trimmed();item["custom"]=true;custom.append(item);
+        item["id"]=id;item["name"]=name->text().trimmed();item["actions"]=rows;item["confirm"]=ask->isChecked();item["global"]=global->isChecked();item["key"]=combo->text().trimmed();item["custom"]=true;
+        item["icon"]=icon->text().trimmed();item["color"]=shade;item["activeColor"]=glow;
+        const auto typed=page->currentText().trimmed();const int known=page->findText(typed);
+        item["page"]=known>=0?page->itemData(known).toString():typed;
+        if(!lamp->isChecked())item["state"]=QJsonObject{{"type","none"}};
+        else if(item.value("state").toObject().value("type")=="none")item["state"]=QJsonObject{{"type","auto"}};
+        custom.append(item);
     }
     prefs.setValue("deck/overrides",QJsonDocument(custom).toJson(QJsonDocument::Compact));prefs.sync();
     if(prefs.status()!=QSettings::NoError)return QStringLiteral("Не удалось сохранить кнопку");
     bindSavedKeys(automation().hint?automation().hint.data():status);
     return {};
 }
-static QJsonObject savedDeck(QString op,QString id,QLabel *status){
+static QJsonObject savedDeck(QString op,QString id,QLabel *status,const QJsonObject &fields={}){
     auto fail=[](QString err){return QJsonObject{{"error",err}};};
     auto rows=savedRows();
-    if(op=="edit"||op=="remove"){
+    if(op=="restoreHidden"){
+        auto &prefs=automation().prefs;QJsonArray kept;
+        for(const auto value:QJsonDocument::fromJson(prefs.value("deck/overrides").toByteArray()).array())if(!value.toObject().value("hidden").toBool())kept.append(value);
+        prefs.setValue("deck/overrides",QJsonDocument(kept).toJson(QJsonDocument::Compact));bindSavedKeys(automation().hint?automation().hint.data():status);
+        rows=savedRows();
+    }
+    if(op=="edit"||op=="remove"||op=="new"){
+        if(id.isEmpty()&&op!="new")id=fields.value("pick").toString();
+        if(id.isEmpty()&&op=="remove")return fail(QStringLiteral("Выберите кнопку"));
         QJsonObject item;
+        if(const auto sample=fields.value("sample").toString();op=="new"&&!sample.isEmpty())item=macroTemplates().at(sample.toInt()).toObject();
         for(auto row:rows)if(!id.isEmpty()&&row.toObject().value("id").toString()==id)item=row.toObject();
         auto problem=editSteps(status,item,op=="remove");
         if(!problem.isEmpty())return fail(problem);
@@ -899,7 +1089,12 @@ static QJsonObject savedDeck(QString op,QString id,QLabel *status){
         continueSavedSteps(steps,status);
         notice=status->text();
     }
-    return {{"state",QJsonObject{{"macros",rows},{"native",true}}},{"notice",notice}};
+    const auto pages=savedPages(rows);
+    QStringList ids,samples;
+    for(const auto page:pages)ids<<page.toObject().value("id").toString();
+    for(int i=0;i<rows.size();++i)if(auto row=rows.at(i).toObject();!ids.contains(row.value("page").toString())){row["page"]=ids.first();rows.replace(i,row);}
+    for(const auto sample:macroTemplates())samples<<sample.toObject().value("icon").toString()+" "+sample.toObject().value("name").toString();
+    return {{"state",QJsonObject{{"macros",rows},{"pages",pages},{"templates",QJsonArray::fromStringList(samples)},{"native",true}}},{"notice",notice}};
 }
 }
 

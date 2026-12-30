@@ -23,7 +23,7 @@ static QJsonArray serviceCards(const QString &page,const QJsonObject &state)
         fields.append(setting("onlyLive",QStringLiteral("Только в эфире")));
         fields.append(setting("gameSeconds",QStringLiteral("Задержка игры, с"),0,1800));
         fields.append(setting("desktopSeconds",QStringLiteral("До «Общения», с"),0,1800));
-        if(state.value("native").toBool())fields.append(setting("gameId",QStringLiteral("ID игры Twitch (пусто — по названию)")));
+        if(state.value("native").toBool())fields.append(setting("gameId",QStringLiteral("ID для всех игр (пусто — по списку ниже)")));
         else fields.append(setting("useProcesses",QStringLiteral("Учитывать процессы")));
         if(state.value("native").toBool()){
             fields.append(setting("sceneRules",QStringLiteral("Сцена=ID Twitch • через ;")));
@@ -97,14 +97,22 @@ static QJsonArray serviceCards(const QString &page,const QJsonObject &state)
         voice["key"]="voiceId";
         card(QStringLiteral("Проверка в эфире"),{field("text",QStringLiteral("Фраза"),""),voice},{action("say",QStringLiteral("В очередь"))});
     }else if(page=="deck"){
-        if(state.value("native").toBool())card(QStringLiteral("Пульт Studio"),{},{action("edit",QStringLiteral("Новая кнопка"))});
-        for(auto item:state.value("macros").toArray()){
+        const auto all=state.value("macros").toArray();
+        if(state.value("native").toBool()){
+            QJsonArray picks,samples{QJsonArray{"",QStringLiteral("Пустая кнопка")}};
+            for(auto value:state.value("pages").toArray()){
+                const auto page=value.toObject();
+                QJsonArray tiles;
+                for(auto item:all)if(item.toObject().value("page")==page.value("id")){tiles.append(item);picks.append(QJsonArray{item.toObject().value("id"),page.value("name").toString()+"   ·   "+item.toObject().value("name").toString()});}
+                if(!tiles.isEmpty())cards.append(QJsonObject{{"title",page.value("name")},{"tiles",tiles}});
+            }
+            int index=0;
+            for(auto name:state.value("templates").toArray())samples.append(QJsonArray{QString::number(index++),name});
+            card(QStringLiteral("Новая кнопка"),{QJsonObject{{"key","sample"},{"label",QStringLiteral("Шаблон")},{"value",""},{"choices",samples}}},{action("new",QStringLiteral("Создать"))});
+            if(!picks.isEmpty())card(QStringLiteral("Изменить кнопку"),{QJsonObject{{"key","pick"},{"label",QStringLiteral("Кнопка")},{"value",""},{"choices",picks}}},{action("edit",QStringLiteral("Изменить")),action("remove",QStringLiteral("Удалить")),action("restoreHidden",QStringLiteral("Вернуть удалённые"))});
+        }else for(auto item:all){
             auto m=item.toObject();
             QJsonArray actions{action("run",QStringLiteral("Выполнить"))};
-            if(state.value("native").toBool()){
-                actions.append(action("edit",QStringLiteral("Изменить")));
-                if(m.value("custom").toBool())actions.append(action("remove",QStringLiteral("Удалить версию Studio")));
-            }
             card(m.value("name").toString()+"  "+m.value("key").toString(),{},actions,m.value("id").toString());
         }
     }else if(page=="donate"){
