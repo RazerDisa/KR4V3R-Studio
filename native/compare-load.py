@@ -15,6 +15,7 @@ out = Path(sys.argv[3]).resolve()
 out.mkdir(parents=True, exist_ok=True)
 gif = out / 'motion.gif'
 frames = []
+modules = {}
 for n in range(30):
     im = Image.new('RGB', (640, 360), '#14202b')
     ImageDraw.Draw(im).ellipse((n * 18, 60 + n * 4, n * 18 + 150, 210 + n * 4), fill='#4cecc8')
@@ -47,6 +48,25 @@ def configure(app):
                  'settings': {'id_counter': 3, 'custom_size': False, 'items': items}})
     (base / 'basic/scenes/Load.json').write_text(json.dumps(
         {'name': 'Load', 'current_scene': 'Main', 'current_program_scene': 'Main', 'scene_order': [{'name': 'Main'}], 'sources': rows}), encoding='utf-8')
+
+
+def widgets():
+    """The same scene with the sources of Studio: chat, a running timer, a goal, donations and the common widget."""
+    base = apps['studio'] / 'config'
+    data = base / 'studio-services/panel/data'
+    data.mkdir(parents=True, exist_ok=True)
+    now = int(time.time() * 1000)
+    (data / 'timers.json').write_text(json.dumps([{'id': f't{n}', 'name': f'Timer {n}', 'status': 'running', 'duration': 7200000, 'left': 7200000, 'endsAt': now + 7200000} for n in range(4)]), encoding='utf-8')
+    (data / 'goals.json').write_text(json.dumps([{'id': f'g{n}', 'name': f'Goal {n}', 'kind': 'goal', 'source': 'manual', 'value': 10 * n, 'target': 100, 'createdAt': now} for n in range(4)]), encoding='utf-8')
+    file = base / 'obs-studio/basic/scenes/Load.json'
+    doc = json.loads(file.read_text(encoding='utf-8'))
+    scene = doc['sources'][-1]['settings']
+    for n, (kind, settings) in enumerate((('kr4v3r_board', {}), ('kr4v3r_timer', {'record': 't0'}), ('kr4v3r_goal', {'record': 'g1'}), ('kr4v3r_chat', {}), ('kr4v3r_fund', {})), 10):
+        ident = str(uuid.uuid4())
+        doc['sources'].insert(0, {'id': kind, 'versioned_id': kind, 'name': kind, 'uuid': ident, 'settings': settings, 'enabled': True})
+        scene['items'].append({'id': n, 'name': kind, 'source_uuid': ident, 'visible': True, 'pos': {'x': 40.0 * (n - 9), 'y': 60.0 * (n - 9)}, 'scale': {'x': 0.5, 'y': 0.5}, 'bounds_type': 0, 'align': 5})
+    scene['id_counter'] = 20
+    file.write_text(json.dumps(doc), encoding='utf-8')
 
 
 def family(root):
@@ -128,18 +148,20 @@ def measure(name, mode, turn):
                 small = io.BytesIO()
                 shot.save(small, 'JPEG', quality=60)
                 print(f'picture {name} ' + base64.b64encode(small.getvalue()).decode())
-        cpu0, _, _ = usage(root)
+        cpu0, private0, _ = usage(root)
         busy0 = psutil.cpu_times()
         t0 = time.perf_counter()
         time.sleep(WINDOW)
         cpu1, private, names = usage(root)
         spent = time.perf_counter() - t0
         busy1 = psutil.cpu_times()
+        if turn < 0:
+            modules[name] = {Path(m.path).name.lower() for m in root.memory_maps() if m.path.lower().endswith(('.dll', '.exe', '.drv'))}
         total = sum(busy1) - sum(busy0)
         row = {'app': name, 'mode': mode, 'turn': turn, 'window_s': round(ready, 2),
                'cpu_percent': round(100 * (cpu1 - cpu0) / spent / psutil.cpu_count(), 2),
                'system_percent': round(100 * (1 - (busy1.idle - busy0.idle) / total), 1),
-               'private_mb': round(private / 1048576), 'threads': root.num_threads(), 'processes': names,
+               'private_mb': round(private / 1048576), 'growth_kb': (private - private0) // 1024, 'threads': root.num_threads(), 'processes': names,
                'windows': [f'{w[1]} {w[2]}x{w[3]}' for w in shown]}
     finally:
         for p in family(psutil.Process(child.pid)) if child.poll() is None else []:
@@ -168,13 +190,26 @@ for app in apps.values():
     configure(app)
 # The first start reads everything from the disk and fills the caches of both programs. It is not counted.
 for app in apps:
+    os.environ['STUDIO_PROFILE'] = '1'
     measure(app, 'idle', -1)
+    del os.environ['STUDIO_PROFILE']
+for line in (out / 'studio-idle.log').read_text(encoding='utf-8').splitlines():
+    if 'Studio profile' in line:
+        print(line)
+for app, other in (('studio', 'obs'), ('obs', 'studio')):
+    print(f'modules only in {app}: ' + ', '.join(sorted(modules[app] - modules[other])))
 rows = []
 for turn in range(ROUNDS):
     order = list(apps) if turn % 2 == 0 else list(apps)[::-1]
     for mode in ('idle', 'record', 'minimized'):
         for app in order:
             rows.append(measure(app, mode, turn))
+widgets()
+for turn in range(ROUNDS):
+    for mode in ('idle', 'record'):
+        rows.append(dict(measure('studio', mode, turn), mode=mode + ' + widgets'))
+WINDOW = 90
+soak = measure('studio', 'idle', ROUNDS)
 lines = [f'CPU: {psutil.cpu_count()} threads. Median of {ROUNDS} runs, the range is in brackets. No graphics card: the picture is drawn by the processor.', '',
          '| Mode | Measure | KR4V3R Studio | OBS |', '|---|---|---|---|']
 for mode in ('idle', 'record', 'minimized'):
@@ -184,6 +219,11 @@ for mode in ('idle', 'record', 'minimized'):
             v = [r[key] for r in rows if r['app'] == app and r['mode'] == mode]
             cells.append(f'{statistics.median(v)} ({min(v)}–{max(v)})')
         lines.append(f'| {mode} | {key} | ' + ' | '.join(cells) + ' |')
+for mode in ('idle + widgets', 'record + widgets'):
+    for key in ('cpu_percent', 'private_mb', 'threads'):
+        v = [r[key] for r in rows if r['mode'] == mode]
+        lines.append(f'| {mode} | {key} | {statistics.median(v)} ({min(v)}–{max(v)}) | |')
+lines.append(f"| widgets for {WINDOW} s | memory growth, KB | {soak['growth_kb']} | |")
 for app in apps:
     size = sum(f.stat().st_size for f in apps[app].rglob('*') if f.is_file() and f.suffix != '.pdb' and 'config' not in f.relative_to(apps[app]).parts)
     lines.append(f'| disk | size_mb | {app} | {size // 1048576} |')

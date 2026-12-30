@@ -556,7 +556,7 @@ public:
     }
     explicit Automation(QObject *parent):QObject(parent){
         auto &player=StudioSpeech::player();
-        player.windowsVoices=StudioSpeech::voices();player.refresh();
+        studio_mark("before voices");player.windowsVoices=StudioSpeech::voices();player.refresh();studio_mark("after voices");
         speech=read("tts",{{"enabled",false},{"volume",80},{"prefix","!!!"},{"voiceCommand","!voice"},{"maxDuration",20},{"userCooldown",5},{"messageLimit",300},{"globalCooldown",0},{"maxQueue",30},{"delaySeconds",0},{"modsBypassCooldown",false},{"readUsername",false},{"removeLinks",true},{"removeEmotes",false},{"syncModeration",true},{"bannedWords",""},{"accessLevel","everyone"},{"excludedUsers",""},{"defaultVoice",player.available.value(0)},
             {"viewerVoice",true},{"inlineVoice",true},{"effects",true},{"voicesCommand",QStringLiteral("!голоса")},{"modCommand","!tts"},{"replyInChat",false},{"rewardName",""},{"minBits",0},{"paidBypass",true},{"followMinutes",0},
             {"maxRepeatChars",3},{"maxRepeatWords",3},{"bannedWordsAction","block"},{"rate",0},{"waitSilence",true},{"silenceMic",""},{"silenceSeconds",2},{"silenceDb",-40},{"detectLanguage",true},{"chime",false}});

@@ -332,23 +332,23 @@ QWidget#ControlSurface QCheckBox::indicator:checked{border-color:#4cecc8;backgro
                     for(const auto choice:field.value("choices").toArray())input->addItem(choice.toArray().at(1).toString(),choice.toArray().at(0).toString());
                     input->setCurrentIndex(qMax(0,input->findData(v.toString())));
                     values->insert(k,input->currentData().toString());
-                    connect(input,&QComboBox::currentIndexChanged,frame,[values,k,input](int){values->insert(k,input->currentData().toString());});
+                    connect(input,&QComboBox::currentIndexChanged,frame,[values,content,k,input](int){content->setProperty("edited",true);values->insert(k,input->currentData().toString());});
                     widget=input;
                 }else if(!choices.isEmpty()){
                     auto *input=new QComboBox(frame);
                     for(auto it=choices.begin();it!=choices.end();++it)input->addItem(it.value().toString(),it.key());
                     input->setCurrentIndex(input->findData(v.toString()));
-                    connect(input,&QComboBox::currentIndexChanged,frame,[values,k,input](int){values->insert(k,input->currentData().toString());});
+                    connect(input,&QComboBox::currentIndexChanged,frame,[values,content,k,input](int){content->setProperty("edited",true);values->insert(k,input->currentData().toString());});
                     widget=input;
                 }else if(v.isBool()){
                     auto *input=new QCheckBox(frame);input->setChecked(v.toBool());
-                    connect(input,&QCheckBox::toggled,frame,[values,k](bool on){values->insert(k,on);});
+                    connect(input,&QCheckBox::toggled,frame,[values,content,k](bool on){content->setProperty("edited",true);values->insert(k,on);});
                     widget=input;
                 }else if(v.isDouble()){
                     auto *input=new QDoubleSpinBox(frame);input->setRange(k=="value"?-1.e9:0,1.e9);
                     if(field.contains("max"))input->setRange(field.value("min").toInt(),field.value("max").toInt());
                     input->setDecimals(field.contains("decimals")?field.value("decimals").toInt():k=="amount"||k=="minutes"||k=="target"||k=="value"?2:0);input->setValue(v.toDouble());
-                    connect(input,&QDoubleSpinBox::valueChanged,frame,[values,k](double num){values->insert(k,num);});
+                    connect(input,&QDoubleSpinBox::valueChanged,frame,[values,content,k](double num){content->setProperty("edited",true);values->insert(k,num);});
                     widget=input;
                 }else{
                     auto *input=new QLineEdit(v.toString(),frame);input->setMaxLength(500);
@@ -373,7 +373,7 @@ QWidget#ControlSurface QCheckBox::indicator:checked{border-color:#4cecc8;backgro
                         none->setToolTip(QStringLiteral("Убрать файл"));
                         connect(none,&QAction::triggered,input,[input](){input->clear();});
                     }
-                    connect(input,&QLineEdit::textChanged,frame,[values,k](QString str){values->insert(k,str);});
+                    connect(input,&QLineEdit::textChanged,frame,[values,content,k](QString str){content->setProperty("edited",true);values->insert(k,str);});
                     widget=input;
                 }
                 widget->setObjectName("Field_"+k);
@@ -412,8 +412,19 @@ QWidget#ControlSurface QCheckBox::indicator:checked{border-color:#4cecc8;backgro
         scroll->setWidget(content);
         QTimer::singleShot(0,scroll,[scroll,offset](){scroll->verticalScrollBar()->setValue(offset);});
     });
-    if(key=="donate"&&StudioEngine::standalone())StudioFunds::funds().onChange=[guard=QPointer<QPushButton>(reload)](){if(guard)guard->click();};
-    if(StudioEngine::standalone())StudioEngine::automation().refresh[key]=[guard=QPointer<QPushButton>(reload)](){if(guard)guard->click();};
+    // News from the services: a hidden page waits until it is shown, and nothing is rebuilt under the hands of the user.
+    auto *news=new QTimer(dock);news->setSingleShot(true);
+    connect(news,&QTimer::timeout,dock,[=](){
+        const auto *focus=QApplication::focusWidget();
+        const bool typing=scroll->widget()&&scroll->widget()->property("edited").toBool();
+        const bool inside=focus&&scroll->isAncestorOf(focus)&&(qobject_cast<const QLineEdit *>(focus)||qobject_cast<const QAbstractSpinBox *>(focus))&&!focus->property("readOnly").toBool();
+        if(!dock->isVisible()||dock->window()->isMinimized()||typing||inside||QApplication::activePopupWidget()||QApplication::activeModalWidget()||QApplication::mouseButtons()!=Qt::NoButton){news->start(1000);return;}
+        reload->click();
+    });
+    connect(reload,&QPushButton::clicked,news,&QTimer::stop);
+    auto later=[guard=QPointer<QTimer>(news)](){if(guard&&!guard->isActive())guard->start(120);};
+    if(key=="donate"&&StudioEngine::standalone())StudioFunds::funds().onChange=later;
+    if(StudioEngine::standalone())StudioEngine::automation().refresh[key]=later;
     openPage(dock);
     reload->click();
 };

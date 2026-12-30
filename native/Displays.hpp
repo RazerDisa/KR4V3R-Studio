@@ -1,4 +1,7 @@
 // Immutable snapshots published by the main thread. The renderer never reads files or calls a service.
+#include <QThreadPool>
+#include <atomic>
+#include <mutex>
 namespace StudioNative {
 struct Feed {
     QMutex mutex;
@@ -27,6 +30,63 @@ struct Feed {
     }
 };
 static Feed &feed(){static Feed bus;return bus;}
+// Text is painted by one background thread. The graphics thread only uploads a finished picture,
+// so a busy chat or a long list of timers cannot delay a frame of the stream.
+static QThreadPool &painters(){
+    static auto *pool=[]{auto *p=new QThreadPool;p->setMaxThreadCount(1);p->setExpiryTimeout(15000);return p;}();
+    return *pool;
+}
+class Painted {
+    std::atomic<bool> busy{false};
+    bool uploaded=false;
+protected:
+    std::mutex guard;                      // settings and the finished picture
+    QImage picture;
+    bool fresh=false;
+    virtual void draw(qint64 now)=0;       // called with the guard held; sets next, visible and maybe picture
+    virtual void taken(const QSize &){}
+    void upload(){
+        if(!fresh||picture.isNull())return;
+        const auto w=uint32_t(picture.width()),h=uint32_t(picture.height());
+        if(texture&&size!=picture.size()){gs_texture_destroy(texture);texture=nullptr;}
+        if(!texture)texture=gs_texture_create(w,h,GS_BGRA,1,nullptr,GS_DYNAMIC);
+        if(!texture)return;
+        gs_texture_set_image(texture,picture.constBits(),uint32_t(picture.bytesPerLine()),false);
+        size=picture.size();fresh=false;taken(size);
+    }
+public:
+    gs_texture_t *texture=nullptr;
+    QSize size;
+    std::atomic<qint64> next{0};
+    bool visible=false;
+    Painted()=default;
+    Painted(const Painted &)=delete;
+    virtual ~Painted()=default;
+    // Call from the destroy handler, while the object is still whole.
+    void finish(){
+        painters().waitForDone();
+        if(texture){obs_enter_graphics();gs_texture_destroy(texture);obs_leave_graphics();texture=nullptr;}
+    }
+    void paint(qint64 now){std::lock_guard<std::mutex> lock(guard);draw(now);upload();}
+    void render(){
+        const auto now=QDateTime::currentMSecsSinceEpoch();
+        if((now>=next||next>now+100)&&!busy.exchange(true))
+            painters().start([this,now](){
+                {std::lock_guard<std::mutex> lock(guard);draw(now);}
+                busy=false;
+            });
+        {
+            // The picture is being painted right now: show the previous one.
+            std::unique_lock<std::mutex> lock(guard,std::try_to_lock);
+            if(lock){upload();uploaded=visible&&texture;}
+        }
+        if(!uploaded)return;
+        gs_blend_state_push();
+        gs_blend_function(GS_BLEND_ONE,GS_BLEND_INVSRCALPHA);
+        obs_source_draw(texture,0,0,0,0,false);
+        gs_blend_state_pop();
+    }
+};
 // One line of an overlay: name, value and an optional bar.
 static void drawRow(QPainter &painter,int top,int height,const QString &label,const QString &value,int length,const QColor &accent,int opacity,bool bar=true){
     painter.setPen(Qt::NoPen);
@@ -58,19 +118,17 @@ static QString clockText(qint64 ms){
     return QString("%1:%2:%3").arg(seconds/3600,2,10,QChar('0')).arg(seconds/60%60,2,10,QChar('0')).arg(seconds%60,2,10,QChar('0'));
 }
 static QString plain(double n){return QString::number(n,'f',2).remove(QRegularExpression("\\.00$"));}
-struct Display {
+struct Display final:Painted {
     bool timer=false,fund=false;
     QString id;
     QColor accent;
     int opacity=85;
     bool hide=true,title=true,idle=false;
     QString over;
-    gs_texture_t *texture=nullptr;
-    qint64 next=0;
     QString previous;
-    bool visible=false;
     static constexpr uint32_t width=800,height=144;
     void configure(obs_data_t *cfg){
+        std::lock_guard<std::mutex> lock(guard);
         id=QString::fromUtf8(obs_data_get_string(cfg,"record"));
         const auto color=uint32_t(obs_data_get_int(cfg,"accent"));
         accent=QColor(int(color&255),int((color>>8)&255),int((color>>16)&255));
@@ -80,7 +138,7 @@ struct Display {
         over=QString::fromUtf8(obs_data_get_string(cfg,"done_text")).simplified().left(60);
         next=0;previous.clear();
     }
-    void paint(qint64 now){
+    void draw(qint64 now) override {
         next=now+100;
         auto &bus=feed();
         QJsonObject row;
@@ -125,7 +183,7 @@ struct Display {
         if(fund)value+=" "+row.value("currency").toString();
         const int length=qRound(qBound(0.,fraction,1.)*736.);
         const auto signature=label+'\n'+value+'\n'+QString::number(length)+'/'+QString::number(fade);
-        if(texture&&previous==signature){visible=true;return;}
+        if(!picture.isNull()&&previous==signature){visible=true;return;}
         QImage canvas(int(width),int(height),QImage::Format_ARGB32_Premultiplied);
         canvas.fill(Qt::transparent);
         QPainter painter(&canvas);
@@ -133,24 +191,19 @@ struct Display {
         painter.setOpacity(fade);
         drawRow(painter,0,int(height),label,value,length,accent,opacity);
         painter.end();
-        if(!texture)texture=gs_texture_create(width,height,GS_BGRA,1,nullptr,GS_DYNAMIC);
-        if(!texture)return;
-        gs_texture_set_image(texture,canvas.constBits(),uint32_t(canvas.bytesPerLine()),false);
-        previous=signature;visible=true;
+        picture=canvas;fresh=true;previous=signature;visible=true;
     }
 };
 // All timers, goals and counters in one source.
-struct Board {
+struct Board final:Painted {
     static constexpr int most=12,gap=12;
     bool timers=true,goals=true,counters=true,idle=false,title=true,hide=false;
     QColor accent;
     int opacity=85;
-    gs_texture_t *texture=nullptr;
-    qint64 next=0;
     QString previous;
-    int rows=0;
     std::atomic<uint32_t> height{144};
     void configure(obs_data_t *cfg){
+        std::lock_guard<std::mutex> lock(guard);
         timers=obs_data_get_bool(cfg,"timers");goals=obs_data_get_bool(cfg,"goals");counters=obs_data_get_bool(cfg,"counters");
         idle=obs_data_get_bool(cfg,"show_idle");title=obs_data_get_bool(cfg,"show_title");hide=obs_data_get_bool(cfg,"hide_finished");
         accent=obsColor(cfg,"accent");opacity=int(qBound(qint64(0),qint64(obs_data_get_int(cfg,"opacity")),qint64(100)));
@@ -189,15 +242,16 @@ struct Board {
         if(!title)for(auto &line:out)line.label.clear();
         return out;
     }
-    void paint(qint64 now){
+    void taken(const QSize &now) override {height=uint32_t(now.height());}
+    void draw(qint64 now) override {
         next=now+100;
         const auto list=lines(now);
-        rows=int(list.size());
+        visible=!list.isEmpty();
         if(list.isEmpty())return;
         QString signature;
         int tall=-gap;
         for(const auto &line:list){signature+=line.label+'\n'+line.value+'\n'+QString::number(line.length)+'\n';tall+=(line.bar?144:104)+gap;}
-        if(texture&&signature==previous)return;
+        if(!picture.isNull()&&signature==previous)return;
         QImage canvas(800,tall,QImage::Format_ARGB32_Premultiplied);
         canvas.fill(Qt::transparent);
         {
@@ -205,11 +259,7 @@ struct Board {
             int top=0;
             for(const auto &line:list){const int size=line.bar?144:104;drawRow(painter,top,size,line.label,line.value,line.length,accent,opacity,line.bar);top+=size+gap;}
         }
-        if(texture&&int(gs_texture_get_height(texture))!=tall){gs_texture_destroy(texture);texture=nullptr;}
-        if(!texture)texture=gs_texture_create(800,uint32_t(tall),GS_BGRA,1,nullptr,GS_DYNAMIC);
-        if(!texture)return;
-        gs_texture_set_image(texture,canvas.constBits(),uint32_t(canvas.bytesPerLine()),false);
-        height=uint32_t(tall);previous=signature;
+        picture=canvas;fresh=true;previous=signature;
     }
 };
 static void registerBoard(){
@@ -227,7 +277,7 @@ static void registerBoard(){
     info.create=[](obs_data_t *cfg,obs_source_t *)->void *{auto *d=new Board;d->configure(cfg);return d;};
     info.destroy=[](void *ptr){
         auto *d=static_cast<Board *>(ptr);
-        if(d->texture){obs_enter_graphics();gs_texture_destroy(d->texture);obs_leave_graphics();}
+        d->finish();
         delete d;
     };
     info.get_width=[](void *)->uint32_t{return 800;};
@@ -246,12 +296,7 @@ static void registerBoard(){
         obs_properties_add_int_slider(props,"opacity",QStringLiteral("Непрозрачность фона, %").toUtf8().constData(),0,100,1);
         return props;
     };
-    info.video_render=[](void *ptr,gs_effect_t *){
-        auto *d=static_cast<Board *>(ptr);
-        const auto now=QDateTime::currentMSecsSinceEpoch();
-        if(now>=d->next||d->next>now+100)d->paint(now);
-        if(d->rows&&d->texture)obs_source_draw(d->texture,0,0,0,0,false);
-    };
+    info.video_render=[](void *ptr,gs_effect_t *){static_cast<Board *>(ptr)->render();};
     obs_register_source(&info);
 }
 static void registerDisplays(){
@@ -279,7 +324,7 @@ static void registerDisplays(){
         };
         info.destroy=[](void *ptr){
             auto *d=static_cast<Display *>(ptr);
-            if(d->texture){obs_enter_graphics();gs_texture_destroy(d->texture);obs_leave_graphics();}
+            d->finish();
             delete d;
         };
         info.get_width=[](void *){return Display::width;};
@@ -305,12 +350,7 @@ static void registerDisplays(){
             if(d&&!d->timer&&!d->fund)obs_properties_add_bool(props,"hide_finished",QStringLiteral("Скрывать после анимации выполнения").toUtf8().constData());
             return props;
         };
-        info.video_render=[](void *ptr,gs_effect_t *){
-            auto *d=static_cast<Display *>(ptr);
-            const auto now=QDateTime::currentMSecsSinceEpoch();
-            if(now>=d->next||d->next>now+100)d->paint(now);
-            if(d->visible)obs_source_draw(d->texture,0,0,0,0,false);
-        };
+        info.video_render=[](void *ptr,gs_effect_t *){static_cast<Display *>(ptr)->render();};
         obs_register_source(&info);
     }
 }

@@ -139,7 +139,7 @@ if (root/plugin).exists():
             if (_eventHandler)
                 _eventHandler->ProcessSubscriptionChange(calldata_bool(args,"active"), EventSubscription::InputVolumeMeters);
         }, nullptr);''')
-headers = "QDrag QMimeData QMouseEvent QDropEvent QtEndian QCryptographicHash QSslSocket QStyle QClipboard QGuiApplication QResizeEvent QRadialGradient QCursor QBoxLayout QStyle QColorDialog QPointer QDataStream media-io/audio-io.h QMenu QSpinBox QPainterPath QImageReader QFontMetricsF QRandomGenerator QDesktopServices QFileDialog QJsonDocument QJsonObject QTransform limits thread mutex condition_variable atomic chrono algorithm QSet QImage QMutex QMutexLocker QDir QDateTime QSaveFile QTemporaryDir QProcessEnvironment cmath QFormLayout QJsonArray QListWidget QProgressBar QDoubleSpinBox QAbstractButton QStackedWidget QFrame QLinearGradient QHash functional QScrollBar QPlainTextEdit QTabWidget QEvent memory util/platform.h util/source-profiler.h QAction QVariant vector QPainter QIcon QPen QPixmap QTimer QElapsedTimer QToolBar QToolButton QButtonGroup QRegularExpression QHBoxLayout QFont QProcess QScrollArea QCoreApplication QSettings QDialog QDialogButtonBox QCheckBox QComboBox QDockWidget QGridLayout QInputDialog QLabel QLineEdit QMessageBox QPushButton QSignalBlocker QSlider QUrl QUrlQuery QUuid QVBoxLayout"
+headers = "QAbstractSpinBox QMap QDrag QMimeData QMouseEvent QDropEvent QtEndian QCryptographicHash QSslSocket QStyle QClipboard QGuiApplication QResizeEvent QRadialGradient QCursor QBoxLayout QStyle QColorDialog QPointer QDataStream media-io/audio-io.h QMenu QSpinBox QPainterPath QImageReader QFontMetricsF QRandomGenerator QDesktopServices QFileDialog QJsonDocument QJsonObject QTransform limits thread mutex condition_variable atomic chrono algorithm QSet QImage QMutex QMutexLocker QDir QDateTime QSaveFile QTemporaryDir QProcessEnvironment cmath QFormLayout QJsonArray QListWidget QProgressBar QDoubleSpinBox QAbstractButton QStackedWidget QFrame QLinearGradient QHash functional QScrollBar QPlainTextEdit QTabWidget QEvent memory util/platform.h util/source-profiler.h QAction QVariant vector QPainter QIcon QPen QPixmap QTimer QElapsedTimer QToolBar QToolButton QButtonGroup QRegularExpression QHBoxLayout QFont QProcess QScrollArea QCoreApplication QSettings QDialog QDialogButtonBox QCheckBox QComboBox QDockWidget QGridLayout QInputDialog QLabel QLineEdit QMessageBox QPushButton QSignalBlocker QSlider QUrl QUrlQuery QUuid QVBoxLayout"
 edit(ui, '#include "OBSBasic.hpp"', '#include "OBSBasic.hpp"\n' +
      '\n'.join(f'#include <{h}>' for h in headers.split()) + '\n' + read('Gpu.inc') + '\n' + read('MusicKit.hpp') + '\n' + read('Routing.hpp') + '\n' + read('Displays.hpp') + '\n' + read('Votes.hpp') + '\n' + read('Designs.hpp') + '\n' + read('DonateView.hpp') + '\n' + designs() + '\n' + read('DonateSource.hpp') + '\n' + read('Chat.hpp') + '\n' + read('SignalGuard.hpp') + '\n' + read('Link.hpp') + '\n' + read('Engine.hpp').replace('namespace StudioEngine {','namespace StudioEngine {\n'+read('Counters.hpp') + '\n' + read('ServiceCards.hpp'),1).replace('// DIRECT_CONTROL',read('DirectControl.hpp')) + '\n' + read('Realtime.hpp') + '\n' + read('Funds.hpp') + '\n' + read('ChatBot.hpp') + '\n' + read('Voices.hpp') + '\n' + read('Mp3.hpp') + '\n' + read('Speech.hpp') + '\n' + read('Alerts.hpp') + '\n' + read('AlertSource.hpp') + '\n' + read('Channel.hpp') + '\n' + read('Category.hpp') + '\n' + read('Moments.hpp') + '\n' + read('Stats.hpp') + '\n' + read('LocalMusic.hpp') + '\n' + read('Events.hpp') + '\n' + read('Automation.hpp') + '\n' + read('Voice.hpp') + '\n' + read('DockPolicy.hpp') + '\n' + read('Startup.hpp') + '\n' + read('DeckTile.hpp'))
 edit(ui, "App()->loadAppModules(mfi);", r'''{
@@ -173,16 +173,18 @@ edit(settings,'void OBSBasicSettings::SaveSettings()\n{','''void OBSBasicSetting
     }''')
 dock = Path(__file__).with_name("Studio.inc").read_text(encoding="utf-8")
 dock = dock.replace("// STUDIO_OVERLAY", read("Overlay.inc"))
-dock = dock.replace("// MUSIC_PROVIDERS", read("Music.inc"))
+dock = 'studio_mark("window");\n' + dock
+dock = dock.replace("// MUSIC_PROVIDERS", 'studio_mark("before music");\n'+read("Music.inc")+'\nstudio_mark("after music");\n')
 dock = dock.replace("// MUSIC_PAC_UI", read("ProxyUI.inc"))
 dock = dock.replace("// MUSIC_ACTIONS", read("MusicActions.inc")+"\n"+read("MusicManage.inc")+"\n"+read("LocalMusic.inc"))
-dock = dock.replace("layoutStudio->addStretch();", Path(__file__).with_name("Services.inc").read_text(encoding="utf-8") + "\n" + read("Link.inc") + "\nlayoutStudio->addStretch();")
-dock += "\n" + Path(__file__).with_name("Deck.inc").read_text(encoding="utf-8")
+dock = dock.replace("layoutStudio->addStretch();", Path(__file__).with_name("Services.inc").read_text(encoding="utf-8") + "\nstudio_mark(\"after services\");\n" + read("Link.inc") + "\nlayoutStudio->addStretch();")
+dock += '\nstudio_mark("before deck");\n' + Path(__file__).with_name("Deck.inc").read_text(encoding="utf-8")
 dock += "\n" + Path(__file__).with_name("Workspace.inc").read_text(encoding="utf-8")
 dock = dock.replace("auto showDockStudio =",read("BroadcastUI.inc")+"\nauto showDockStudio =")
 dock = dock.replace("// NATIVE_CONTROLS",read("Sections.inc"))
 dock = dock.replace("// STUDIO_ICONS", Path(__file__).with_name("Icons.inc").read_text(encoding="utf-8"))
 dock = dock.replace("// PERFORMANCE_UI", read("Performance.inc"))
+dock += '\nstudio_mark("after workspace");QTimer::singleShot(12000,this,[](){studio_mark("ready",true);});'
 dock += "\n" + read("Migration.inc") + "\n" + read("AppUpdate.inc")
 for name in ["Pages","Editor","Layout","Thumbs","Preview"]:
     dock = dock.replace("// STUDIO_"+name.upper(),read(name+".inc"))

@@ -257,12 +257,10 @@ public:
         ticker.start(1000);
     }
 };
-struct Layer {
-    gs_texture_t *texture=nullptr;
+struct Layer final:StudioNative::Painted {
     int seen=-1;
-    qint64 expiry=0,next=0;
-    bool visible=false;
-    void refresh(qint64 now){
+    qint64 expiry=0;
+    void draw(qint64 now) override {
         next=now+100;
         auto &data=buffer();
         QList<Message> messages;
@@ -348,9 +346,7 @@ struct Layer {
         }
         p.end();
         if(!shown)return;
-        if(!texture)texture=gs_texture_create(420,720,GS_BGRA,1,nullptr,GS_DYNAMIC);
-        if(texture){gs_texture_set_image(texture,canvas.constBits(),uint32_t(canvas.bytesPerLine()),false);visible=true;}
-        else seen=-1;
+        picture=canvas;fresh=true;visible=true;
     }
 };
 static void install(){
@@ -363,19 +359,14 @@ static void install(){
     info.create=[](obs_data_t *,obs_source_t *)->void *{return new Layer;};
     info.destroy=[](void *ptr){
         auto *d=static_cast<Layer *>(ptr);
-        if(d->texture){obs_enter_graphics();gs_texture_destroy(d->texture);obs_leave_graphics();}
+        d->finish();
         delete d;
     };
     info.show=[](void *){++buffer().showing;};
     info.hide=[](void *){--buffer().showing;};
     info.get_width=[](void *)->uint32_t{return 420;};
     info.get_height=[](void *)->uint32_t{return 720;};
-    info.video_render=[](void *ptr,gs_effect_t *){
-        auto *d=static_cast<Layer *>(ptr);
-        auto now=QDateTime::currentMSecsSinceEpoch();
-        if(now>=d->next||d->next>now+100)d->refresh(now);
-        if(d->visible)obs_source_draw(d->texture,0,0,0,0,false);
-    };
+    info.video_render=[](void *ptr,gs_effect_t *){static_cast<Layer *>(ptr)->render();};
     obs_register_source(&info);
 }
 }
