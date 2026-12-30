@@ -266,13 +266,22 @@ connect(providerBox,&QComboBox::currentIndexChanged,remoteMusic,showRemote);
 // The commands are created further down, the rows are filled on answers of the server.
 using MusicSend=std::function<void(QString,QJsonObject)>;
 auto musicSend=std::make_shared<MusicSend>();
-auto renderQueue=[remoteMusic,musicStatus,songList,playlists,songHeading,songArtist,songBy,songBadge,queueTitle,musicChannel,musicLink,songSeek,musicTime,setCover,musicSend](const QJsonObject &state){
+// The server refuses to ban a background playlist as a viewer, and nobody bans the owner of the channel.
+auto musicViewer=[remoteMusic](const QJsonObject &row){
+    const auto user=row.value("user").toString();
+    return row.value("viewer").toBool(!user.isEmpty()&&user.compare(remoteMusic->property("channel").toString(),Qt::CaseInsensitive)!=0)?user:QString();
+};
+auto openBan=[remoteMusic,musicSend](QString uid,QString title,QString viewer){
+    StudioMusic::askBan(remoteMusic,title,viewer,[musicSend,uid](QString type){if(*musicSend)(*musicSend)("ban",{{"type",type},{"item",uid}});});
+};
+auto renderQueue=[remoteMusic,musicStatus,songList,playlists,songHeading,songArtist,songBy,songBadge,queueTitle,musicChannel,musicLink,songSeek,musicTime,setCover,musicSend,musicViewer,openBan](const QJsonObject &state){
     if(state.isEmpty())return;
     if(state.contains("error")){
         remoteMusic->setProperty("synced",false);songSeek->setEnabled(false);remoteMusic->setProperty("playing",false);
         musicLink->setText(QStringLiteral("●  нет связи"));musicLink->setStyleSheet("color:#ff9797;");
         musicStatus->setText(state.value("error").toString().left(160));musicStatus->show();return;
     }
+    const bool wasSynced=remoteMusic->property("synced").toBool();
     remoteMusic->setProperty("synced",true);
     const auto uid=state.value("uid").toString();
     remoteMusic->setProperty("track",uid);
@@ -296,12 +305,20 @@ auto renderQueue=[remoteMusic,musicStatus,songList,playlists,songHeading,songArt
         remoteMusic->setProperty("playing",state.value("playing").toBool());
         remoteMusic->setProperty("updated",QDateTime::currentSecsSinceEpoch());musicTime();
     }
-    musicStatus->setText(state.value("feedback").toString());musicStatus->setVisible(!musicStatus->text().isEmpty());
+    // The regular refresh has no message of its own. It must not wipe the answer to an action at once.
+    const auto said=state.value("feedback").toString();const auto now=QDateTime::currentSecsSinceEpoch();
+    if(!said.isEmpty()){musicStatus->setText(said);musicStatus->setProperty("seen",said);musicStatus->setProperty("since",now);musicStatus->show();}
+    else if(wasSynced&&!musicStatus->text().isEmpty()&&musicStatus->property("seen").toString()!=musicStatus->text()){
+        musicStatus->setProperty("seen",musicStatus->text());musicStatus->setProperty("since",now);
+    }else if(!wasSynced||now-musicStatus->property("since").toLongLong()>=6){musicStatus->clear();musicStatus->setProperty("seen",QString());musicStatus->hide();}
     auto key=[remoteMusic](const char *op){return remoteMusic->findChild<QPushButton *>(QStringLiteral("StudioMusic_")+QLatin1String(op));};
     if(auto *btn=key("pause")){btn->setText(paused?QStringLiteral("▶  Продолжить"):QStringLiteral("⏸  Пауза"));btn->setEnabled(!uid.isEmpty());}
     if(auto *btn=key("skip"))btn->setEnabled(!uid.isEmpty());
     if(auto *btn=key("restart"))btn->setEnabled(!uid.isEmpty());
     if(auto *btn=key("like")){btn->setEnabled(!uid.isEmpty());StudioMusic::look(btn,"on",state.value("liked").toBool());}
+    const bool bans=state.value("api").toInt()>=2&&remoteMusic->property("direct").toBool();
+    remoteMusic->setProperty("title",state.value("title").toString());remoteMusic->setProperty("viewer",musicViewer(state));
+    if(auto *btn=key("ban")){btn->setVisible(bans);btn->setEnabled(!uid.isEmpty());}
     if(auto *btn=key("undo"))btn->setVisible(!state.contains("canUndo")||state.value("canUndo").toBool());
     if(auto *btn=key("open"))btn->setText(state.value("open").toBool()?QStringLiteral("Закрыть заказы"):QStringLiteral("Открыть заказы"));
     if(auto *btn=key("background"))btn->setText(state.value("background").toBool()?QStringLiteral("Фон включён"):QStringLiteral("Фон выключен"));
@@ -311,12 +328,14 @@ auto renderQueue=[remoteMusic,musicStatus,songList,playlists,songHeading,songArt
     QList<StudioMusic::Row> rows;
     for(const auto entry:state.value("items").toArray()){
         const auto row=entry.toObject();
-        rows.append({row.value("uid").toString(),{},row.value("title").toString(),row.value("user").toString()});
+        rows.append({row.value("uid").toString(),musicViewer(row),row.value("title").toString(),row.value("user").toString()});
     }
     auto command=[musicSend](QString op,QJsonObject extra){return [musicSend,op,extra](){if(*musicSend)(*musicSend)(op,extra);};};
-    StudioMusic::fill(songList,rows,400,QStringLiteral("Заказов нет"),[command](const StudioMusic::Row &row)->QList<StudioMusic::Key>{
+    StudioMusic::fill(songList,rows,400,QStringLiteral("Заказов нет"),[command,openBan,bans](const StudioMusic::Row &row)->QList<StudioMusic::Key>{
         const QJsonObject item{{"item",row.id}};
-        return {{QStringLiteral("↑"),QStringLiteral("Выше"),command("up",item)},{QStringLiteral("↓"),QStringLiteral("Ниже"),command("down",item)},{QStringLiteral("✕"),QStringLiteral("Убрать из очереди"),command("remove",item)}};
+        QList<StudioMusic::Key> keys{{QStringLiteral("↑"),QStringLiteral("Выше"),command("up",item)},{QStringLiteral("↓"),QStringLiteral("Ниже"),command("down",item)}};
+        if(bans)keys.append({QStringLiteral("🚫"),QStringLiteral("Забанить"),[openBan,row](){openBan(row.id,row.title,row.type);}});
+        keys.append({QStringLiteral("✕"),QStringLiteral("Убрать из очереди"),command("remove",item)});return keys;
     });
     rows.clear();
     for(const auto entry:state.value("playlists").toArray()){
@@ -476,6 +495,11 @@ auto musicButton=[&](QLayout *into,QString op,QString title,const char *kind){
     return key;
 };
 musicButton(mainKeys,"pause",QStringLiteral("⏸  Пауза"),"pill");musicButton(mainKeys,"like",QStringLiteral("♥  Нравится"),"like");musicButton(mainKeys,"skip",QStringLiteral("⏭  Пропустить"),"plain");
+{
+    auto *ban=StudioMusic::button(QStringLiteral("🚫"),"plain",playerPage);ban->setObjectName("StudioMusic_ban");ban->hide();
+    ban->setToolTip(QStringLiteral("Забанить трек, исполнителя или зрителя"));ban->setAccessibleName(QStringLiteral("Забанить"));mainKeys->addWidget(ban);
+    connect(ban,&QPushButton::clicked,remoteMusic,[remoteMusic,openBan](){openBan(remoteMusic->property("track").toString(),remoteMusic->property("title").toString(),remoteMusic->property("viewer").toString());});
+}
 {
     musicButton(moreKeys,"restart",QStringLiteral("⏮  Сначала"),"plain");musicButton(moreKeys,"open",QStringLiteral("Закрыть заказы"),"plain");
     musicButton(moreKeys,"background",QStringLiteral("Фон выключен"),"plain");musicButton(moreKeys,"undo",QStringLiteral("Вернуть трек"),"plain");

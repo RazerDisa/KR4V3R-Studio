@@ -29,6 +29,9 @@ QWidget#StudioMusicBody QPushButton[look="like"]{color:#ff9ecb;}
 QWidget#StudioMusicBody QPushButton[look="like"][on="true"]{background:#56304a;border-color:#7e4168;}
 QWidget#StudioMusicBody QPushButton[look="danger"]{background:transparent;border-color:transparent;color:#ff7f8a;}
 QWidget#StudioMusicBody QPushButton[look="danger"]:hover{background:#3a2228;}
+QWidget#StudioMusicBody QDialog#MusicBan{background:#151b22;}
+QWidget#StudioMusicBody QPushButton[look="ban"]{background:#8f2f3a;border-color:#8f2f3a;color:#ffffff;}
+QWidget#StudioMusicBody QPushButton[look="ban"]:hover{background:#ad3b48;}
 QWidget#StudioMusicBody QPushButton[look="tab"]{padding:9px 2px;background:transparent;border-color:transparent;color:#a9b7c2;}
 QWidget#StudioMusicBody QPushButton[look="tab"]:hover{background:#18232a;color:#ffffff;}
 QWidget#StudioMusicBody QPushButton:checked{background:#1b423d;border-color:#1b423d;color:#4cecc8;}
@@ -154,7 +157,8 @@ static void fill(QListWidget *list,const QList<Row> &rows,int most,const QString
         auto *title=new Line(row.title,box);title->setStyleSheet("font-weight:600;");words->addWidget(title);
         if(!row.note.isEmpty()){auto *note=new Line(row.note,box);note->setObjectName("MusicMuted");words->addWidget(note);}
         for(const auto &key:keys(row)){
-            auto *btn=button(key.text,"row",box);btn->setFixedSize(32,30);btn->setToolTip(key.tip);btn->setAccessibleName(key.tip);line->addWidget(btn);
+            const bool word=key.text.size()>3;
+            auto *btn=button(key.text,word?"danger":"row",box);if(!word)btn->setFixedSize(32,30);btn->setToolTip(key.tip);btn->setAccessibleName(key.tip);line->addWidget(btn);
             // The answer of the server may rebuild this very row: run after the click is over.
             QObject::connect(btn,&QPushButton::clicked,list,[list,run=key.run](){QTimer::singleShot(0,list,run);});
         }
@@ -176,6 +180,25 @@ struct List:QListWidget {
         for(int i=0;i<count();++i)if(auto *row=itemWidget(item(i)))row->setFixedWidth(viewport()->width());
     }
 };
+// "Ban" as in the web panel: the song, its artist or the viewer. An empty viewer hides the last choice.
+static void askBan(QWidget *parent,const QString &title,const QString &viewer,const std::function<void(QString)> &ban){
+    auto *box=new QDialog(parent);box->setObjectName("MusicBan");box->setAttribute(Qt::WA_DeleteOnClose);box->setAttribute(Qt::WA_StyledBackground);
+    box->setWindowTitle(QStringLiteral("Забанить"));box->setMinimumWidth(360);
+    auto *stack=new QVBoxLayout(box);stack->setContentsMargins(18,16,18,18);stack->setSpacing(10);
+    stack->addWidget(label(QStringLiteral("Забанить"),"MusicHead",box));stack->addWidget(label(title,"MusicMuted",box,true));
+    static const QRegularExpression several(QStringLiteral("\\s*(?:,|&|;|\\bfeat\\.?|\\bft\\.?)\\s*"),QRegularExpression::CaseInsensitiveOption);
+    const auto artist=split(title).first.split(several).first().trimmed();
+    auto choice=[&](const QString &text,const char *kind,const QString &type){
+        // "&" would be taken for a keyboard shortcut.
+        auto *key=button(QString(text).replace("&","&&"),kind,box);stack->addWidget(key);
+        QObject::connect(key,&QPushButton::clicked,box,[box,ban,type](){box->close();if(!type.isEmpty())ban(type);});
+    };
+    choice(QStringLiteral("🚫  Этот трек"),"ban","tracks");
+    if(!artist.isEmpty())choice(QStringLiteral("🚫  Исполнителя «%1»").arg(artist.left(60)),"ban","artists");
+    if(!viewer.isEmpty())choice(QStringLiteral("🚫  Зрителя «%1» — не сможет заказывать").arg(viewer),"ban","users");
+    choice(QStringLiteral("Отмена"),"plain",{});
+    box->open();
+}
 static QListWidget *list(QWidget *parent){
     QListWidget *item=new List(parent);item->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);item->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     item->setFrameShape(QFrame::NoFrame);item->setResizeMode(QListView::Adjust);item->setFixedHeight(46);return item;

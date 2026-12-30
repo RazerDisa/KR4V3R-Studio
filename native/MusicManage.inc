@@ -9,15 +9,30 @@ auto *likedList=StudioMusic::list(likedCard);likedList->setObjectName("StudioMus
 {
     auto *stack=StudioMusic::card(likedBox,likedCard);stack->addWidget(StudioMusic::label(QStringLiteral("Понравившиеся"),"MusicValue",likedCard));stack->addWidget(likedList);
 }
-auto *banStack=manageCard(musicPages.at(3),QStringLiteral("Баны"));
-banStack->addWidget(StudioMusic::label(QStringLiteral("Трек или исполнителя проще забанить кнопкой «⋯» в истории или правой кнопкой в очереди."),"MusicMuted",musicPages.at(3),true));
+auto *banStack=manageCard(musicPages.at(3),QStringLiteral("Забанить"));
+banStack->addWidget(StudioMusic::label(QStringLiteral("Забаненный зритель не может заказывать — баллы ему вернутся. Треки забаненных исполнителей и забаненные треки не играют ни в заказах, ни в фоне. Трек можно забанить кнопкой 🚫 в очереди, в плеере и в истории."),"MusicMuted",musicPages.at(3),true));
 auto *banRow=new QHBoxLayout;banStack->addLayout(banRow);
 auto *banType=new QComboBox(musicPages.at(3));
-banType->addItem(QStringLiteral("Зритель"),"users");banType->addItem(QStringLiteral("Исполнитель"),"artists");
+banType->addItem(QStringLiteral("Зритель (логин)"),"users");banType->addItem(QStringLiteral("Исполнитель"),"artists");
 auto *banName=new QLineEdit(musicPages.at(3));banName->setMaxLength(100);banName->setPlaceholderText(QStringLiteral("Логин Twitch или имя исполнителя"));
 auto *banAdd=StudioMusic::button(QStringLiteral("Забанить"),"main",musicPages.at(3));
 banRow->addWidget(banType);banRow->addWidget(banName,1);banRow->addWidget(banAdd);
-auto *banList=StudioMusic::list(musicPages.at(3));banList->setObjectName("StudioMusicBans");banStack->addWidget(banList);
+QHash<QString,QListWidget *> banLists;QHash<QString,QLabel *> banTitles;
+const QList<QPair<QString,QString>> banKinds{{"users",QStringLiteral("Зрители")},{"artists",QStringLiteral("Исполнители")},{"tracks",QStringLiteral("Треки")}};
+for(const auto &kind:banKinds){
+    auto *stack=StudioMusic::card(qobject_cast<QVBoxLayout *>(musicPages.at(3)->layout()),musicPages.at(3));
+    auto *title=StudioMusic::label(kind.second,"MusicHead",musicPages.at(3));stack->addWidget(title);
+    auto *list=StudioMusic::list(musicPages.at(3));list->setObjectName("StudioMusicBans_"+kind.first);stack->addWidget(list);
+    banLists.insert(kind.first,list);banTitles.insert(kind.first,title);
+}
+auto *wordStack=manageCard(musicPages.at(3),QStringLiteral("Запрещённые слова"));
+auto *wordRow=new QHBoxLayout;wordStack->addLayout(wordRow);
+auto *wordInput=new QLineEdit(musicPages.at(3));wordInput->setObjectName("MusicRule_blacklist");wordInput->setMaxLength(2000);wordInput->setPlaceholderText(QStringLiteral("слова через запятую"));
+auto *wordSave=StudioMusic::button(QStringLiteral("Сохранить"),"main",musicPages.at(3));
+wordRow->addWidget(wordInput,1);wordRow->addWidget(wordSave);
+wordStack->addWidget(StudioMusic::label(QStringLiteral("Трек, в названии или исполнителе которого есть такое слово, зрители заказать не смогут."),"MusicMuted",musicPages.at(3),true));
+auto saveWords=[=](){submitMusic("configure",{{"settings",QJsonObject{{"blacklist",wordInput->text().trimmed()}}}});};
+connect(wordSave,&QPushButton::clicked,remoteMusic,saveWords);connect(wordInput,&QLineEdit::returnPressed,remoteMusic,saveWords);
 auto banTyped=[=](){if(!banName->text().trimmed().isEmpty()){submitMusic("ban",{{"type",banType->currentData().toString()},{"query",banName->text().trimmed()}});banName->clear();}};
 connect(banAdd,&QPushButton::clicked,remoteMusic,banTyped);connect(banName,&QLineEdit::returnPressed,remoteMusic,banTyped);
 // Rules that belong to the background music sit next to the playlists.
@@ -49,18 +64,18 @@ const QList<MusicRule> musicRules{
     {"rewardTitle",QStringLiteral("Награда заказа"),-1},{"rewardCost",QStringLiteral("Цена заказа, баллов"),1000000},{"rewardCooldownSec",QStringLiteral("Пауза между заказами, с"),604800},
     {"maxPerUser",QStringLiteral("Треков на зрителя (0 — без лимита)"),50},{"maxQueue",QStringLiteral("Размер очереди"),500},{"maxDurationSec",QStringLiteral("Длина трека до, с (0 — любая)"),3600},
     {"minYoutubeViews",QStringLiteral("Просмотров на YouTube от"),2000000000},{"allowSearch",QStringLiteral("Искать по названию"),0},{"searchSources",QStringLiteral("Порядок поиска: yandex, vk, youtube"),-1},
-    {"blacklist",QStringLiteral("Запрещённые слова"),-1},{"prefix",QStringLiteral("Префикс команд чата"),-1},
+    {"prefix",QStringLiteral("Префикс команд чата"),-1},
     {"chatRequests",QStringLiteral("Заказ через !sr разрешён"),-2},{"chatCooldownSec",QStringLiteral("Пауза !sr на зрителя, с"),86400},{"chatMaxPerUser",QStringLiteral("Треков !sr на зрителя"),50},
     {"skipRewardEnabled",QStringLiteral("Награда за пропуск трека"),0},{"skipRewardTitle",QStringLiteral("Название награды пропуска"),-1},{"skipRewardCost",QStringLiteral("Цена пропуска"),1000000},
     {"skipRewardCooldownSec",QStringLiteral("Пауза между пропусками, с"),604800},{"skipRewardBackground",QStringLiteral("Пропускать и фоновую музыку"),0},
     {"youtubeVideo",QStringLiteral("Показывать клипы YouTube"),0},{"youtubeVideoBackground",QStringLiteral("Клипы и для фона"),0}};
-QHash<QString,QWidget *> ruleInputs;
+QHash<QString,QWidget *> ruleInputs{{"blacklist",wordInput}};
 for(const auto &rule:musicRules){
     QWidget *input=nullptr;
     if(rule.max==0)input=new QCheckBox(rulesBody);
     else if(rule.max>0){auto *box=new QSpinBox(rulesBody);box->setRange(0,rule.max);box->setFixedWidth(150);input=box;}
     else if(rule.max==-2){auto *box=new QComboBox(rulesBody);box->addItem(QStringLiteral("Модераторам"),"mods");box->addItem(QStringLiteral("Фолловерам"),"followers");input=box;}
-    else{auto *box=new QLineEdit(rulesBody);box->setMaxLength(rule.key=="blacklist"?2000:rule.key=="prefix"?3:60);input=box;}
+    else{auto *box=new QLineEdit(rulesBody);box->setMaxLength(rule.key=="prefix"?3:60);input=box;}
     input->setObjectName("MusicRule_"+rule.key);
     rulesForm->addRow(rule.label,input);ruleInputs.insert(rule.key,input);
 }
@@ -86,15 +101,6 @@ connect(saveRules,&QPushButton::clicked,remoteMusic,[=](){
     if(patch.isEmpty()){musicStatus->setText(QStringLiteral("Изменений нет"));musicStatus->show();return;}
     submitMusic("configure",{{"settings",patch}});
 });
-// Menu with everything that can be done with a song.
-auto songMenu=[=](QWidget *owner,QPoint at,QString uid){
-    QMenu menu(owner);
-    menu.addAction(QStringLiteral("Забанить трек"),remoteMusic,[=](){submitMusic("ban",{{"type","tracks"},{"item",uid}});});
-    menu.addAction(QStringLiteral("Забанить исполнителя"),remoteMusic,[=](){submitMusic("ban",{{"type","artists"},{"item",uid}});});
-    menu.addAction(QStringLiteral("Забанить зрителя"),remoteMusic,[=](){submitMusic("ban",{{"type","users"},{"item",uid}});});
-    menu.addAction(QStringLiteral("Сделать стартовым"),remoteMusic,[=](){submitMusic("startSet",{{"item",uid}});});
-    menu.exec(at);
-};
 auto manageEnabled=[=](bool on){for(auto *widget:QList<QWidget *>{musicPages.at(2),musicPages.at(3),likedCard,rulesCard->parentWidget(),startCard->parentWidget()})widget->setEnabled(on);};
 manageEnabled(false);
 auto *musicDetails=new QAction(remoteMusic);
@@ -110,27 +116,31 @@ connect(musicDetails,&QAction::triggered,remoteMusic,[=](){
     const auto details=state.value("details").toObject();
     if(details.isEmpty())return;
     manageEnabled(true);
-    auto rows=[](const QJsonArray &source,const char *key){
+    auto rows=[musicViewer](const QJsonArray &source,const char *key){
         QList<StudioMusic::Row> out;
-        for(const auto entry:source){const auto r=entry.toObject();out.append({r.value(QLatin1String(key)).toString(),r.value("type").toString(),r.value("title").toString(),r.value("user").toString()});}
+        for(const auto entry:source){const auto r=entry.toObject();out.append({r.value(QLatin1String(key)).toString(),r.contains("type")?r.value("type").toString():musicViewer(r),r.value("title").toString(),r.value("user").toString()});}
         return out;
     };
     StudioMusic::fill(historyList,rows(details.value("history").toArray(),"uid"),620,QStringLiteral("Пока ничего не играло"),[=](const StudioMusic::Row &row)->QList<StudioMusic::Key>{
         const auto uid=row.id;
-        return {{QStringLiteral("＋"),QStringLiteral("В очередь"),[=](){submitMusic("enqueueHistory",{{"item",uid}});}},{QStringLiteral("⏭"),QStringLiteral("Играть следующим"),[=](){submitMusic("enqueueHistory",{{"item",uid},{"next",true}});}},
-            {QStringLiteral("⋯"),QStringLiteral("Бан и стартовый трек"),[=](){songMenu(historyList,QCursor::pos(),uid);}}};
+        return {{QStringLiteral("⏭"),QStringLiteral("Играть следующим"),[=](){submitMusic("enqueueHistory",{{"item",uid},{"next",true}});}},{QStringLiteral("＋"),QStringLiteral("В конец очереди"),[=](){submitMusic("enqueueHistory",{{"item",uid}});}},
+            {QStringLiteral("⭐"),QStringLiteral("Сделать стартовым"),[=](){submitMusic("startSet",{{"item",uid}});}},{QStringLiteral("🚫"),QStringLiteral("Забанить"),[openBan,row](){openBan(row.id,row.title,row.type);}}};
     });
     StudioMusic::fill(likedList,rows(details.value("liked").toArray(),"key"),420,QStringLiteral("Нажмите «Нравится», и трек появится здесь"),[=](const StudioMusic::Row &row)->QList<StudioMusic::Key>{
         const auto key=row.id;
         return {{QStringLiteral("＋"),QStringLiteral("В очередь"),[=](){submitMusic("enqueueLiked",{{"key",key}});}},{QStringLiteral("⏭"),QStringLiteral("Играть следующим"),[=](){submitMusic("enqueueLiked",{{"key",key},{"next",true}});}},
             {QStringLiteral("✕"),QStringLiteral("Убрать из списка"),[=](){submitMusic("unlike",{{"key",key}});}}};
     });
-    auto banned=rows(details.value("bans").toArray(),"value");
-    for(auto &row:banned)row.note=row.type=="users"?QStringLiteral("Зритель"):row.type=="artists"?QStringLiteral("Исполнитель"):QStringLiteral("Трек");
-    StudioMusic::fill(banList,banned,520,QStringLiteral("Банов нет"),[=](const StudioMusic::Row &row)->QList<StudioMusic::Key>{
-        const QJsonObject item{{"type",row.type},{"value",row.id}};
-        return {{QStringLiteral("✕"),QStringLiteral("Снять бан"),[=](){submitMusic("unban",item);}}};
-    });
+    const auto banned=rows(details.value("bans").toArray(),"value");
+    for(const auto &kind:banKinds){
+        QList<StudioMusic::Row> part;
+        for(const auto &row:banned)if(row.type==kind.first)part.append(row);
+        banTitles.value(kind.first)->setText(part.isEmpty()?kind.second:QStringLiteral("%1   (%2)").arg(kind.second).arg(part.size()));
+        StudioMusic::fill(banLists.value(kind.first),part,360,QStringLiteral("Пусто"),[=](const StudioMusic::Row &row)->QList<StudioMusic::Key>{
+            const QJsonObject item{{"type",row.type},{"value",row.id}};
+            return {{QStringLiteral("Разбанить"),QStringLiteral("Снять бан"),[=](){submitMusic("unban",item);}}};
+        });
+    }
     const auto start=details.value("startTrack").toObject();
     startTitle->setText(start.isEmpty()?QStringLiteral("Не выбран"):start.value("title").toString());
     startAuto->setEnabled(!start.isEmpty());startPlay->setEnabled(!start.isEmpty());startClear->setEnabled(!start.isEmpty());startAuto->setChecked(start.value("auto").toBool());
@@ -151,12 +161,5 @@ connect(musicDetails,&QAction::triggered,remoteMusic,[=](){
             qobject_cast<QLineEdit *>(it.value())->setText(value.isArray()?parts.join(", "):value.toString());
         }
     }
-});
-// Right click on a queued song: the same moderation as in the web panel.
-songList->setContextMenuPolicy(Qt::CustomContextMenu);
-connect(songList,&QWidget::customContextMenuRequested,remoteMusic,[=](QPoint at){
-    auto *item=songList->itemAt(at);
-    if(!item||item->data(Qt::UserRole).toString().isEmpty()||!remoteMusic->property("direct").toBool())return;
-    songMenu(songList,songList->viewport()->mapToGlobal(at),item->data(Qt::UserRole).toString());
 });
 for(int i=1;i<5;++i)qobject_cast<QVBoxLayout *>(musicPages.at(i)->layout())->addStretch(1);
