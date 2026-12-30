@@ -6,7 +6,7 @@ auto *deckScroll = new QScrollArea(deck);
 deckScroll->setWidgetResizable(true);
 deckScroll->setWidget(deckBody);
 deck->setWidget(deckScroll);
-deckBody->setStyleSheet("QPushButton { background:#303a45; color:#eef4f8; border-radius:9px; padding:10px; } "
+StudioLook::style(deckBody,"QPushButton { background:#303a45; color:#eef4f8; border-radius:9px; padding:10px; } "
                          "QPushButton:hover { background:#3b4855; }");
 auto *deckRow=new QHBoxLayout(deckBody);
 deckRow->setContentsMargins(14,14,14,14);
@@ -16,7 +16,7 @@ keys->setSpacing(14);
 deckRow->addLayout(keys,3);
 auto *editKeys=new QCheckBox(QStringLiteral("Редактировать кнопки"));
 auto *deckTitle=new QLabel(QStringLiteral("Пульт"));
-deckTitle->setStyleSheet("font-weight:700;font-size:25px;");
+StudioLook::style(deckTitle,"font-weight:700;font-size:25px;");
 keys->addWidget(deckTitle,0,0,1,2);
 keys->setContentsMargins(4,4,4,4);
 keys->addWidget(editKeys,0,2,1,2);
@@ -28,10 +28,10 @@ auto *form=new QVBoxLayout(side);
 side->setMinimumWidth(255);
 side->setMaximumWidth(360);
 side->setObjectName("MacroSide");
-side->setStyleSheet("QWidget#MacroSide{background:#0d1116;border-radius:12px;border:1px solid #2b343d;} QLineEdit,QComboBox,QKeySequenceEdit{padding:9px;color:white;background:#0b0f14;border:1px solid #36414b;border-radius:8px;}");
+StudioLook::style(side,"QWidget#MacroSide{background:#0d1116;border-radius:12px;border:1px solid #2b343d;} QLineEdit,QComboBox,QKeySequenceEdit{padding:9px;color:white;background:#0b0f14;border:1px solid #36414b;border-radius:8px;}");
 deckRow->addWidget(side,2);
 auto *heading=new QLabel(QStringLiteral("Редактор макроса"));
-heading->setStyleSheet("font-weight:bold;font-size:18px;");
+StudioLook::style(heading,"font-weight:bold;font-size:18px;");
 form->addWidget(heading);
 auto *label=new QLineEdit;
 label->setMaxLength(32);
@@ -48,12 +48,12 @@ for(int n=0;n<4;++n) {
     auto *number=new QLabel(QString::number(n+1));
     number->setAlignment(Qt::AlignCenter);
     number->setFixedSize(32,32);
-    number->setStyleSheet("background:#1b242d;color:#eef4f8;font-weight:bold;border-radius:6px;");
+    StudioLook::style(number,"background:#1b242d;color:#eef4f8;font-weight:bold;border-radius:6px;");
     stepLine->addWidget(number);stepLine->addWidget(box,1);
     form->addLayout(stepLine);
     if(n<3){
         auto *arrow=new QLabel(QStringLiteral("↓"));
-        arrow->setAlignment(Qt::AlignCenter);arrow->setStyleSheet("color:#97a6b2;font-size:15px;");
+        arrow->setAlignment(Qt::AlignCenter);StudioLook::style(arrow,"color:#97a6b2;font-size:15px;");
         arrow->setFixedHeight(16);form->addWidget(arrow);
     }
 }
@@ -77,7 +77,7 @@ auto registerDeck=[editKeys](int slot,QToolButton *button,QShortcut *shortcut,bo
 };
 form->addStretch();
 auto *saveMacro=new QPushButton(QStringLiteral("Сохранить макрос"));
-saveMacro->setStyleSheet("background:#4cecc8;color:#07211c;font-weight:bold;padding:11px;border-radius:8px;");
+StudioLook::style(saveMacro,"background:#4cecc8;color:#07211c;font-weight:bold;padding:11px;border-radius:8px;");
 auto *clearMacro=new QPushButton(QStringLiteral("Сбросить поля"));
 form->addWidget(saveMacro);form->addWidget(clearMacro);
 connect(clearMacro,&QPushButton::clicked,side,[steps,label,binding,globalDeck](){
@@ -172,7 +172,7 @@ for(int slot=0;slot<12;++slot){
     keyBtn->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
     keyBtn->setCheckable(true);keyBtn->setMinimumSize(104,94);
     keyBtn->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Expanding);
-    keyBtn->setStyleSheet("QToolButton{background:#151b22;border:1px solid #2b343d;border-radius:14px;font-size:18px;font-weight:bold;color:white;padding:6px;}QToolButton:hover{background:#1b242d;}QToolButton:checked{background:#1b423d;border:3px solid #4cecc8;}");
+    StudioLook::style(keyBtn,"QToolButton{background:#151b22;border:1px solid #2b343d;border-radius:14px;font-size:18px;font-weight:bold;color:white;padding:6px;}QToolButton:hover{background:#1b242d;}QToolButton:checked{background:#1b423d;border:3px solid #4cecc8;}");
     QPixmap pix(96,96);pix.fill(Qt::transparent);
     QPainter painter(&pix);
     painter.setRenderHint(QPainter::Antialiasing);

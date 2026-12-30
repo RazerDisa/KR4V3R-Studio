@@ -7,7 +7,7 @@ auto studioIcon = [](int symbol) {
         QPainter ink(&tile);
         ink.setRenderHint(QPainter::Antialiasing);
         ink.scale(4,4);
-        ink.setPen(QPen(QColor(variant ? "#4cecc8" : "#cdd9e0"),1.7,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
+        ink.setPen(QPen(QColor(variant ? (StudioLook::current()=="Aurora"?"#bba4ff":"#55ebca") : "#cdd9e0"),1.7,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
         auto line = [&ink](int a,int b,int c,int d){ ink.drawLine(a,b,c,d); };
         switch (symbol) {
         case 0:

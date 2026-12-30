@@ -5,7 +5,7 @@ auto *propsLayout=new QVBoxLayout(propsPage);
 auto *picked=new QLabel(QStringLiteral("Выберите источник"));
 picked->setTextFormat(Qt::PlainText);
 picked->setWordWrap(true);
-picked->setStyleSheet("font-weight:bold;font-size:16px;color:#4cecc8;padding:8px;");
+StudioLook::style(picked,"font-weight:bold;font-size:16px;color:#4cecc8;padding:8px;");
 propsLayout->addWidget(picked);
 auto *fields=new QGridLayout;
 propsLayout->addLayout(fields);
@@ -19,10 +19,10 @@ for(int i=0;i<9;++i){
     field->setDecimals(i<2||i==8?1:0);
     field->setKeyboardTracking(false);
     field->setAccessibleName(captions.at(i));
-    field->setStyleSheet("background:#0d1116;color:white;border:1px solid #36414b;border-radius:6px;padding:5px;");
+    StudioLook::style(field,"background:#0d1116;color:white;border:1px solid #36414b;border-radius:6px;padding:5px;");
     if(i==0||i==2||i==4){
         auto *heading=new QLabel(i==0?QStringLiteral("Положение"):i==2?QStringLiteral("Размер"):QStringLiteral("Обрезка"));
-        heading->setStyleSheet("font-size:16px;font-weight:600;color:white;border-top:1px solid #2b343d;padding-top:8px;");
+        StudioLook::style(heading,"font-size:16px;font-weight:600;color:white;border-top:1px solid #2b343d;padding-top:8px;");
         fields->addWidget(heading,i==0?0:i==2?3:7,0,1,2);
     }
     const int y=(i/2)*2+(i>=4?4:i>=2?2:1);

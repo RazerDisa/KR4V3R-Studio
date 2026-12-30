@@ -1,7 +1,7 @@
 // Keep the OBS canvas and source toolbar intact, including Studio Mode.
 auto *liveStrip=new QFrame(ui->centralwidget);
 liveStrip->setObjectName("StudioLiveStrip");
-liveStrip->setStyleSheet("QFrame#StudioLiveStrip{background:#151b22;border:1px solid #2b343d;border-top-left-radius:9px;border-top-right-radius:9px;} QLabel{background:transparent;color:#eef4f8;font-weight:600;font-size:16px;} QToolButton{background:#303a45;border:1px solid #36414b;border-radius:9px;color:white;padding:6px;}QToolButton:hover{border-color:#4cecc8;}QToolButton:checked{background:#1b423d;color:#4cecc8;}");
+StudioLook::style(liveStrip,"QFrame#StudioLiveStrip{background:#151b22;border:1px solid #2b343d;border-top-left-radius:9px;border-top-right-radius:9px;} QLabel{background:transparent;color:#eef4f8;font-weight:600;font-size:16px;} QToolButton{background:#303a45;border:1px solid #36414b;border-radius:9px;color:white;padding:6px;}QToolButton:hover{border-color:#4cecc8;}QToolButton:checked{background:#1b423d;color:#4cecc8;}");
 auto *stripLayout=new QHBoxLayout(liveStrip);
 stripLayout->setContentsMargins(11,5,8,5);stripLayout->setSpacing(7);
 auto *liveIcon=new QLabel;
@@ -12,7 +12,7 @@ stripLayout->addWidget(previewHeading);
 auto *previewScene=new QLabel;
 previewScene->setTextFormat(Qt::PlainText);
 previewScene->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);
-previewScene->setStyleSheet("color:#97a6b2;font-weight:400;font-size:14px;");
+StudioLook::style(previewScene,"color:#97a6b2;font-weight:400;font-size:14px;");
 stripLayout->addWidget(previewScene,1);
 auto stripAction=[stripLayout,liveStrip,studioIcon](int icon,QString text){
     auto *button=new QToolButton(liveStrip);

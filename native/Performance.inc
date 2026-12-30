@@ -12,7 +12,7 @@ auto *perfLayout = new QVBoxLayout(perf);
 perfLayout->setContentsMargins(20,18,20,18);
 perfLayout->setSpacing(11);
 auto *perfTitle=new QLabel(QStringLiteral("Производительность"),perf);
-perfTitle->setStyleSheet("font-size:25px;font-weight:700;color:white;");
+StudioLook::style(perfTitle,"font-size:25px;font-weight:700;color:white;");
 perfLayout->addWidget(perfTitle);
 auto *mode = new QComboBox(perf);
 mode->addItems({QStringLiteral("Экономичный"),QStringLiteral("Сбалансированный"),QStringLiteral("Максимальное качество")});
@@ -30,12 +30,12 @@ const QStringList metricLabels{QStringLiteral("Процессор"),QStringLiter
 for(int i=0;i<6;++i){
     auto *tile=new QFrame(metricsPage);
     tile->setObjectName("StudioMetric");
-    tile->setStyleSheet("QFrame#StudioMetric{background:#151b22;border-radius:14px;border:1px solid #2b343d;}QLabel{background:transparent;color:#c3ced6;}");
+    StudioLook::style(tile,"QFrame#StudioMetric{background:#151b22;border-radius:14px;border:1px solid #2b343d;}QLabel{background:transparent;color:#c3ced6;}");
     auto *box=new QVBoxLayout(tile);
     box->setContentsMargins(15,10,15,12);
     box->addWidget(new QLabel(metricLabels.at(i)));
     auto *number=metricValues[i]=new QLabel(QStringLiteral("—"));
-    number->setStyleSheet(QStringLiteral("font-size:21px;font-weight:700;color:%1;").arg(QStringList{"#4cecc8","#5aa9ff","#bd97f7","#f2f7f9","#f2f7f9","#f2f7f9"}.at(i)));
+    StudioLook::style(number,QStringLiteral("font-size:21px;font-weight:700;color:%1;").arg(QStringList{"#4cecc8","#5aa9ff","#bd97f7","#f2f7f9","#f2f7f9","#f2f7f9"}.at(i)));
     box->addWidget(number);
     metricsLayout->addWidget(tile,i/3,i%3);
     metricsLayout->setColumnStretch(i%3,1);

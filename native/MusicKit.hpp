@@ -156,7 +156,7 @@ static void fill(QListWidget *list,const QList<Row> &rows,int most,const QString
         auto *box=new QWidget(list);auto *line=new QHBoxLayout(box);line->setContentsMargins(8,4,6,4);line->setSpacing(6);
         auto *index=label(row.active?QStringLiteral("▶"):QString::number(++number),row.active?"MusicAccent":"MusicMuted",box);index->setMinimumWidth(20);line->addWidget(index);
         auto *words=new QVBoxLayout;words->setSpacing(0);line->addLayout(words,1);
-        auto *title=new Line(row.title,box);title->setStyleSheet("font-weight:600;");words->addWidget(title);
+        auto *title=new Line(row.title,box);StudioLook::style(title,"font-weight:600;");words->addWidget(title);
         if(!row.note.isEmpty()){auto *note=new Line(row.note,box);note->setObjectName("MusicMuted");words->addWidget(note);}
         for(const auto &key:keys(row)){
             const bool word=key.text.size()>3;

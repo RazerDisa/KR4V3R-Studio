@@ -103,8 +103,10 @@ def designs():
     packed = len(raw).to_bytes(4, 'big') + zlib.compress(raw, 9)
     rows = [','.join(map(str, packed[i:i+32])) for i in range(0, len(packed), 32)]
     return 'namespace StudioDonate {\nstatic const unsigned char designData[]={\n' + ',\n'.join(rows) + '};\n}'
+files[root/"frontend/StudioLook.hpp"] = read("StudioLook.hpp")
+edit("frontend/OBSApp_Themes.cpp",'#include "OBSApp.hpp"', '#include "OBSApp.hpp"\n#include "StudioLook.hpp"')
 edit("frontend/OBSApp_Themes.cpp","setStyleSheet(stylesheet);",
-     'setStyleSheet(stylesheet + QStringLiteral(R"STUDIO(\n' + read("Studio.qss") + ')STUDIO"));')
+     'StudioLook::applyApp(stylesheet, QStringLiteral(R"STUDIO(\n' + read("Studio.qss") + ')STUDIO"));')
 # No system-wide changes. Only the embedded browser receives the optional PAC.
 edit("frontend/OBSApp.cpp",lang,r'''const char *pacSetting = config_get_string(userConfig, "Studio", "MusicPAC");
     qunsetenv("KR4V3R_STUDIO_PAC");
@@ -141,7 +143,7 @@ if (root/plugin).exists():
         }, nullptr);''')
 headers = "QAbstractSpinBox QMap QDrag QMimeData QMouseEvent QDropEvent QtEndian QCryptographicHash QSslSocket QStyle QClipboard QGuiApplication QResizeEvent QRadialGradient QCursor QBoxLayout QStyle QColorDialog QPointer QDataStream media-io/audio-io.h QMenu QSpinBox QPainterPath QImageReader QFontMetricsF QRandomGenerator QDesktopServices QFileDialog QJsonDocument QJsonObject QTransform limits thread mutex condition_variable atomic chrono algorithm QSet QImage QMutex QMutexLocker QDir QDateTime QSaveFile QTemporaryDir QProcessEnvironment cmath QFormLayout QJsonArray QListWidget QProgressBar QDoubleSpinBox QAbstractButton QStackedWidget QFrame QLinearGradient QHash functional QScrollBar QPlainTextEdit QTabWidget QEvent memory util/platform.h util/source-profiler.h QAction QVariant vector QPainter QIcon QPen QPixmap QTimer QElapsedTimer QToolBar QToolButton QButtonGroup QRegularExpression QHBoxLayout QFont QProcess QScrollArea QCoreApplication QSettings QDialog QDialogButtonBox QCheckBox QComboBox QDockWidget QGridLayout QInputDialog QLabel QLineEdit QMessageBox QPushButton QSignalBlocker QSlider QUrl QUrlQuery QUuid QVBoxLayout"
 edit(ui, '#include "OBSBasic.hpp"', '#include "OBSBasic.hpp"\n' +
-     '\n'.join(f'#include <{h}>' for h in headers.split()) + '\n' + read('Gpu.inc') + '\n' + read('MusicKit.hpp') + '\n' + read('Routing.hpp') + '\n' + read('Displays.hpp') + '\n' + read('Votes.hpp') + '\n' + read('Designs.hpp') + '\n' + read('DonateView.hpp') + '\n' + designs() + '\n' + read('DonateSource.hpp') + '\n' + read('Chat.hpp') + '\n' + read('SignalGuard.hpp') + '\n' + read('Link.hpp') + '\n' + read('Engine.hpp').replace('namespace StudioEngine {','namespace StudioEngine {\n'+read('Counters.hpp') + '\n' + read('ServiceCards.hpp'),1).replace('// DIRECT_CONTROL',read('DirectControl.hpp')) + '\n' + read('Realtime.hpp') + '\n' + read('Funds.hpp') + '\n' + read('ChatBot.hpp') + '\n' + read('Voices.hpp') + '\n' + read('Mp3.hpp') + '\n' + read('Speech.hpp') + '\n' + read('Alerts.hpp') + '\n' + read('AlertSource.hpp') + '\n' + read('Channel.hpp') + '\n' + read('Category.hpp') + '\n' + read('Moments.hpp') + '\n' + read('Stats.hpp') + '\n' + read('LocalMusic.hpp') + '\n' + read('Events.hpp') + '\n' + read('Automation.hpp') + '\n' + read('Voice.hpp') + '\n' + read('DockPolicy.hpp') + '\n' + read('Startup.hpp') + '\n' + read('DeckTile.hpp'))
+     '\n'.join(f'#include <{h}>' for h in headers.split()) + '\n' + '#include "../StudioLook.hpp"\n' + read('Gpu.inc') + '\n' + read('MusicKit.hpp') + '\n' + read('Routing.hpp') + '\n' + read('Displays.hpp') + '\n' + read('Votes.hpp') + '\n' + read('Designs.hpp') + '\n' + read('DonateView.hpp') + '\n' + designs() + '\n' + read('DonateSource.hpp') + '\n' + read('Chat.hpp') + '\n' + read('SignalGuard.hpp') + '\n' + read('Link.hpp') + '\n' + read('Engine.hpp').replace('namespace StudioEngine {','namespace StudioEngine {\n'+read('Counters.hpp') + '\n' + read('ServiceCards.hpp'),1).replace('// DIRECT_CONTROL',read('DirectControl.hpp')) + '\n' + read('Realtime.hpp') + '\n' + read('Funds.hpp') + '\n' + read('ChatBot.hpp') + '\n' + read('Voices.hpp') + '\n' + read('Mp3.hpp') + '\n' + read('Speech.hpp') + '\n' + read('Alerts.hpp') + '\n' + read('AlertSource.hpp') + '\n' + read('Channel.hpp') + '\n' + read('Category.hpp') + '\n' + read('Moments.hpp') + '\n' + read('Stats.hpp') + '\n' + read('LocalMusic.hpp') + '\n' + read('Events.hpp') + '\n' + read('Automation.hpp') + '\n' + read('Voice.hpp') + '\n' + read('DockPolicy.hpp') + '\n' + read('Startup.hpp') + '\n' + read('DeckTile.hpp'))
 edit(ui, "App()->loadAppModules(mfi);", r'''{
         QSettings prefs(QCoreApplication::applicationDirPath()+"/../../config/studio-deck.ini",QSettings::IniFormat);
         const bool standalone=qEnvironmentVariable("KR4V3R_NATIVE_ONLY")=="1";
@@ -159,7 +161,7 @@ edit(ui, "InitOBSCallbacks();", "StudioNative::registerDisplays(); StudioDonate:
 edit(ui, 'setWindowTitle(QT_UTF8(name.str().c_str()));',
      'setWindowTitle(QStringLiteral("KR4V3R Studio  •  ") + QT_UTF8(name.str().c_str()));')
 settings = 'frontend/settings/OBSBasicSettings.cpp'
-edit(settings,'#include "OBSBasicSettings.hpp"', '#include "OBSBasicSettings.hpp"\n#include <QScreen>\n#include <QFileInfo>\n#include <QTimer>\n#include <QFormLayout>\n#include <QSettings>\n#include <QCheckBox>\n#include <QPushButton>\n#include <QHBoxLayout>')
+edit(settings,'#include "OBSBasicSettings.hpp"', '#include "OBSBasicSettings.hpp"\n#include "../StudioLook.hpp"\n#include <QScreen>\n#include <QFileInfo>\n#include <QTimer>\n#include <QFormLayout>\n#include <QSettings>\n#include <QCheckBox>\n#include <QPushButton>\n#include <QHBoxLayout>')
 edit(settings,'ui->setupUi(this);','ui->setupUi(this);\n'+read('Settings.inc'))
 edit(settings,'void OBSBasicSettings::SaveSettings()\n{','''void OBSBasicSettings::SaveSettings()
 {

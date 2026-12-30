@@ -5,7 +5,7 @@ musicScroll->setWidgetResizable(true);musicScroll->setFrameShape(QFrame::NoFrame
 musicScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
 auto *musicBody=new QWidget(musicScroll);
 musicBody->setObjectName("StudioMusicBody");musicBody->setAttribute(Qt::WA_StyledBackground);
-musicBody->setStyleSheet(StudioMusic::sheet());
+StudioLook::style(musicBody,StudioMusic::sheet());
 musicScroll->setWidget(musicBody);musicDock->setWidget(musicScroll);
 auto *musicLayout=new QVBoxLayout(musicBody);
 musicLayout->setSpacing(12);musicLayout->setContentsMargins(14,12,14,14);
@@ -278,7 +278,7 @@ auto renderQueue=[remoteMusic,musicStatus,songList,playlists,songHeading,songArt
     if(state.isEmpty())return;
     if(state.contains("error")){
         remoteMusic->setProperty("synced",false);songSeek->setEnabled(false);remoteMusic->setProperty("playing",false);
-        musicLink->setText(QStringLiteral("●  нет связи"));musicLink->setStyleSheet("color:#ff9797;");
+        musicLink->setText(QStringLiteral("●  нет связи"));StudioLook::style(musicLink,"color:#ff9797;");
         musicStatus->setText(state.value("error").toString().left(160));musicStatus->show();return;
     }
     const bool wasSynced=remoteMusic->property("synced").toBool();
@@ -287,7 +287,7 @@ auto renderQueue=[remoteMusic,musicStatus,songList,playlists,songHeading,songArt
     remoteMusic->setProperty("track",uid);
     remoteMusic->setProperty("channel",state.value("channel").toString());
     musicChannel->setText(state.value("channel").toString());
-    musicLink->setText(QStringLiteral("●  подключено"));musicLink->setStyleSheet("color:#4cecc8;");
+    musicLink->setText(QStringLiteral("●  подключено"));StudioLook::style(musicLink,"color:#4cecc8;");
     const auto name=StudioMusic::split(state.value("title").toString());
     const bool paused=state.value("paused").toBool();
     songHeading->setText(name.second.isEmpty()?QStringLiteral("Нет трека"):name.second);
@@ -414,7 +414,7 @@ auto attachMusic=[=](QString host,QByteArray token){
     remoteMusic->setProperty("host",host);
     remoteMusic->setProperty("stale",true);
     renderQueue({{"title",""},{"items",QJsonArray{}}});remoteMusic->setProperty("synced",false);
-    musicLink->setText(token.isEmpty()?QStringLiteral("●  не подключено"):QStringLiteral("●  подключение"));musicLink->setStyleSheet("");musicStatus->show();
+    musicLink->setText(token.isEmpty()?QStringLiteral("●  не подключено"):QStringLiteral("●  подключение"));StudioLook::style(musicLink,"");musicStatus->show();
     songSeek->setRange(0,0);songSeek->setEnabled(false);remoteMusic->setProperty("playing",false);
     musicStatus->setText(token.isEmpty()?QStringLiteral("Укажите адрес сервера и подключите Studio."):QStringLiteral("Подключение к серверу…"));
 };

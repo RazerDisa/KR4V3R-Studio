@@ -11,7 +11,7 @@ auto openNativeSection=[this,openPage,studioOverlay](QProcess *worker,QString ke
     auto *surface=new QWidget(dock);
     surface->setObjectName("ControlSurface");
     // The same look as the music page (MusicKit.hpp).
-    surface->setStyleSheet(QStringLiteral(R"QSS(
+    StudioLook::style(surface,QStringLiteral(R"QSS(
 QWidget#ControlSurface{background:#0d1116;color:#eef4f8;}
 QWidget#ControlSurface QScrollArea,QWidget#ControlSurface QWidget#SectionStack{background:#0d1116;border:0;}
 QWidget#ControlSurface QFrame#NativeCard{background:#151b22;border:1px solid #2b343d;border-radius:14px;}

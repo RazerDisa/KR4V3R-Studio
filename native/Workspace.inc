@@ -6,7 +6,7 @@ ui->sourcesDock->setWindowTitle(QStringLiteral("Источники"));
 ui->mixerDock->setWindowTitle(QStringLiteral("Микшер звука"));
 ui->transitionsDock->setWindowTitle(QStringLiteral("Переходы"));
 controlsDock->setWindowTitle(QStringLiteral("Управление"));
-setStyleSheet(styleSheet() + QStringLiteral(R"QSS(
+StudioLook::style(this,styleSheet() + QStringLiteral(R"QSS(
 QMainWindow { background:#0b0f14; }
 QDockWidget QPushButton {border-radius:9px;padding:7px;background:#303a45;border:1px solid #36414b;color:#eef4f8;}
 QDockWidget QPushButton:hover {border-color:#4cecc8;}
@@ -51,7 +51,7 @@ QDockWidget QAbstractItemView {font-size:14px;}
 QDockWidget::title {font-size:17px;background:#151b22;}
 QDockWidget {border-radius:8px;background:#0d1116;}
 )QSS"));
-ui->scenes->setStyleSheet(QStringLiteral("QListWidget::item:selected {border:1px solid #4cecc8;background:#1b423d;} QListWidget::item { padding:5px; border:1px solid #2b343d; border-radius:8px; margin:3px; font-size:14px; }"));
+StudioLook::style(ui->scenes,QStringLiteral("QListWidget::item:selected {border:1px solid #4cecc8;background:#1b423d;} QListWidget::item { padding:5px; border:1px solid #2b343d; border-radius:8px; margin:3px; font-size:14px; }"));
 auto *headBar = new QToolBar(QStringLiteral("Строка эфира"), this);
 headBar->setObjectName("StudioTop");
 headBar->setMovable(false);
@@ -75,7 +75,7 @@ QPixmap brandLogo(76,76);brandLogo.fill(Qt::transparent);
 brandLogo.setDevicePixelRatio(2);brandMark->setPixmap(brandLogo);
 headLayout->addWidget(brandMark);
 auto *studioBrand = new QLabel(QStringLiteral("KR4V3R <span style='color:#4cecc8'>Studio</span>"),headRow);
-studioBrand->setStyleSheet("font: bold 23px 'Segoe UI'; color:#eef4f8;");
+StudioLook::style(studioBrand,"font: bold 23px 'Segoe UI'; color:#eef4f8;");
 headLayout->addWidget(studioBrand);
 headLayout->addSpacing(12);
 auto *channelBadge=new QPushButton(headRow);
@@ -146,9 +146,9 @@ auto updateHead = [this, headRow, sceneBadge, fpsBadge, liveBadge, btnRec, btnLi
         btnRec->setText(recNow ? QStringLiteral("■  Стоп записи") : QStringLiteral("●  Запись"));
         btnLive->setStyleSheet(liveNow ? "QPushButton {color:#eef4f8;border:2px solid #4cecc8;background:#303a45;}" :
             "QPushButton {background:#4cecc8;color:#07211c;font-weight:bold;} QPushButton:hover {background:#80f5da;}");
-        liveBadge->setStyleSheet(liveNow ? "QLabel {background:#a81d38;color:white;padding:6px;border-radius:5px;font-weight:bold;}" :
+        StudioLook::style(liveBadge,liveNow ? "QLabel {background:#a81d38;color:white;padding:6px;border-radius:5px;font-weight:bold;}" :
             "QLabel {color:#97a6b2;padding:6px;}");
-        btnRec->setStyleSheet(recNow ? "QPushButton {color:#ff808d;}" : "");
+        StudioLook::style(btnRec,recNow ? "QPushButton {color:#ff808d;}" : "");
         stateStudio = flags;
     }
 };
@@ -178,7 +178,7 @@ auto *channelBox = new QLineEdit(home);
 channelBox->setMaxLength(25);
 channelBox->setPlaceholderText(QStringLiteral("Логин канала"));
 channelBox->setText(prefs->value("workspace/channel").toString());
-channelBox->setStyleSheet("QLineEdit {background:#0b0f14;color:white;border:1px solid #36414b;border-radius:8px;padding:8px;} QLineEdit:focus {border-color:#4cecc8;}");
+StudioLook::style(channelBox,"QLineEdit {background:#0b0f14;color:white;border:1px solid #36414b;border-radius:8px;padding:8px;} QLineEdit:focus {border-color:#4cecc8;}");
 homeLayout->addWidget(channelBox);
 auto quickButton = [home,homeLayout](const QString &caption, auto callback) {
     auto *button = new QPushButton(caption, home);
@@ -216,7 +216,7 @@ auto showChat = [this,channelBox,homeDock,prefs,openStudioDock]() {
     prefs->setValue("workspace/channel",login);
 };
 auto *startChat=quickButton(QStringLiteral("Открыть чат Twitch"), showChat);
-startChat->setStyleSheet("QPushButton{background:#4cecc8;color:#07211c;font-weight:600;border:0;padding:9px;}QPushButton:hover{background:#80f5da;}");
+StudioLook::style(startChat,"QPushButton{background:#4cecc8;color:#07211c;font-weight:600;border:0;padding:9px;}QPushButton:hover{background:#80f5da;}");
 connect(channelBadge,&QPushButton::clicked,home,[homeDock,showDockStudio,channelBox](){showDockStudio(homeDock);channelBox->setFocus();});
 auto *countOption=new QCheckBox(QStringLiteral("Число зрителей в шапке"),home);
 countOption->setChecked(prefs->value("workspace/audience",false).toBool());
@@ -228,7 +228,7 @@ channelBox->setEnabled(false);
 #endif
 homeLayout->addSpacing(8);
 auto *quickTitle=new QLabel(QStringLiteral("Быстрые действия"),home);
-quickTitle->setStyleSheet("font-weight:600;font-size:16px;color:#eef4f8;border-top:1px solid #2b343d;padding-top:12px;");
+StudioLook::style(quickTitle,"font-weight:600;font-size:16px;color:#eef4f8;border-top:1px solid #2b343d;padding-top:12px;");
 homeLayout->addWidget(quickTitle);
 quickButton(QStringLiteral("Снимок эфира"), [this]() { ScreenshotProgram(); });
 auto *modeButton = quickButton(QStringLiteral("Режим студии"), [this]() { TogglePreviewProgramMode(); });
@@ -273,6 +273,7 @@ collapse->setFixedHeight(31);rail->addWidget(collapse);
 // STUDIO_THUMBS
 auto nav = [rail,railGroup,studioIcon,sectionButtons](int glyph,const QString &shortName,const QString &label,auto callback) {
     auto *key = new QToolButton(rail);
+    key->setProperty("studioGlyph",glyph);
     key->setProperty("studioInline",glyph==4||glyph==5||glyph==11||(glyph>=15&&glyph<=23));
     key->setFixedSize(132,40);
     key->setAccessibleName(label);
@@ -280,7 +281,7 @@ auto nav = [rail,railGroup,studioIcon,sectionButtons](int glyph,const QString &s
     key->setIcon(studioIcon(glyph));
     key->setIconSize(QSize(24,24));
     key->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-    key->setStyleSheet("font: 16px 'Segoe UI';text-align:left;");
+    StudioLook::style(key,"font: 16px 'Segoe UI';text-align:left;");
     key->setText("  "+shortName);
     key->setCheckable(true);
     railGroup->addButton(key);
@@ -408,19 +409,83 @@ auto arrangeStudio = [this,homeDock,panel,deck,inspector]() {
     resizeDocks({ui->mixerDock},{qBound(145,height()/4,290)},Qt::Vertical);
 };
 // STUDIO_LAYOUT
-auto railMode=[this,railGroup,collapse,prefs,sectionScroll](bool compact){
+auto railMode=[this,railGroup,collapse,sectionScroll,sectionButtons,rail,headLayout,studioIcon](bool compact){
+    const auto theme=StudioLook::current();
+    const bool horizontal=theme!="Aurora", minimal=theme=="Minimal";
+    const auto area=horizontal?Qt::TopToolBarArea:Qt::LeftToolBarArea;
+    if(toolBarArea(rail)!=area){
+        removeToolBarBreak(rail);
+        removeToolBar(rail);
+        if(horizontal)addToolBarBreak(area);
+        addToolBar(area,rail);
+        rail->show();
+    }
+    sectionButtons->setDirection(horizontal?QBoxLayout::LeftToRight:QBoxLayout::TopToBottom);
+    sectionButtons->setAlignment(horizontal?Qt::AlignLeft:Qt::AlignTop);
+    sectionScroll->setMinimumSize(0,0);
+    sectionScroll->setMaximumSize(QWIDGETSIZE_MAX,QWIDGETSIZE_MAX);
+    sectionScroll->setHorizontalScrollBarPolicy(horizontal?Qt::ScrollBarAsNeeded:Qt::ScrollBarAlwaysOff);
+    sectionScroll->setVerticalScrollBarPolicy(horizontal?Qt::ScrollBarAlwaysOff:Qt::ScrollBarAsNeeded);
+    sectionScroll->setSizePolicy(horizontal?QSizePolicy::Expanding:QSizePolicy::Fixed,
+                                 horizontal?QSizePolicy::Fixed:QSizePolicy::Expanding);
+    headLayout->setContentsMargins(12,minimal?3:6,12,minimal?3:6);
+    const int compactWidth=qBound(33,(width()-64)/qMax(1,int(railGroup->buttons().size()))-2,minimal?36:42);
     for(auto *btn:railGroup->buttons()){
         auto *key=qobject_cast<QToolButton *>(btn);
         if(!key)continue;
-        key->setFixedSize(compact?50:192,qBound(28,(height()-180)/qMax(1,int(railGroup->buttons().size()))-3,42));
+        key->setIcon(studioIcon(key->property("studioGlyph").toInt()));
+        const int iconSide=minimal?18:horizontal&&compact?qMin(22,compactWidth-12):22;
+        key->setIconSize(QSize(iconSide,iconSide));
         key->setToolButtonStyle(compact?Qt::ToolButtonIconOnly:Qt::ToolButtonTextBesideIcon);
+        if(horizontal){
+            key->setFixedSize(compact?compactWidth:key->fontMetrics().horizontalAdvance(key->text())+56,minimal?32:38);
+        }else key->setFixedSize(compact?50:192,qBound(28,(height()-180)/qMax(1,int(railGroup->buttons().size()))-3,42));
     }
-    sectionScroll->setFixedWidth(compact?66:208);
-    collapse->setFixedWidth(compact?66:208);
-    prefs->setValue("workspace/compact",compact);
+    if(horizontal)sectionScroll->setFixedHeight(minimal?42:48);
+    else sectionScroll->setFixedWidth(compact?66:208);
+    collapse->setFixedWidth(horizontal?44:compact?66:208);
+    sectionButtons->activate();
+    sectionScroll->widget()->updateGeometry();
+    QTimer::singleShot(0,sectionScroll,[sectionScroll,railGroup](){
+        if(auto *active=railGroup->checkedButton())sectionScroll->ensureWidgetVisible(active,4,4);
+    });
 };
-railMode(prefs->value("workspace/compact",width()<1240).toBool());
-connect(collapse,&QToolButton::clicked,rail,[prefs,railMode](){railMode(!prefs->value("workspace/compact").toBool());});
+auto *appearance=ui->viewMenu->addMenu(QStringLiteral("Оформление Studio"));
+auto *looks=new QActionGroup(appearance);
+looks->setExclusive(true);
+auto compactRail=[prefs](){
+    return prefs->value("workspace/compact/"+StudioLook::current(),
+        StudioLook::current()=="Aurora"?prefs->value("workspace/compact",true).toBool():true).toBool();
+};
+for(const QString &name:QStringList{"Carbon","Aurora","Minimal"}){
+    auto *choice=appearance->addAction(name);
+    QPixmap sample(32,32);
+    sample.fill(Qt::transparent);
+    {
+        QPainter ink(&sample);
+        ink.setRenderHint(QPainter::Antialiasing);
+        ink.setPen(Qt::NoPen);
+        ink.setBrush(QColor(name=="Aurora"?"#41365e":name=="Carbon"?"#344251":"#26332f"));
+        ink.drawRoundedRect(0,0,32,32,7,7);
+        ink.setBrush(QColor(name=="Aurora"?"#bba4ff":"#55ebca"));
+        if(name=="Aurora")ink.drawRoundedRect(5,5,6,22,2,2);
+        else ink.drawRoundedRect(5,5,22,name=="Minimal"?3:7,1,1);
+    }
+    choice->setIcon(QIcon(sample));
+    looks->addAction(choice);
+    choice->setCheckable(true);
+    choice->setChecked(StudioLook::current()==name);
+    connect(choice,&QAction::triggered,rail,[railMode,compactRail,name](){
+        StudioLook::select(name);
+        railMode(compactRail());
+    });
+}
+railMode(compactRail());
+connect(collapse,&QToolButton::clicked,rail,[prefs,railMode,compactRail](){
+    const bool compact=!compactRail();
+    prefs->setValue("workspace/compact/"+StudioLook::current(),compact);
+    railMode(compact);
+});
 quickButton(QStringLiteral("Вернуть раскладку Studio"), [this,arrangeStudio]() {
     if (QMessageBox::question(this,QStringLiteral("Раскладка"),QStringLiteral("Вернуть стандартное расположение панелей Studio?"),
         QMessageBox::Yes|QMessageBox::No,QMessageBox::No)==QMessageBox::Yes) arrangeStudio();
