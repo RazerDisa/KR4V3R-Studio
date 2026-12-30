@@ -583,10 +583,10 @@ public:
             if(prefs.value("timers/sound",true).toBool())MessageBeep(MB_ICONASTERISK);
         };
         games.call=[this](QString op,QJsonObject args){call(op,args);};games.notice=[this](QString text){report(text);};
-        prepareSpeech();
-        prepareAlerts();
+        prepareSpeech();studio_mark("prepareSpeech");
+        prepareAlerts();studio_mark("prepareAlerts");
         const bool firstClips=!prefs.contains("clips");
-        prepareMoments();
+        prepareMoments();studio_mark("prepareMoments");
         // Whoever comes from Stream Panel gets the same analyser at the first start.
         if(firstClips&&QFileInfo::exists(panelConfigs().first()))importClips(panelConfigs().first());
         connect(qApp,&QCoreApplication::aboutToQuit,this,[this](){tick.stop();stageTick.stop();meter(false);watchTalk(false);moments.store();stats.store(true);});

@@ -2,13 +2,14 @@ studioSection(QStringLiteral("Локальные сервисы"));
 auto *servicesStudio = new QGridLayout;
 layoutStudio->addLayout(servicesStudio);
 if(StudioEngine::standalone()){
-    StudioFunds::funds();
+    StudioFunds::funds();studio_mark("funds");
     auto *authButton=new QPushButton(QStringLiteral("Подключить Twitch для автоматизации"),body);
     auto *authHint=new QLabel(QStringLiteral("Отдельный доступ для событий канала, клипов и категории"),body);
     authHint->setWordWrap(true);authHint->setTextFormat(Qt::PlainText);
     layoutStudio->addWidget(authButton);layoutStudio->addWidget(authHint);
-    StudioEngine::automation().bind(authButton,authHint);
-    StudioEngine::bindSavedKeys(authHint);
+    StudioEngine::automation();studio_mark("automation");
+    StudioEngine::automation().bind(authButton,authHint);studio_mark("automation bound");
+    StudioEngine::bindSavedKeys(authHint);studio_mark("saved keys");
 }
 auto *updatePrefs = new QSettings(QCoreApplication::applicationDirPath()+"/../../config/studio-updates.ini", QSettings::IniFormat, body);
 for (int i = 0; i < 2; ++i) {

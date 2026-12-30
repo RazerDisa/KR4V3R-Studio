@@ -69,7 +69,22 @@ static void studio_mark(const char *stage,bool threads=false){
         LocalFree(title);CloseHandle(thread);
     }
     CloseHandle(snap);
-    blog(LOG_INFO,"Studio profile: %s, %.1f MB, %d threads",stage,double(info.PrivateUsage)/1048576,count);
+    HEAP_SUMMARY heap{};heap.cb=sizeof(heap);HeapSummary(GetProcessHeap(),0,&heap);
+    blog(LOG_INFO,"Studio profile: %s, %.1f MB, %d threads, heap %.1f of %.1f MB",stage,double(info.PrivateUsage)/1048576,count,double(heap.cbAllocated)/1048576,double(heap.cbCommitted)/1048576);
+    if(threads){
+        // Which allocations hold the private memory: sizes of whole reservations, largest first.
+        QMap<quintptr,QPair<size_t,DWORD>> regions;size_t images=0;
+        MEMORY_BASIC_INFORMATION part{};
+        for(char *at=nullptr;VirtualQuery(at,&part,sizeof(part));at=static_cast<char *>(part.BaseAddress)+part.RegionSize){
+            if(part.State!=MEM_COMMIT)continue;
+            if(part.Type==MEM_PRIVATE){auto &r=regions[reinterpret_cast<quintptr>(part.AllocationBase)];r.first+=part.RegionSize;r.second=part.Protect;}
+            else if(part.Type==MEM_IMAGE&&(part.Protect&(PAGE_READWRITE|PAGE_EXECUTE_READWRITE)))images+=part.RegionSize;
+        }
+        QList<size_t> sizes;size_t all=0;for(const auto &r:regions){sizes<<r.first;all+=r.first;}
+        std::sort(sizes.begin(),sizes.end(),std::greater<size_t>());
+        QStringList top;for(int i=0;i<qMin(24,int(sizes.size()));++i)top<<QString::number(double(sizes.at(i))/1048576,'f',1);
+        blog(LOG_INFO,"Studio profile: private %.1f MB in %d parts, written images %.1f MB, largest %s",double(all)/1048576,int(sizes.size()),double(images)/1048576,top.join(' ').toUtf8().constData());
+    }
     for(auto it=owners.begin();it!=owners.end();++it)blog(LOG_INFO,"Studio profile thread: %s x%d",it.key().toUtf8().constData(),it.value());
 #else
     (void)stage;(void)threads;

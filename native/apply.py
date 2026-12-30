@@ -219,15 +219,15 @@ dock = dock.replace("// MUSIC_PAC_UI", read("ProxyUI.inc"))
 dock = dock.replace("// MUSIC_ACTIONS", read("MusicActions.inc")+"\n"+read("MusicManage.inc")+"\n"+read("LocalMusic.inc"))
 dock = dock.replace("layoutStudio->addStretch();", Path(__file__).with_name("Services.inc").read_text(encoding="utf-8") + "\nstudio_mark(\"after services\");\n" + read("Link.inc") + "\nlayoutStudio->addStretch();")
 dock += '\nstudio_mark("before deck");\n' + Path(__file__).with_name("Deck.inc").read_text(encoding="utf-8")
-dock += "\n" + Path(__file__).with_name("Workspace.inc").read_text(encoding="utf-8")
+dock += '\nstudio_mark("after deck");\n' + Path(__file__).with_name("Workspace.inc").read_text(encoding="utf-8")
 dock = dock.replace("auto showDockStudio =",read("BroadcastUI.inc")+"\nauto showDockStudio =")
-dock = dock.replace("// NATIVE_CONTROLS",read("Sections.inc"))
+dock = dock.replace("// NATIVE_CONTROLS",read("Sections.inc")+'\nstudio_mark("Sections");')
 dock = dock.replace("// STUDIO_ICONS", Path(__file__).with_name("Icons.inc").read_text(encoding="utf-8"))
-dock = dock.replace("// PERFORMANCE_UI", read("Performance.inc"))
-dock += '\nstudio_mark("after workspace");QTimer::singleShot(12000,this,[](){studio_mark("ready",true);});'
+dock = dock.replace("// PERFORMANCE_UI", read("Performance.inc")+'\nstudio_mark("Performance");')
+dock += '\nstudio_mark("after workspace");QTimer::singleShot(100,this,[](){studio_mark("first event");});QTimer::singleShot(4000,this,[](){studio_mark("4 seconds");});QTimer::singleShot(12000,this,[](){studio_mark("ready",true);HEAP_OPTIMIZE_RESOURCES_INFORMATION trim{HEAP_OPTIMIZE_RESOURCES_CURRENT_VERSION,0};if(qEnvironmentVariableIsSet("STUDIO_PROFILE")){HeapSetInformation(nullptr,HeapOptimizeResources,&trim,sizeof(trim));HeapCompact(GetProcessHeap(),0);}studio_mark("trimmed");});'
 dock += "\n" + read("Migration.inc") + "\n" + read("AppUpdate.inc")
 for name in ["Pages","Editor","Layout","Thumbs","Preview"]:
-    dock = dock.replace("// STUDIO_"+name.upper(),read(name+".inc"))
+    dock = dock.replace("// STUDIO_"+name.upper(),read(name+".inc")+'\nstudio_mark("'+name+'");')
 dock += "\n" + read("Check.inc")
 line = "OnEvent(OBS_FRONTEND_EVENT_FINISHED_LOADING);"
 edit(ui, line, "{\n" + dock + "\n}\n\t" + line)
