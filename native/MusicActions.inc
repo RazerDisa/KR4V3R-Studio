@@ -77,15 +77,24 @@ auto addMusicSource=[this,pickStudioScenes,reloadStudio](QUrl origin,QUrl url,bo
     reloadStudio();
     QMessageBox::information(this,title,QStringLiteral("Добавлено в сцен — %1. Уже есть — %2. Ошибок — %3.").arg(added).arg(skipped).arg(failed));
 };
-auto *sourceRow=new QHBoxLayout;
-remoteLayout->addLayout(sourceRow);
-for(bool overlay:{false,true}){
-    auto *add=new QPushButton(overlay?QStringLiteral("Добавить оверлей"):QStringLiteral("Добавить плеер"),remoteMusic);
-    sourceRow->addWidget(add);
-    auto updateButton=[add,remoteMusic](){add->setVisible(remoteMusic->property("direct").toBool());};
-    updateButton();
-    connect(musicPulse,&QTimer::timeout,add,updateButton);
-    connect(add,&QPushButton::clicked,remoteMusic,[remoteMusic,overlay,addMusicSource,networkMusic,tokenMusic,add](){
+auto *sceneCard=StudioMusic::card(leftColumn,playerPage,"MusicCardStudio");
+leftColumn->removeWidget(sceneCard->parentWidget());leftColumn->insertWidget(leftColumn->count()-1,sceneCard->parentWidget());
+sceneCard->addWidget(StudioMusic::label(QStringLiteral("KR4V3R Studio   ·   Сцены и звук"),"MusicAccent",playerPage));
+sceneCard->addLayout(sceneKeys);
+{
+    auto update=[frame=sceneCard->parentWidget(),remoteMusic](){frame->setVisible(remoteMusic->property("direct").toBool());};
+    update();connect(musicPulse,&QTimer::timeout,remoteMusic,update);
+    auto *mix=StudioMusic::button(QStringLiteral("Настроить разделение громкости"),"left",playerPage);sceneKeys->addWidget(mix,1,1);mix->setProperty("place",3);
+    connect(mix,&QPushButton::clicked,remoteMusic,[this](){if(auto *key=findChild<QToolButton *>("StudioMixerKey"))key->click();});
+}
+sceneCard->addWidget(StudioMusic::label(QStringLiteral("Один плеер для всех сцен. Оверлей показывает трек без звука."),"MusicMuted",playerPage,true));
+struct SceneKey {const char *title;bool overlay,all;};
+int scenePlace=0;
+for(const SceneKey &kind:{SceneKey{"Добавить плеер на сцену",false,false},SceneKey{"Добавить «Сейчас играет» на сцену",true,false},SceneKey{"Добавить плеер во все сцены",false,true}}){
+    const bool overlay=kind.overlay,all=kind.all;
+    auto *add=StudioMusic::button(QString::fromUtf8(kind.title),scenePlace?"left":"leftMain",playerPage);
+    sceneKeys->addWidget(add,scenePlace/2,scenePlace%2);add->setProperty("place",scenePlace++);
+    connect(add,&QPushButton::clicked,remoteMusic,[remoteMusic,overlay,all,addMusicSource,networkMusic,tokenMusic,add](){
         const auto host=remoteMusic->property("host").toString();
         if(host.isEmpty()||!remoteMusic->property("direct").toBool())return;
         QNetworkRequest req{QUrl(host+"/studio/sources")};
@@ -95,7 +104,7 @@ for(bool overlay:{false,true}){
         req.setTransferTimeout(15000);
         add->setEnabled(false);
         auto *reply=networkMusic->post(req,QByteArray("{}"));
-        QObject::connect(reply,&QNetworkReply::finished,remoteMusic,[reply,remoteMusic,overlay,addMusicSource,host,add](){
+        QObject::connect(reply,&QNetworkReply::finished,remoteMusic,[reply,remoteMusic,overlay,all,addMusicSource,host,add](){
             reply->deleteLater();add->setEnabled(true);
             if(remoteMusic->property("host").toString()!=host||!remoteMusic->property("direct").toBool())return;
             auto link=QJsonDocument::fromJson(reply->read(65536)).object().value(overlay?"overlay":"player").toString();
@@ -107,10 +116,11 @@ for(bool overlay:{false,true}){
                     QLineEdit::Password,{},&ok).trimmed();
                 if(!ok)return;
             }
-            if(!link.isEmpty()&&remoteMusic->property("host").toString()==host)addMusicSource(QUrl(host),QUrl(link,QUrl::StrictMode),overlay,false);
+            if(!link.isEmpty()&&remoteMusic->property("host").toString()==host)addMusicSource(QUrl(host),QUrl(link,QUrl::StrictMode),overlay,all);
         });
     });
 }
+fitMusic(musicScroll->viewport()->width());
 auto *musicBridge = new QAction(qApp);
 musicBridge->setObjectName("kr4MusicBridge");
 connect(body,&QObject::destroyed,musicBridge,&QObject::deleteLater);
