@@ -62,6 +62,8 @@ static bool matches(QString text, QString regex) {
 int main(int argc, char **argv) {
     QCoreApplication app(argc, argv);
     root = QDir::cleanPath(app.applicationDirPath() + "/../..");
+    if (QFileInfo::exists(root + "/native.build"))
+        Update::name = "KR4V3R-Studio-Native-Setup-x64.exe";
     const auto args = app.arguments().mid(1);
     try {
         const auto cmd = args.value(0);

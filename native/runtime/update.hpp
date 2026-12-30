@@ -1,6 +1,6 @@
 namespace Update {
 const QString api = "https://api.github.com/repos/RazerDisa/KR4V3R-Studio/releases";
-const QString name = "KR4V3R-Studio-Setup-x64.exe";
+QString name = "KR4V3R-Studio-Setup-x64.exe";
 const QString current = "0.8.12";
 inline Object select(Array rows) {
     Object chosen;

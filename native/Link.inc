@@ -1,5 +1,36 @@
 auto *pcLink=new QPushButton(QStringLiteral("Два ПК • NDI и KR4V3R Link"),body);
 pcLink->setObjectName("StudioTwoPC");layoutStudio->addWidget(pcLink);
+auto *signalTimer=new QTimer(pcLink);
+connect(signalTimer,&QTimer::timeout,pcLink,[this,pcLink,guard=StudioSignalGuard{},lastKey=QString()]() mutable {
+    auto &receiver=StudioLink::link();
+    auto fallback=receiver.prefs.value("fallback").toString();
+    pcLink->setToolTip(receiver.quality());
+    if(fallback.isEmpty()||receiver.source.isEmpty()||isClosing()||
+        (!obs_frontend_streaming_active()&&!obs_frontend_recording_active())){
+        guard={};return;
+    }
+    OBSSourceAutoRelease current=obs_frontend_get_current_scene();
+    if(!current){guard={};return;}
+    const auto sceneId=QString::fromUtf8(obs_source_get_uuid(current));
+    auto key=sceneId+"/"+receiver.source+"/"+fallback;
+    if(lastKey!=key){guard={};lastKey=key;}
+    if(sceneId==fallback){guard={};return;}
+    OBSSourceAutoRelease src=obs_get_source_by_uuid(receiver.source.toUtf8().constData());
+    if(!StudioLink::isNdi(src)||!StudioLink::visible(obs_scene_from_source(current),src)){
+        guard={};return;
+    }
+    const auto timeout=qBound(3,receiver.prefs.value("fallbackSeconds",6).toInt(),60);
+    if(!guard.update(true,os_gettime_ns()/1000000,studio_video_arrival(src),uint64_t(timeout)*1000))return;
+    OBSSourceAutoRelease backup=obs_get_source_by_uuid(fallback.toUtf8().constData());
+    auto *scene=backup?obs_scene_from_source(backup):nullptr;
+    if(!scene||obs_source_removed(backup)||obs_source_is_group(backup)||StudioLink::visible(scene,src)){
+        statusBar()->showMessage(QStringLiteral("NDI • проверьте резервную сцену"),8000);return;
+    }
+    obs_frontend_set_current_scene(backup);
+    statusBar()->showMessage(QStringLiteral("NDI • нет новых кадров, включена резервная сцена"),10000);
+    blog(LOG_INFO,"Studio NDI watchdog requested backup scene after %d seconds",timeout);
+});
+signalTimer->start(500);
 StudioLink::link().command=[pcLink](int slot){
     auto &receiver=StudioLink::link();
     if(slot<0||slot>=4||!receiver.fresh())return;
@@ -19,7 +50,11 @@ connect(pcLink,&QPushButton::clicked,this,[this](){
     auto &receiver=StudioLink::link();
     QDialog dlg(QApplication::activeModalWidget()?QApplication::activeModalWidget():this);
     dlg.setWindowTitle(QStringLiteral("Два ПК • игровой компьютер"));dlg.setMinimumWidth(550);
-    auto *box=new QVBoxLayout(&dlg);box->setSpacing(9);
+    auto *outer=new QVBoxLayout(&dlg);
+    auto *scroll=new QScrollArea(&dlg);scroll->setWidgetResizable(true);
+    auto *page=new QWidget;scroll->setWidget(page);outer->addWidget(scroll);
+    dlg.resize(680,qMin(830,dlg.screen()->availableGeometry().height()-80));
+    auto *box=new QVBoxLayout(page);box->setSpacing(9);
     auto note=[&](QString text){
         auto *label=new QLabel(text,&dlg);label->setTextFormat(Qt::PlainText);label->setWordWrap(true);
         box->addWidget(label);return label;
@@ -102,7 +137,56 @@ connect(pcLink,&QPushButton::clicked,this,[this](){
         receiver.source.clear();receiver.prefs.remove("source");sources->setCurrentIndex(0);
         ndiNote->setText(QStringLiteral("Привязка снята. Источник остался на сцене."));
     });
-    heading(QStringLiteral("2   Игры и команды"));
+    heading(QStringLiteral("2   Синхронизация и резервная сцена"));
+    auto *audioRow=row();
+    auto *offset=new QSpinBox(&dlg);offset->setRange(-950,5000);offset->setSuffix(QStringLiteral(" мс"));
+    audioRow->addWidget(new QLabel(QStringLiteral("Сдвиг звука NDI"),&dlg));audioRow->addWidget(offset);
+    auto *applyOffset=button(audioRow,QStringLiteral("Применить"),[this,offset,sources,ndiNote](){
+        const auto id=sources->currentData().toString();
+        if(id.isEmpty())return;
+        OBSSourceAutoRelease src=obs_get_source_by_uuid(id.toUtf8().constData());
+        if(!StudioLink::isNdi(src))return;
+        obs_source_set_sync_offset(src,int64_t(offset->value())*1000000);
+        SaveProject();
+        ndiNote->setText(QStringLiteral("Сдвиг применён ко всем сценам с этим источником"));
+    });
+    auto loadOffset=[offset,sources,applyOffset](){
+        const auto id=sources->currentData().toString();
+        OBSSourceAutoRelease src=id.isEmpty()?nullptr:obs_get_source_by_uuid(id.toUtf8().constData());
+        const bool ok=StudioLink::isNdi(src);
+        offset->setEnabled(ok);applyOffset->setEnabled(ok);
+        offset->setValue(ok?int(obs_source_get_sync_offset(src)/1000000):0);
+    };
+    QObject::connect(sources,&QComboBox::currentIndexChanged,&dlg,loadOffset);loadOffset();
+    note(QStringLiteral("Если звук опережает картинку, увеличьте сдвиг. Если запаздывает, уменьшите."));
+    auto *backupRow=row();
+    auto *backupList=new QComboBox(&dlg);backupRow->addWidget(backupList,1);
+    backupList->addItem(QStringLiteral("Автопереход выключен"),QString());
+    obs_enum_scenes([](void *data,obs_source_t *src){
+        if(!obs_source_is_group(src))
+            static_cast<QComboBox *>(data)->addItem(QString::fromUtf8(obs_source_get_name(src)),QString::fromUtf8(obs_source_get_uuid(src)));
+        return true;
+    },backupList);
+    const auto savedBackup=receiver.prefs.value("fallback").toString();
+    if(!savedBackup.isEmpty()&&backupList->findData(savedBackup)<0)
+        backupList->addItem(QStringLiteral("Сцена недоступна в этой коллекции"),savedBackup);
+    backupList->setCurrentIndex(qMax(0,backupList->findData(savedBackup)));
+    auto *delay=new QSpinBox(&dlg);delay->setRange(3,60);delay->setSuffix(QStringLiteral(" с"));
+    delay->setValue(receiver.prefs.value("fallbackSeconds",6).toInt());backupRow->addWidget(delay);
+    button(backupRow,QStringLiteral("Сохранить"),[backupList,delay,&receiver,ndiNote](){
+        const auto id=backupList->currentData().toString();
+        if(!id.isEmpty()){
+            OBSSourceAutoRelease backup=obs_get_source_by_uuid(id.toUtf8().constData());
+            OBSSourceAutoRelease src=receiver.source.isEmpty()?nullptr:obs_get_source_by_uuid(receiver.source.toUtf8().constData());
+            if(!backup||!StudioLink::isNdi(src)||StudioLink::visible(obs_scene_from_source(backup),src)){
+                ndiNote->setText(QStringLiteral("Привяжите NDI и выберите резервную сцену без этого источника"));return;
+            }
+        }
+        receiver.prefs.setValue("fallbackSeconds",delay->value());receiver.prefs.setValue("fallback",id);
+        ndiNote->setText(id.isEmpty()?QStringLiteral("Автопереход отключён"):QStringLiteral("Резервная сцена сохранена"));
+    });
+    note(QStringLiteral("При остановке кадров во время эфира или записи Studio переключится на выбранную сцену. Вернитесь в игру вручную после проверки сигнала."));
+    heading(QStringLiteral("3   Игры и команды"));
     note(QStringLiteral("Скопируйте KR4V3R-Link.exe на игровой ПК. Выберите адрес сети, запустите Link, добавьте игры и подтвердите подключение. Для смены категории включите автокатегорию и вход Twitch в Studio."));
     auto *devices=row();
     button(devices,QStringLiteral("Папка Link"),[root](){QDesktopServices::openUrl(QUrl::fromLocalFile(root+"Link"));});
@@ -160,10 +244,11 @@ connect(pcLink,&QPushButton::clicked,this,[this](){
             if(!StudioLink::isNdi(src))detail=QStringLiteral("NDI • источник не найден в этой коллекции");
             else {
                 OBSSourceAutoRelease current=obs_frontend_get_current_scene();
-                StudioEngine::Snapshot snap;
-                if(current)snap.walk(obs_scene_from_source(current));
+                const auto frame=studio_video_arrival(src);
+                const auto now=os_gettime_ns()/1000000;
                 detail=QStringLiteral("NDI • ")+QString::fromUtf8(obs_source_get_name(src));
-                if(!snap.visibleNdi.contains(receiver.source))detail+=QStringLiteral(" • не виден на программной сцене");
+                if(!current||!StudioLink::visible(obs_scene_from_source(current),src))detail+=QStringLiteral(" • не виден на программной сцене");
+                else if(!frame||now>frame+2500)detail+=QStringLiteral(" • нет новых кадров");
                 else if(!obs_source_active(src)||!obs_source_get_width(src)||!obs_source_get_height(src))
                     detail+=QStringLiteral(" • ожидание видео");
                 else detail+=QStringLiteral(" • %1 × %2").arg(obs_source_get_width(src)).arg(obs_source_get_height(src));
@@ -171,10 +256,10 @@ connect(pcLink,&QPushButton::clicked,this,[this](){
             }
         }
         ndiStatus->setText(detail);
-        status->setText(receiver.notice+(receiver.enabled&&receiver.source.isEmpty()?QStringLiteral(" • привяжите NDI для категории"):QString()));
+        status->setText(receiver.quality()+(receiver.enabled&&receiver.source.isEmpty()?QStringLiteral(" • привяжите NDI для категории"):QString()));
     };
     auto *timer=new QTimer(&dlg);QObject::connect(timer,&QTimer::timeout,&dlg,refresh);timer->start(500);refresh();
-    heading(QStringLiteral("3   Клавиши на игровом ПК"));
+    heading(QStringLiteral("4   Клавиши на игровом ПК"));
     note(QStringLiteral("Разрешите передачу в Link. Выберите только те кнопки, которыми можно управлять с игрового ПК. Изменения применяются сразу."));
     const auto rows=StudioEngine::savedRows();
     auto *grid=new QGridLayout;box->addLayout(grid);

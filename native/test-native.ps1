@@ -1,0 +1,32 @@
+$ErrorActionPreference = 'Stop'
+$app = Join-Path $env:RUNNER_TEMP 'StudioNative'
+$setup = Resolve-Path native-installer/KR4V3R-Studio-Native-Setup-x64.exe
+$install = Start-Process $setup -Wait -PassThru -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$app`""
+if ($install.ExitCode) {throw "Native installation failed: $($install.ExitCode)"}
+foreach ($file in 'bin/64bit/studio-runtime.exe','bin/64bit/obs64.exe','Link/KR4V3R-Link.exe','Install-NDI.cmd','native.build'){
+    if (!(Test-Path "$app/$file")) {throw "Missing $file"}
+}
+if ((Test-Path "$app/services/node.exe") -or (Test-Path "$app/services/voice/python.exe")) {throw 'Legacy runtime in Native'}
+$env:KR4V3R_UI_CHECK='1'
+$env:KR4V3R_NATIVE_ONLY='1'
+$env:APPDATA="$env:RUNNER_TEMP/empty-obs"
+$bin="$app/bin/64bit"
+$p=Start-Process "$bin/obs64.exe" -WorkingDirectory $bin -ArgumentList '--portable --disable-updater --disable-shutdown-check' -PassThru
+try {
+    for ($i=0; $i -lt 55; ++$i) {
+        Start-Sleep 1
+        $log=Get-ChildItem "$app/config/obs-studio/logs" -Filter '*.txt' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1
+        if ($p.HasExited) {break}
+        if ($log -and (Select-String -Path $log.FullName -SimpleMatch -Pattern 'Studio native-only startup verified' -Quiet) -and (Select-String -Path $log.FullName -SimpleMatch -Pattern 'Studio Link TLS game desktop and outage verified' -Quiet)) {break}
+    }
+    if (!$log) {throw 'No startup log'}
+    Get-Content $log.FullName -Tail 60
+    if ($p.HasExited) {throw "Studio stopped: $($p.ExitCode)"}
+    foreach ($needle in 'Studio native-only startup verified','Studio Link TLS game desktop and outage verified','Studio native automation and speech source verified') {
+        if (!(Select-String -Path $log.FullName -SimpleMatch -Pattern $needle -Quiet)) {throw "Missing check: $needle"}
+    }
+    if ($p.Modules | Where-Object { $_.ModuleName -in 'obs-browser.dll','libcef.dll' }) {throw 'Unexpected browser'}
+    if (Get-CimInstance Win32_Process -Filter "ParentProcessId = $($p.Id)" | Where-Object { $_.Name -in 'python.exe','node.exe','obs-browser-page.exe' }) {throw 'Unexpected runtime'}
+} finally {
+    if (!$p.HasExited) { $p.Kill(); $p.WaitForExit() }
+}

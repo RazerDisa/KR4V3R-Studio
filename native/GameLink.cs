@@ -95,10 +95,10 @@ class LinkForm : Form {
         string[] rule;
         if(rules.TryGetValue(exe,out rule)){
             current.Text="В кадре по активному окну • "+rule[0];
-            snapshot=json.Serialize(new {kind="game",exe=exe,title=rule[0],gameId=rule[1]});
+            snapshot=json.Serialize(new {probe=true,kind="game",exe=exe,title=rule[0],gameId=rule[1]});
         }else{
             current.Text=exe==""?"Не удалось определить окно • категория сохранена":"Вне списка игр • рабочий стол";
-            snapshot=exe==""?"{\"kind\":\"unknown\"}":"{\"kind\":\"desktop\"}";
+            snapshot=json.Serialize(new {probe=true,kind=exe==""?"unknown":"desktop"});
         }
     }
     void SetKeys(bool on){
@@ -165,15 +165,26 @@ class LinkForm : Form {
                 File.WriteAllText(FileAt("peer.txt"),id);paired=id;
             }
             if(!testing&&paired!=id)return;
-            if(testing){await Write(tls,"{\"kind\":\"game\",\"exe\":\"fixture.exe\",\"title\":\"Fixture\",\"gameId\":\"123\"}");await Task.Delay(5000);return;}
-            state.Text="Подключено • "+ip;
+            if(testing)snapshot=json.Serialize(new {probe=true,kind="game",exe="fixture.exe",title="Fixture",gameId="123"});
+            else{
+                state.Text="Подключено • "+ip;
+                int discard;
+                while(commands.TryDequeue(out discard)){}
+                active=true;SetKeys(keys.Checked);
+            }
             int k;
-            while(commands.TryDequeue(out k)){}
-            active=true;SetKeys(keys.Checked);
+            var probe=new byte[1];
+            var read=tls.ReadAsync(probe,0,1);
             while(session==generation){
                 await Wait(Write(tls,snapshot));
                 if(commands.TryDequeue(out k))await Wait(Write(tls,json.Serialize(new {kind="key",slot=k})));
-                await Task.Delay(700);
+                var tick=Task.Delay(700);
+                if(await Task.WhenAny(read,tick)==read){
+                    if(await read!=1||probe[0]!=(byte)'?')return;
+                    await Wait(Write(tls,"{\"kind\":\"pong\"}"));
+                    read=tls.ReadAsync(probe,0,1);
+                }
+                await tick;
             }
         }
     }
@@ -184,6 +195,7 @@ class LinkForm : Form {
             var ip=IPAddress.Parse(addresses.Text);
             if(!Private(ip))throw new IOException();
             server=new TcpListener(ip,Port);server.Start(2);
+            File.WriteAllText(FileAt("address.txt"),ip.ToString());
             addresses.Enabled=false;start.Text="Остановить";
             try{discovery=new UdpClient(Port);_ = Discover(discovery,session);}catch(SocketException){}
             while(session==generation){
@@ -206,7 +218,7 @@ class LinkForm : Form {
         if(test)return;
         if(File.Exists(FileAt("peer.txt")))paired=File.ReadAllText(FileAt("peer.txt"));
         if(File.Exists(FileAt("games.json")))foreach(var item in json.Deserialize<Dictionary<string,string[]>>(File.ReadAllText(FileAt("games.json"))))rules[item.Key]=item.Value;
-        Text="KR4V3R Link • игровой ПК";ClientSize=new Size(650,545);Font=new Font("Segoe UI",10);AutoScaleMode=AutoScaleMode.Dpi;
+        Text="KR4V3R Link • игровой ПК";ClientSize=new Size(650,585);Font=new Font("Segoe UI",10);AutoScaleMode=AutoScaleMode.Dpi;
         BackColor=Color.FromArgb(15,21,28);FormBorderStyle=FormBorderStyle.FixedSingle;MaximizeBox=false;
         var heading=Put(new Label(),18,14,610,34,"KR4V3R Link    /    Игровой ПК");heading.Font=new Font(Font.FontFamily,15,FontStyle.Bold);heading.ForeColor=Color.Turquoise;
         Put(new Label(),18,53,610,43,"Видео и звук передаёт NDI. Link отправляет только выбранную игру, состояние рабочего стола и назначенные команды.");
@@ -234,6 +246,32 @@ class LinkForm : Form {
         Put(keys,18,428,610,30,"Передавать Ctrl + Alt + F6 / F7 / F8 / F9 на назначенные кнопки Пульта").ForeColor=Color.White;
         keys.CheckedChanged+=(s,e)=>SetKeys(active&&keys.Checked);
         Put(current,18,466,610,25,"");Put(new Label(),18,500,610,30,"Сверните окно в трей для работы в фоне. Закрытие отключит Link.");
+        var startup=Put(new CheckBox(),18,537,610,32,"Запускать Link при входе в Windows на этом ПК");
+        startup.ForeColor=Color.White;
+        const string runKey=@"Software\Microsoft\Windows\CurrentVersion\Run";
+        const string entry="KR4V3R-Link";
+        string command="\""+Application.ExecutablePath+"\" --startup";
+        try{
+            using(var reg=Microsoft.Win32.Registry.CurrentUser.OpenSubKey(runKey))
+                startup.Checked=reg!=null&&String.Equals(reg.GetValue(entry) as string,command,StringComparison.OrdinalIgnoreCase);
+        }catch{startup.Enabled=false;}
+        startup.Click+=(s,e)=>{
+            try{
+                using(var reg=Microsoft.Win32.Registry.CurrentUser.CreateSubKey(runKey)){
+                    if(startup.Checked)reg.SetValue(entry,command);
+                    else reg.DeleteValue(entry,false);
+                }
+            }catch{startup.Checked=!startup.Checked;MessageBox.Show("Не удалось изменить автозапуск Windows.");}
+        };
+        var addressFile=FileAt("address.txt");
+        string last=File.Exists(addressFile)?File.ReadAllText(addressFile).Trim():"";
+        if(addresses.Items.Contains(last))addresses.SelectedItem=last;
+        if(Environment.GetCommandLineArgs().Contains("--startup"))Shown+=(s,e)=>{
+            if(paired!=""&&addresses.Items.Contains(last)){
+                Begin();
+                if(server!=null)WindowState=FormWindowState.Minimized;
+            }else state.Text="Проверьте адрес и сопряжение. Нажмите «Запустить».";
+        };
         clock.Interval=500;clock.Tick+=(s,e)=>Sample();Sample();clock.Start();
         tray.Icon=SystemIcons.Application;tray.Text="KR4V3R Link";tray.DoubleClick+=(s,e)=>{Show();WindowState=FormWindowState.Normal;Activate();tray.Visible=false;};
         Resize+=(s,e)=>{if(WindowState==FormWindowState.Minimized){tray.Visible=true;Hide();}};

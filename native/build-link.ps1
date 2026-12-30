@@ -27,13 +27,19 @@ public static class LinkProbe {
    stream.ReadTimeout=8000;
    stream.AuthenticateAsClient("link");
    stream.Write(Encoding.ASCII.GetBytes(new string('f',64)),0,64);
-   return new StreamReader(stream).ReadLine();
+   var reader=new StreamReader(stream);
+   string sample=reader.ReadLine();
+   stream.Write(new byte[]{63},0,1);
+   for(int i=0;i<5;i++){
+     if(reader.ReadLine()=="{\"kind\":\"pong\"}")return sample;
+   }
+   throw new IOException("Missing TLS ping reply");
   }
  }
 }
 '@
         $sample=[LinkProbe]::Read([int]$info[0],$info[1]) | ConvertFrom-Json
         if ($sample.gameId -ne '123' -or $sample.exe -ne 'fixture.exe') {throw 'Link TLS sample invalid'}
-        Write-Host 'Link authenticated loopback OK'
+        Write-Host 'Link authenticated loopback OK with RTT probe'
     } finally {if(!$p.HasExited){$p.Kill()}}
 }

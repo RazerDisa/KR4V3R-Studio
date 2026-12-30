@@ -15,7 +15,7 @@ if(qEnvironmentVariable("KR4V3R_UI_CHECK")=="1"){
                 testLink->pin=QString::fromLatin1(fields.last());testLink->enabled=true;testLink->pulse();
             });
             connect(&testLink->tick,&QTimer::timeout,testLink,[testLink](){
-                if(!testLink->fresh())return;
+                if(!testLink->fresh()||testLink->rtt<0)return;
                 QJsonObject choice;
                 const QSet<QString> visible{"fake-ndi"};
                 const bool valid=testLink->route(visible,choice)&&choice.value("sceneCategory").toObject().value("id")=="123";

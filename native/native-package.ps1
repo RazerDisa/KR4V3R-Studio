@@ -13,6 +13,7 @@ Copy-Item package/services/voice/vosk-model-small-ru-0.22 $voice -Recurse
 Get-ChildItem package/services/voice -Filter 'vosk-*.dist-info' | ForEach-Object {
     Copy-Item $_.FullName $voice -Recurse
 }
+Set-Content "$dst/native.build" "Native" -Encoding ascii
 Copy-Item docs/native.ru.md,docs/two-pc.ru.md $dst
 if (Get-ChildItem $dst -Recurse -File -Include node.exe,python*.exe,python*.dll,python*.zip) {
     throw 'Unexpected interpreter in native package'

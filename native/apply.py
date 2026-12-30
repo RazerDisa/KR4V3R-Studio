@@ -32,12 +32,25 @@ edit(tray, 'trayIcon->setToolTip("OBS Studio")', 'trayIcon->setToolTip("KR4V3R S
 edit(tray, 'trayIcon->showMessage("OBS Studio",', 'trayIcon->showMessage("KR4V3R Studio",')
 
 s = "libobs/obs-source.c"
-edit("libobs/obs-internal.h", "float user_volume;", "float user_volume;\n\tvolatile long studio_gain[3];")
+edit("libobs/obs-internal.h", "float user_volume;", "float user_volume;\n\tvolatile long studio_gain[3];\n\tuint64_t studio_video_arrival;")
 edit("libobs/obs.h", "EXPORT float obs_source_get_volume(const obs_source_t *source);", """
 EXPORT float obs_source_get_volume(const obs_source_t *source);
+EXPORT uint64_t studio_video_arrival(obs_source_t *source);
 EXPORT void studio_set_gain(obs_source_t *source, int bus, int percent);
 EXPORT int studio_get_gain(obs_source_t *source, int bus);
 """)
+edit(s, "da_push_back(source->async_frames, &output);",
+     "da_push_back(source->async_frames, &output);\n\t\t\tsource->studio_video_arrival = os_gettime_ns() / 1000000;")
+edit(s, "static void obs_source_output_video_internal(", """
+uint64_t studio_video_arrival(obs_source_t *source)
+{
+    if (!source) return 0;
+    pthread_mutex_lock(&source->async_mutex);
+    uint64_t last = source->studio_video_arrival;
+    pthread_mutex_unlock(&source->async_mutex);
+    return last;
+}
+static void obs_source_output_video_internal(""")
 edit(s, "source->user_volume = 1.0f;", """source->user_volume = 1.0f;
     for (int bus = 0; bus < 3; bus++)
         studio_set_gain(source, bus, 100);""")
@@ -121,7 +134,7 @@ if (root/plugin).exists():
         }, nullptr);''')
 headers = "QImage QMutex QMutexLocker QDir QDateTime QSaveFile QTemporaryDir QProcessEnvironment cmath QFormLayout QJsonArray QListWidget QProgressBar QDoubleSpinBox QAbstractButton QStackedWidget QFrame QLinearGradient QHash functional QScrollBar QPlainTextEdit QTabWidget QEvent memory util/platform.h util/source-profiler.h QAction QVariant vector QPainter QIcon QPen QPixmap QTimer QElapsedTimer QToolBar QToolButton QButtonGroup QRegularExpression QHBoxLayout QFont QProcess QScrollArea QCoreApplication QSettings QDialog QDialogButtonBox QCheckBox QComboBox QDockWidget QGridLayout QInputDialog QLabel QLineEdit QMessageBox QPushButton QSignalBlocker QSlider QUrl QUrlQuery QUuid QVBoxLayout"
 edit(ui, '#include "OBSBasic.hpp"', '#include "OBSBasic.hpp"\n' +
-     '\n'.join(f'#include <{h}>' for h in headers.split()) + '\n' + read('Gpu.inc') + '\n' + read('Routing.hpp') + '\n' + read('Displays.hpp') + '\n' + read('Chat.hpp') + '\n' + read('Link.hpp') + '\n' + read('Engine.hpp').replace('namespace StudioEngine {','namespace StudioEngine {\n'+read('Counters.hpp') + '\n' + read('ServiceCards.hpp'),1).replace('// DIRECT_CONTROL',read('DirectControl.hpp')) + '\n' + read('Funds.hpp') + '\n' + read('Speech.hpp') + '\n' + read('Automation.hpp') + '\n' + read('Voice.hpp') + '\n' + read('DockPolicy.hpp'))
+     '\n'.join(f'#include <{h}>' for h in headers.split()) + '\n' + read('Gpu.inc') + '\n' + read('Routing.hpp') + '\n' + read('Displays.hpp') + '\n' + read('Chat.hpp') + '\n' + read('SignalGuard.hpp') + '\n' + read('Link.hpp') + '\n' + read('Engine.hpp').replace('namespace StudioEngine {','namespace StudioEngine {\n'+read('Counters.hpp') + '\n' + read('ServiceCards.hpp'),1).replace('// DIRECT_CONTROL',read('DirectControl.hpp')) + '\n' + read('Funds.hpp') + '\n' + read('Speech.hpp') + '\n' + read('Automation.hpp') + '\n' + read('Voice.hpp') + '\n' + read('DockPolicy.hpp'))
 edit(ui, "App()->loadAppModules(mfi);", r'''{
         QSettings prefs(QCoreApplication::applicationDirPath()+"/../../config/studio-deck.ini",QSettings::IniFormat);
         const bool standalone=qEnvironmentVariable("KR4V3R_NATIVE_ONLY")=="1";

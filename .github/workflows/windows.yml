@@ -14,6 +14,7 @@ jobs:
         with:
           persist-credentials: false
       - run: g++ -std=c++17 -Wall -Wextra -Werror test.cpp -o check && ./check
+      - run: g++ -std=c++17 -Wall -Wextra -Werror tests/signal.cpp -o signal-test && ./signal-test
       - run: node donate.test.cjs
       - run: node tests/migrate.mjs
       - run: node tests/updates.mjs
@@ -127,4 +128,18 @@ jobs:
         with:
           name: Studio-Modules
           path: modules/
+          if-no-files-found: error
+
+      - name: Install and verify Native Studio and Link
+        shell: pwsh
+        run: |
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /DNativeOnly native/setup.iss
+          if ($LASTEXITCODE) {throw 'Native installer build failed'}
+          $exe = Get-Item native-installer/KR4V3R-Studio-Native-Setup-x64.exe
+          Set-Content native-installer/SHA256.txt "$((Get-FileHash $exe.FullName).Hash)  $($exe.Name)" -Encoding ascii
+          ./native/test-native.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KR4V3R-Studio-Native-Setup
+          path: native-installer/
           if-no-files-found: error
