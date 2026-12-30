@@ -4,7 +4,7 @@ Both programs get the same portable profile and the same scene, and run in turn.
 Usage: python compare-load.py <studio folder> <obs folder> <report folder>
 Needs psutil, pillow and pywin32.
 """
-import json, os, statistics, subprocess, sys, time, uuid
+import base64, io, json, os, shutil, statistics, subprocess, sys, time, uuid
 from pathlib import Path
 import psutil, win32con, win32gui, win32process
 from PIL import Image, ImageDraw, ImageGrab
@@ -86,6 +86,8 @@ def measure(name, mode, turn):
     logs = app / 'config/obs-studio/logs'
     before = set(logs.glob('*.txt')) if logs.exists() else set()
     videos = set(out.glob('*.mkv'))
+    # The previous run was stopped by force, without this both programs ask about it at the start.
+    shutil.rmtree(app / 'config/obs-studio/.sentinel', ignore_errors=True)
     args = [str(folder / 'obs64.exe'), '--portable', '--disable-updater', '--disable-shutdown-check', '--disable-missing-files-check']
     if mode == 'record':
         args.append('--startrecording')
@@ -120,7 +122,12 @@ def measure(name, mode, turn):
         root = psutil.Process(child.pid)
         shown = windows(child.pid)
         if turn <= 0:
-            ImageGrab.grab().save(out / f'{name}-{mode}.png')
+            shot = ImageGrab.grab().convert('RGB')
+            shot.save(out / f'{name}-{mode}.png')
+            if turn < 0:
+                small = io.BytesIO()
+                shot.save(small, 'JPEG', quality=60)
+                print(f'picture {name} ' + base64.b64encode(small.getvalue()).decode())
         cpu0, _, _ = usage(root)
         busy0 = psutil.cpu_times()
         t0 = time.perf_counter()
