@@ -1,3 +1,4 @@
+#include <QSpinBox>
 #include <QFileDialog>
 #include <QListWidget>
 namespace StudioLibrary {
@@ -23,6 +24,8 @@ struct Player final: QObject {
     obs_source_t *target=nullptr,*decoder=nullptr;
     obs_audio_info info{};
     QString title;
+    std::atomic<bool> audible{false};
+    QJsonObject pending;
     explicit Player(QObject *parent):QObject(parent){
         connect(qApp,&QCoreApplication::aboutToQuit,this,[this](){stop();});
     }
@@ -36,6 +39,7 @@ struct Player final: QObject {
         out.timestamp=buf->timestamp;out.frames=buf->frames;
         for(size_t i=0;i<MAX_AV_PLANES;i++)out.data[i]=buf->data[i];
         obs_source_output_audio(p->target,&out);
+        p->audible.store(true);
     }
     void stop(){
         if(decoder){
@@ -48,6 +52,7 @@ struct Player final: QObject {
     bool play(QSettings *prefs,const QString &path){
         stop();
         if(!QFileInfo(path).isFile()||!obs_get_audio_info(&info))return false;
+        audible.store(false);
         target=lookup(prefs);
         if(!target)return false;
         OBSDataAutoRelease cfg=obs_data_create();

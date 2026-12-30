@@ -161,6 +161,27 @@ struct Session {
         try {
             auto now = QDateTime::currentSecsSinceEpoch();
             require(op == "totals" || now - msg["created"].toInteger(now) <= 15);
+            if(op=="musicCreate"||op=="musicSettle"){
+                require(music&&state["grants"].toArray().contains("channel:manage:redemptions"));
+                QString route="channel_points/custom_rewards";
+                if(op=="musicCreate"){
+                    int cost=msg["cost"].toInt();
+                    require(cost>0&&cost<=1000000&&!text.trimmed().isEmpty()&&text.size()<=45);
+                    auto result=first(api(route,channel,{{"title",text.trimmed()},{"cost",cost},
+                        {"is_user_input_required",true},{"should_redemptions_skip_request_queue",false},
+                        {"prompt",QStringLiteral("Название трека из библиотеки без расширения")}},"POST"));
+                    require(!result["id"].toString().isEmpty());
+                    return {{"done",op},{"rewardId",result["id"]},{"title",text}};
+                }
+                auto id=msg["requestId"].toString(),reward=msg["rewardId"].toString();
+                require(matches(id,"[a-zA-Z0-9-]{1,80}")&&matches(reward,"[a-zA-Z0-9-]{1,80}")&&
+                        msg["channelId"]==uid&&msg["refund"].isBool());
+                auto status=msg["refund"].toBool()?"CANCELED":"FULFILLED";
+                auto result=first(api(route+"/redemptions",{{"broadcaster_id",uid},{"reward_id",reward},{"id",id}},
+                    {{"status",status}},"PATCH"));
+                require(result["id"]==id&&result["status"].toString().toUpper()==status);
+                return {{"done",op},{"tag",tag},{"refund",msg["refund"]}};
+            }
             if (op == "totals") {
                 Object values;
                 for (auto key : QStringList{"followers", "subscribers"}) {
@@ -282,9 +303,9 @@ struct Session {
             return {};
         if (kind == "channel.channel_points_custom_reward_redemption.add") {
             auto song=item["user_input"].toString().trimmed();
-            if(item["broadcaster_user_id"]!=uid || item["status"]!="unfulfilled" || song.isEmpty() || song.size()>160)
+            if(item["broadcaster_user_id"]!=uid || item["status"]!="unfulfilled" )
                 return {};
-            return {{"localSong",song},{"rewardName",item["reward"].toObject()["title"].toString()},
+            return {{"localSong",song.left(161)},{"channelId",uid},{"requestId",item["id"]},{"rewardId",item["reward"].toObject()["id"].toString()},{"rewardName",item["reward"].toObject()["title"].toString()},
                     {"viewer",item["user_login"].toString()}};
         }
         if (kind == "channel.chat.message_delete")
@@ -542,7 +563,7 @@ inline void run(QStringList args) {
     bool fresh = op == "login" || op == "extended";
     if (fresh) {
         require(matches(s.client, "[a-zA-Z0-9]{10,64}"), "account");
-        s.login(s.automation ? scopes + (op == "extended" ? extended : s.music ? QString(" channel:read:redemptions") : QString())
+        s.login(s.automation ? scopes + (op == "extended" ? extended : args.contains("--manage-music") ? QString(" channel:manage:redemptions") : s.music ? QString(" channel:read:redemptions") : QString())
                              : QString("channel:read:stream_key"));
     } else {
         try {
@@ -615,6 +636,24 @@ inline void test() {
     require(last["game_id"] == "9" && s.previous == "123");
     s.action({{"op", "clip"}, {"duration", 90}});
     require(count == 8);
+    Object settle{{"op","musicSettle"},{"channelId","1"},{"requestId","abc"},{"rewardId","9"},{"refund",true}};
+    require(s.action(settle)["failed"]=="musicSettle"&&count==8);
+    s.music=true;s.state["grants"]=Array{"channel:manage:redemptions"};
+    s.mock=[&](QString route,Object query,Object body,Bytes method){
+        require(query["broadcaster_id"]=="1");
+        if(method=="POST"){
+            require(route=="channel_points/custom_rewards"&&body["is_user_input_required"].toBool()&&body["cost"].toInt()==50);
+            return Object{{"data",Array{Object{{"id","9"}}}}};
+        }
+        require(method=="PATCH"&&route.endsWith("/redemptions")&&query["id"]=="abc"&&query["reward_id"]=="9");
+        last=body;
+        return Object{{"data",Array{Object{{"id","abc"},{"status",body["status"]}}}}};
+    };
+    require(s.action({{"op","musicCreate"},{"text","Song"},{"cost",50}})["rewardId"]=="9");
+    require(s.action(settle)["done"]=="musicSettle"&&last["status"]=="CANCELED");
+    settle["refund"]=false;
+    require(s.action(settle)["done"]=="musicSettle"&&last["status"]=="FULFILLED");
+    settle["channelId"]="2";require(s.action(settle)["failed"]=="musicSettle");
 #ifdef Q_OS_WIN
     require(protect(protect("fixture", false), true) == "fixture");
 #endif

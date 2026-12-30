@@ -63,6 +63,7 @@ public:
         report(QStringLiteral("Подключение Twitch…"));
         QStringList args{"automation",login?(prefs.value("deck/extended",false).toBool()?"extended":"login"):"resume"};
         if(prefs.value("music/readRewards",false).toBool())args<<"--music";
+        if(args.contains("--music")&&prefs.value("music/manage",false).toBool())args<<"--manage-music";
         api.start(QCoreApplication::applicationDirPath()+"/studio-runtime.exe",args);
     }
     void clip(int duration=0){
@@ -122,7 +123,7 @@ public:
     }
     std::function<void(QJsonObject)> musicRequest;
     void handle(QJsonObject m){
-        if(m.contains("localSong")){if(musicRequest)musicRequest(m);return;}
+        if(m.contains("localSong")||m["done"].toString().startsWith("music")||m["failed"].toString().startsWith("music")){if(musicRequest)musicRequest(m);return;}
         if(m.contains("code")){
             report(QStringLiteral("Код Twitch • ")+m.value("code").toString());
             QDesktopServices::openUrl(QUrl("https://www.twitch.tv/activate"));return;
