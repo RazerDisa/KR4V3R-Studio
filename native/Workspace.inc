@@ -11,6 +11,9 @@ QMainWindow { background:#090c10; }
 QDockWidget QPushButton {border-radius:7px;padding:7px;background:#1a222b;border:1px solid #35404b;color:#eff8fa;}
 QDockWidget QPushButton:hover {border-color:#47dfbe;}
 QDockWidget QToolBar{background:#12181e;border:0;}
+QDockWidget#StudioMusicDock QLineEdit, QDockWidget#StudioMusicDock QComboBox {background:#0d141a;color:#edf6fa;border:1px solid #394751;border-radius:7px;padding:7px;}
+QDockWidget#StudioMusicDock QLineEdit:focus, QDockWidget#StudioMusicDock QComboBox:hover {border-color:#53eac8;}
+QDockWidget#StudioMusicDock QComboBox::drop-down {background:transparent;border:0;width:26px;}
 QDockWidget QToolButton:hover {background:#223b3b;}
 QDockWidget QToolButton{padding:4px;border-radius:6px;}
 QMainWindow::separator { background:#090e12; width:6px; height:6px; }
