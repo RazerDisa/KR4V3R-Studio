@@ -268,7 +268,7 @@ struct Editor:QDialog {
         const auto t=read(data,error,&list,same?&now:nullptr);notes=list;
         if(!t){say(error);return false;}
         const auto text=QStringLiteral("Тема «%1» загружена. Проверьте её в предпросмотре и сохраните.").arg(t->name)+(list.isEmpty()?QString():QStringLiteral("\nStudio поправила:")+remarks(list));
-        if(same&&!id.isEmpty()){remember("answer");json=t->json;fill();say(text);}
+        if(same&&!id.isEmpty()){remember("answer");json=t->json;fill();say(text+QStringLiteral("\n«Шаг назад» вернёт прежний вид."));}
         else{if(!leave())return false;start(t->json,text);}
         return true;
     }
@@ -279,7 +279,9 @@ struct Editor:QDialog {
     bool fileIn(const QString &name){
         QFile f(name);if(f.size()>fileLimit){say(QStringLiteral("Файл больше 3 МБ. Уменьшите картинки."));return false;}
         if(!f.open(QIODevice::ReadOnly)){say(QStringLiteral("Файл не открывается."));return false;}
-        return accept_(f.readAll(),false);
+        // The file may be the changed version of the open theme, with "keep-N" instead of its pictures.
+        const bool same=asked;if(!accept_(f.readAll(),same))return false;
+        asked=false;return true;
     }
     void toFile(){
         auto name=json.value("title").toString().remove(QRegularExpression("[\\\\/:*?\"<>|.]")).trimmed();if(name.isEmpty())name="theme";
@@ -289,10 +291,10 @@ struct Editor:QDialog {
     bool fileOut(const QString &name){QSaveFile f(name);return f.open(QIODevice::WriteOnly)&&f.write(QJsonDocument(build(json)->json).toJson())>0&&f.commit();}
     void task(bool change){
         auto text=instruction();const auto ask=wish->text().trimmed();
-        if(change)text+=QStringLiteral("Измени готовую тему ниже: %1. Верни её целиком, остальное оставь как есть.\n\n```json\n").arg(ask.isEmpty()?QStringLiteral("сделай аккуратнее и интереснее"):ask)+QString::fromUtf8(forBot(*build(json)))+"\n```\n";
+        if(change)text+=QStringLiteral("Измени готовую тему ниже: %1. Верни её целиком готовым файлом .json, остальное оставь как есть.\n\n```json\n").arg(ask.isEmpty()?QStringLiteral("сделай аккуратнее и интереснее"):ask)+QString::fromUtf8(forBot(*build(json)))+"\n```\n";
         else text+=ask.isEmpty()?QStringLiteral("Придумай сам яркую и читаемую тему для игрового стрима.\n"):ask+"\n";
         QGuiApplication::clipboard()->setText(text);
-        say(QStringLiteral("Задание скопировано. Вставьте его в ChatGPT (Ctrl+V), скопируйте ответ целиком и нажмите «Вставить ответ GPT»."));
+        say(QStringLiteral("Задание скопировано. Вставьте его в ChatGPT (Ctrl+V), скачайте файл из ответа и нажмите «Загрузить файл от GPT»."));
     }
     void add(const QString &type){
         auto all=json.value("decor").toArray();
@@ -396,11 +398,12 @@ struct Editor:QDialog {
         };
         // 5. ChatGPT
         p=page(QStringLiteral("ChatGPT"));
-        f=card(p,QStringLiteral("Тема от ChatGPT"),QStringLiteral("Подойдёт любой чат-бот, доступ к проекту Studio ему не нужен.\n1. Опишите, какой чат хотите, и нажмите «Скопировать задание».\n2. Вставьте задание в ChatGPT и отправьте.\n3. Скопируйте ответ целиком и нажмите «Вставить ответ GPT»."));
+        f=card(p,QStringLiteral("Тема от ChatGPT"),QStringLiteral("Подойдёт любой чат-бот, доступ к проекту Studio ему не нужен.\n1. Опишите, какой чат хотите, и нажмите «Скопировать задание».\n2. Вставьте задание в ChatGPT и отправьте. Он пришлёт готовый файл темы.\n3. Скачайте файл и нажмите «Загрузить файл от GPT».\nЕсли вместо файла пришёл текст, скопируйте его целиком и нажмите «Вставить текстом»."));
         wish=new QLineEdit(f->parentWidget());wish->setObjectName("ThemeWish");wish->setMaxLength(1500);wish->setPlaceholderText(QStringLiteral("Например: космос, фиолетовый неон, справа сверху планета"));f->addRow(wish);
         auto *gpt=new QWidget(f->parentWidget());auto *flow=new StudioMusic::Flow;gpt->setLayout(flow);f->addRow(gpt);
-        auto *copy=key(QStringLiteral("Скопировать задание"),"main",gpt),*paste=key(QStringLiteral("Вставить ответ GPT"),"plain",gpt),*fix=key(QStringLiteral("Доработать эту тему"),"plain",gpt);
-        copy->setObjectName("ThemeTask");paste->setObjectName("ThemePaste");fix->setObjectName("ThemeFix");flow->addWidget(copy);flow->addWidget(paste);flow->addWidget(fix);
+        auto *copy=key(QStringLiteral("Скопировать задание"),"main",gpt),*got=key(QStringLiteral("Загрузить файл от GPT…"),"plain",gpt),*paste=key(QStringLiteral("Вставить текстом"),"quiet",gpt),*fix=key(QStringLiteral("Доработать эту тему"),"plain",gpt);
+        copy->setObjectName("ThemeTask");paste->setObjectName("ThemePaste");fix->setObjectName("ThemeFix");got->setObjectName("ThemeGot");flow->addWidget(copy);flow->addWidget(got);flow->addWidget(fix);flow->addWidget(paste);
+        QObject::connect(got,&QPushButton::clicked,this,[this]{fromFile();});
         fix->setToolTip(QStringLiteral("Скопировать задание вместе с открытой темой. Напишите в поле, что поменять."));
         f->addRow(label(QStringLiteral("«Доработать эту тему» копирует задание вместе с открытой темой: напишите в поле, что поменять. Картинки остаются у вас и в чат-бот не отправляются."),"LoadMuted",f->parentWidget()));p->addStretch();
         QObject::connect(copy,&QPushButton::clicked,this,[this]{asked=false;task(false);});QObject::connect(fix,&QPushButton::clicked,this,[this]{asked=true;task(true);});
