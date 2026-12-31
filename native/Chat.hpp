@@ -281,36 +281,23 @@ public:
         ticker.start(1000);
     }
 };
-struct Layer final:StudioNative::Painted,StudioNative::Sizable {
-    static constexpr QSize least{200,100},most{1920,2160};
-    QSize drawn;
-    Layer(){areaWidth=420;areaHeight=720;}
-    void resized() override {next=0;}
-    int seen=-1;
-    qint64 expiry=0;
+// Draws the whole chat. The source and the preview of the theme editor use the same code.
+struct Paper {
     StudioClover::Art art;
-    void draw(qint64 now) override {
-        next=now+100;
-        auto &data=buffer();
-        QList<Message> messages;
-        QJsonObject cfg;
-        QHash<QString,QImage> pictures;
-        {
-            QMutexLocker lock(&data.guard);
-            if(seen==data.revision&&drawn==QSize(int(areaWidth),int(areaHeight))&&(!expiry||now<expiry))return;
-            seen=data.revision;messages=data.messages;cfg=data.prefs;pictures=data.images;
-        }
-        const int wide=int(areaWidth),tall=int(areaHeight);
-        drawn=QSize(wide,tall);
-        expiry=0;visible=false;
-        if(messages.isEmpty())return;
+    StudioTheme::Art own;
+    qint64 expiry=0;
+    // A null picture means an empty chat. `theme` is a look made by the streamer, or null.
+    QImage compose(const QList<Message> &messages,const QJsonObject &cfg,const QHash<QString,QImage> &pictures,const StudioTheme::Theme &theme,int wide,int tall,qint64 now){
+        expiry=0;
+        if(messages.isEmpty())return {};
         const int life=qBound(0,cfg.value("lifetime").toInt(30),3600);
         const int count=cfg.value("maxMessages").toInt();
         auto key=StudioClover::theme(cfg.value("theme").toString(),cfg.value("channel").toString());
-        const bool clover=key=="clover";
+        const bool clover=!theme&&key=="clover";
         // A narrow chat makes large letters smaller, otherwise no word would fit.
         const double em=qMin(16*qBound(40,cfg.value("fontSize").toInt(100),175)/100.,wide/15.);
-        if(!clover)key=QString::fromLatin1(StudioChatArt::look(key)->key);
+        if(theme)key=theme->id+"@"+QString::number(theme->edition);
+        else if(!clover)key=QString::fromLatin1(StudioChatArt::look(key)->key);
         const double unit=em/24;                    // of the drawing of the other looks
         const bool faces=cfg.value("showAvatars").toBool(true);
         art.prepare(em,key,faces,wide);
@@ -319,6 +306,7 @@ struct Layer final:StudioNative::Painted,StudioNative::Sizable {
         QPainter p(&canvas);p.setRenderHint(QPainter::Antialiasing);
         QFont font;
         font.setFamilies(clover?QStringList{QStringLiteral("Manrope"),QStringLiteral("Segoe UI")}:StudioChatArt::family(key));
+        if(theme)font=StudioTheme::textFont(*theme,em);
         font.setPixelSize(qRound(em));p.setFont(font);
         int bottom=clover?tall-qRound(.35*em):tall,shown=0;
         art.used.clear();
@@ -338,10 +326,10 @@ struct Layer final:StudioNative::Painted,StudioNative::Sizable {
                 art.used.insert(tileKey,*old);bottom=top;++shown;continue;
             }
             QTextDocument doc;
-            doc.setDocumentMargin(0);doc.setDefaultFont(font);doc.setTextWidth(clover?art.textWidth(wide):StudioChatArt::Pen::textRoom(unit,faces,wide)*unit);
+            doc.setDocumentMargin(0);doc.setDefaultFont(font);doc.setTextWidth(theme?StudioTheme::textRoom(*theme,em,faces,wide):clover?art.textWidth(wide):StudioChatArt::Pen::textRoom(unit,faces,wide)*unit);
             QTextCursor cursor(&doc);
             QTextCharFormat format;
-            format.setForeground(clover?QColor("#effff0"):StudioChatArt::textColor(key));
+            format.setForeground(theme?theme->textColor:clover?QColor("#effff0"):StudioChatArt::textColor(key));
             const auto words=it->text.split(' ');
             int number=0;
             for(const auto &word:words){
@@ -357,7 +345,9 @@ struct Layer final:StudioNative::Painted,StudioNative::Sizable {
             const auto bodyHeight=qMin(5*p.fontMetrics().height(),int(std::ceil(doc.size().height())));
             const auto time=cfg.value("showTime").toBool()?QDateTime::fromMSecsSinceEpoch(it->at).toString("HH:mm"):QString();
             StudioClover::Art::Tile tile;
-            if(clover)tile=art.draw({it->name,it->role,time,it->id+it->login,face},doc,bodyHeight);
+            if(theme){
+                const auto page=own.draw(*theme,{it->name,it->role,time,face,faces},doc,bodyHeight,em,wide);tile={page,0,page.height()};
+            }else if(clover)tile=art.draw({it->name,it->role,time,it->id+it->login,face},doc,bodyHeight);
             else{
                 int lines=0;
                 for(auto block=doc.begin();block.isValid();block=block.next())lines+=block.layout()->lineCount();
@@ -374,12 +364,38 @@ struct Layer final:StudioNative::Painted,StudioNative::Sizable {
         }
         p.end();
         art.ready.swap(art.used);
-        if(!shown)return;
+        return shown?canvas:QImage();
+    }
+};
+struct Layer final:StudioNative::Painted,StudioNative::Sizable {
+    static constexpr QSize least{200,100},most{1920,2160};
+    QSize drawn;
+    Layer(){areaWidth=420;areaHeight=720;}
+    void resized() override {next=0;}
+    int seen=-1;
+    Paper paper;
+    void draw(qint64 now) override {
+        next=now+100;
+        auto &data=buffer();
+        QList<Message> messages;
+        QJsonObject cfg;
+        QHash<QString,QImage> pictures;
+        {
+            QMutexLocker lock(&data.guard);
+            if(seen==data.revision&&drawn==QSize(int(areaWidth),int(areaHeight))&&(!paper.expiry||now<paper.expiry))return;
+            seen=data.revision;messages=data.messages;cfg=data.prefs;pictures=data.images;
+        }
+        const int wide=int(areaWidth),tall=int(areaHeight);
+        drawn=QSize(wide,tall);
+        visible=false;
+        const auto canvas=paper.compose(messages,cfg,pictures,StudioTheme::library().find(cfg.value("theme").toString()),wide,tall,now);
+        if(canvas.isNull())return;
         picture=canvas;fresh=true;visible=true;
     }
 };
 static void install(){
     QSettings prefs(QCoreApplication::applicationDirPath()+"/../../config/studio-glass.ini",QSettings::IniFormat);
+    StudioTheme::library().open(QCoreApplication::applicationDirPath()+"/../../config/studio-chat-themes");
     settings(QJsonDocument::fromJson(prefs.value("chat").toByteArray()).object());
     new Client(qApp);
     obs_source_info info{};

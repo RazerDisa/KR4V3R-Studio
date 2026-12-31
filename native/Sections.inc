@@ -149,9 +149,35 @@ QWidget#ControlSurface QCheckBox::indicator:checked{border-color:#4cecc8;backgro
         if(!StudioEngine::standalone()&&key!="glass"&&(!worker->property("ready").toBool()||worker->state()!=QProcess::Running)){
             status->setText(QStringLiteral("Сервис остановлен. Откройте раздел снова."));return;
         }
+        if(key=="glass"&&op=="themes"){
+            for(auto *open:QApplication::topLevelWidgets())if(open->objectName()=="StudioThemes"&&open->isVisible()){open->raise();open->activateWindow();return;}
+            auto *editor=new StudioTheme::Editor(scroll->window());editor->setAttribute(Qt::WA_DeleteOnClose);
+            const auto file=QCoreApplication::applicationDirPath()+"/../../config/studio-glass.ini";
+            const auto chat=[file]{return QJsonDocument::fromJson(QSettings(file,QSettings::IniFormat).value("chat").toByteArray()).object();};
+            // The page behind gets the new list, what is typed there but not saved yet stays.
+            editor->listed=[chat,area=QPointer<QScrollArea>(scroll)]{
+                auto *box=area?area->findChild<QComboBox *>("Field_theme"):nullptr;if(!box)return;
+                const QSignalBlocker quiet(box);
+                for(int i=box->count()-1;i>=0;--i)if(StudioTheme::Library::own(box->itemData(i).toString()))box->removeItem(i);
+                const auto own=StudioTheme::library().names();
+                for(auto it=own.begin();it!=own.end();++it)box->addItem(QStringLiteral("★ ")+it.value(),it.key());
+                const int at=box->findData(chat().value("theme").toString());
+                box->setCurrentIndex(-1);const_cast<QSignalBlocker &>(quiet).unblock();box->setCurrentIndex(at<0?box->findData("glass"):at);
+            };
+            editor->inUse=[chat]{return chat().value("theme").toString();};
+            editor->use=[=](QString id){
+                auto now=chat();now["theme"]=id;
+                QSettings(file,QSettings::IniFormat).setValue("chat",QJsonDocument(now).toJson(QJsonDocument::Compact));
+                StudioChat::settings(now);if(editor->listed)editor->listed();
+            };
+            const auto now=editor->inUse();if(StudioTheme::library().find(now))editor->load(now);
+            editor->show();return;
+        }
         if(key=="glass"){
             QSettings prefs(QCoreApplication::applicationDirPath()+"/../../config/studio-glass.ini",QSettings::IniFormat);
             QJsonObject themes{{"glass",QStringLiteral("Стекло")},{"aurora",QStringLiteral("Северное сияние")},{"manga",QStringLiteral("Манга")},{"console",QStringLiteral("Терминал")},{"sakura",QStringLiteral("Сакура")},{"lunar",QStringLiteral("Лунное золото")},{"arcade",QStringLiteral("Аркада")},{"paper",QStringLiteral("Блокнот")},{"ember",QStringLiteral("Пламя")},{"ocean",QStringLiteral("Океан")},{"minimal",QStringLiteral("Минимализм")},{"berry",QStringLiteral("Ягодный джем")},{"cyber",QStringLiteral("Киберпанк")},{"broadcast",QStringLiteral("Спорт")}};
+            const auto ownThemes=StudioTheme::library().names();
+            for(auto it=ownThemes.begin();it!=ownThemes.end();++it)themes.insert(it.key(),QStringLiteral("★ ")+it.value());
             auto saved=QJsonDocument::fromJson(prefs.value("chat").toByteArray()).object();
             QJsonArray rows;
             QUrl url("http://127.0.0.1:3000/glass/index.html");
@@ -165,7 +191,7 @@ QWidget#ControlSurface QCheckBox::indicator:checked{border-color:#4cecc8;backgro
                 if(k=="channel")val=val.toString().trimmed().toLower().remove(QRegularExpression("^#"));
                 saved.insert(k,val);
                 rows.append(QJsonObject{{"key",k},{"label",label},{"value",val},{"min",low},{"max",high},{"options",k=="theme"?themes:QJsonObject{}}});
-                query.addQueryItem(k,val.toVariant().toString());
+                query.addQueryItem(k,k=="theme"&&ownThemes.contains(val.toString())?QStringLiteral("glass"):val.toVariant().toString());
             };
             field("channel",QStringLiteral("Канал Twitch без ссылки"),QString());
             // The clover belongs to one channel, others do not see it in the list.
@@ -227,7 +253,8 @@ QWidget#ControlSurface QCheckBox::indicator:checked{border-color:#4cecc8;backgro
             worker->setProperty("chatArea",area);
             QJsonArray actions{QJsonObject{{"key","save"},{"label",QStringLiteral("Сохранить")}},QJsonObject{{"key","add"},{"label",QStringLiteral("На сцены • нативный чат…")}},QJsonObject{{"key","web"},{"label",QStringLiteral("На сцены • веб-версия…")}}};
             QJsonObject card{{"title",QStringLiteral("KR4V3R Chat • Общие настройки канала. Настройки применяются ко всем сценам.")},{"fields",rows},{"actions",actions}};
-            receive->setData(QJsonDocument(QJsonObject{{"cards",QJsonArray{card}}}).toJson(QJsonDocument::Compact));
+            QJsonObject own{{"title",QStringLiteral("Своя тема чата")},{"text",QStringLiteral("Соберите оформление мышкой, добавьте свои картинки, обменяйтесь темой с другим стримером или попросите ChatGPT сделать её по описанию. Свои темы отмечены звёздочкой ★ в списке «Тема» и работают в нативном чате.")},{"actions",QJsonArray{QJsonObject{{"key","themes"},{"label",QStringLiteral("Открыть редактор тем…")}}}}};
+            receive->setData(QJsonDocument(QJsonObject{{"cards",QJsonArray{card,own}}}).toJson(QJsonDocument::Compact));
             QTimer::singleShot(0,receive,[receive](){receive->trigger();});
             return;
         }

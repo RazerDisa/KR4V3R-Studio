@@ -1,0 +1,1328 @@
+[
+ {
+  "key": "glass",
+  "format": "kr4v3r-chat-theme",
+  "version": 1,
+  "title": "Стекло",
+  "author": "",
+  "bubble": {
+   "shape": "rounded",
+   "radius": 1.5,
+   "fill": [
+    "#5785a7c9",
+    "#182942d9",
+    "#384964c9"
+   ],
+   "angle": 35,
+   "border": "#d7f3ffcc",
+   "borderWidth": 0.09,
+   "innerBorder": "#eaffff47",
+   "glow": "#67c9f96b",
+   "glowSize": 0.5,
+   "padding": [
+    0.6,
+    1.1,
+    0.75,
+    1.1
+   ],
+   "width": "fit"
+  },
+  "name": {
+   "font": "Segoe UI",
+   "size": 0.9,
+   "color": "#b7f4ff",
+   "uppercase": false,
+   "spacing": 0,
+   "prefix": ""
+  },
+  "role": {
+   "style": "outline",
+   "radius": 0.25
+  },
+  "text": {
+   "font": "Segoe UI",
+   "color": "#ffffff",
+   "shadow": null
+  },
+  "avatar": {
+   "shape": "circle",
+   "size": 2.6,
+   "ring": "#b7f4ff",
+   "ringWidth": 0.1,
+   "fill": [
+    "#90dcff",
+    "#23314d"
+   ]
+  },
+  "margin": {
+   "top": 0.3,
+   "bottom": 0.3
+  },
+  "decor": [
+   {
+    "type": "circle",
+    "anchor": "top-right",
+    "x": -0.9,
+    "y": 0,
+    "width": 1.2,
+    "height": 1.2,
+    "fill": [
+     "#d7faffc7",
+     "#60c8f42a"
+    ],
+    "border": "#ebffffcc",
+    "borderWidth": 0.05
+   },
+   {
+    "type": "circle",
+    "anchor": "bottom-right",
+    "x": -0.1,
+    "y": -0.2,
+    "width": 0.8,
+    "height": 0.8,
+    "fill": [
+     "#d7faffc7",
+     "#60c8f42a"
+    ],
+    "border": "#ebffffcc",
+    "borderWidth": 0.05
+   },
+   {
+    "type": "sparkle",
+    "anchor": "top-right",
+    "x": -2.4,
+    "y": 0,
+    "width": 0.9,
+    "height": 0.9,
+    "fill": [
+     "#ffffff"
+    ]
+   },
+   {
+    "type": "sparkle",
+    "anchor": "bottom-left",
+    "x": 1,
+    "y": 0,
+    "width": 0.6,
+    "height": 0.6,
+    "fill": [
+     "#ffffff"
+    ]
+   }
+  ]
+ },
+ {
+  "key": "aurora",
+  "format": "kr4v3r-chat-theme",
+  "version": 1,
+  "title": "Северное сияние",
+  "author": "",
+  "bubble": {
+   "shape": "rounded",
+   "radius": 0.6,
+   "fill": [
+    "#0b2a44f2",
+    "#091d37f5"
+   ],
+   "angle": 90,
+   "border": "#4ccfb0",
+   "borderWidth": 0.09,
+   "innerBorder": null,
+   "glow": null,
+   "glowSize": 0.4,
+   "padding": [
+    0.6,
+    1.1,
+    0.75,
+    1.1
+   ],
+   "width": "fit"
+  },
+  "name": {
+   "font": "Segoe UI",
+   "size": 0.9,
+   "color": "#7cffdf",
+   "uppercase": false,
+   "spacing": 0,
+   "prefix": ""
+  },
+  "role": {
+   "style": "outline",
+   "radius": 0.25
+  },
+  "text": {
+   "font": "Segoe UI",
+   "color": "#ffffff",
+   "shadow": null
+  },
+  "avatar": {
+   "shape": "circle",
+   "size": 2.6,
+   "ring": "#84f1dc",
+   "ringWidth": 0.1,
+   "fill": [
+    "#0d2441"
+   ]
+  },
+  "margin": {
+   "top": 0.3,
+   "bottom": 0.3
+  },
+  "decor": [
+   {
+    "type": "square",
+    "anchor": "top",
+    "x": 0,
+    "y": 0.35,
+    "width": 1,
+    "height": 0.7,
+    "fill": [
+     "#4efad500",
+     "#4efad577",
+     "#79cfff55",
+     "#c185ff00"
+    ],
+    "layer": "inside",
+    "stretch": true
+   },
+   {
+    "type": "sparkle",
+    "anchor": "top-left",
+    "x": 1.2,
+    "y": -0.1,
+    "width": 0.7,
+    "height": 0.7,
+    "fill": [
+     "#ffffff"
+    ],
+    "count": 4,
+    "stepX": 1.7,
+    "stepY": 0.12
+   },
+   {
+    "type": "triangle",
+    "anchor": "bottom-right",
+    "x": -2.1,
+    "y": -0.3,
+    "width": 0.5,
+    "height": 0.6,
+    "fill": [
+     "#0f3a4a"
+    ],
+    "border": "#549aaf",
+    "borderWidth": 0.05,
+    "count": 4,
+    "stepX": 0.45
+   }
+  ]
+ },
+ {
+  "key": "manga",
+  "format": "kr4v3r-chat-theme",
+  "version": 1,
+  "title": "Манга",
+  "author": "",
+  "bubble": {
+   "shape": "cut",
+   "radius": 0.5,
+   "fill": [
+    "#fffcf1"
+   ],
+   "angle": 0,
+   "border": "#080718",
+   "borderWidth": 0.17,
+   "innerBorder": null,
+   "glow": null,
+   "glowSize": 0.4,
+   "padding": [
+    0.6,
+    1.1,
+    0.75,
+    1.1
+   ],
+   "width": "fit"
+  },
+  "name": {
+   "font": "Segoe UI",
+   "size": 0.9,
+   "color": "#161328",
+   "uppercase": false,
+   "spacing": 0,
+   "prefix": ""
+  },
+  "role": {
+   "style": "solid",
+   "radius": 0.25
+  },
+  "text": {
+   "font": "Segoe UI",
+   "color": "#161328",
+   "shadow": null
+  },
+  "avatar": {
+   "shape": "hexagon",
+   "size": 2.6,
+   "ring": "#161328",
+   "ringWidth": 0.14,
+   "fill": [
+    "#fff44c"
+   ]
+  },
+  "margin": {
+   "top": 0.3,
+   "bottom": 0.3
+  },
+  "decor": [
+   {
+    "type": "sparkle",
+    "anchor": "top-right",
+    "x": -0.6,
+    "y": -0.2,
+    "width": 2,
+    "height": 2,
+    "fill": [
+     "#ff4978"
+    ],
+    "border": "#080718",
+    "borderWidth": 0.1
+   },
+   {
+    "type": "circle",
+    "anchor": "bottom-right",
+    "x": -0.7,
+    "y": -0.5,
+    "width": 0.22,
+    "height": 0.22,
+    "fill": [
+     "#20182966"
+    ],
+    "count": 6,
+    "stepX": -0.35
+   }
+  ]
+ },
+ {
+  "key": "console",
+  "format": "kr4v3r-chat-theme",
+  "version": 1,
+  "title": "Терминал",
+  "author": "",
+  "bubble": {
+   "shape": "rect",
+   "radius": 0,
+   "fill": [
+    "#061512f5"
+   ],
+   "angle": 0,
+   "border": "#8cfb93",
+   "borderWidth": 0.06,
+   "innerBorder": null,
+   "glow": null,
+   "glowSize": 0.4,
+   "padding": [
+    0.5,
+    0.9,
+    0.7,
+    0.9
+   ],
+   "width": "fit"
+  },
+  "name": {
+   "font": "Consolas",
+   "size": 0.9,
+   "color": "#8cfb93",
+   "uppercase": false,
+   "spacing": 0,
+   "prefix": "> "
+  },
+  "role": {
+   "style": "text",
+   "radius": 0.25
+  },
+  "text": {
+   "font": "Consolas",
+   "color": "#dcffe0",
+   "shadow": null
+  },
+  "avatar": {
+   "shape": "square",
+   "size": 2.4,
+   "ring": "#8cfb93",
+   "ringWidth": 0.08,
+   "fill": [
+    "#092319"
+   ]
+  },
+  "margin": {
+   "top": 0.3,
+   "bottom": 0.3
+  },
+  "decor": [
+   {
+    "type": "circle",
+    "anchor": "top-right",
+    "x": -1.7,
+    "y": 0.45,
+    "width": 0.35,
+    "height": 0.35,
+    "fill": [
+     "#ff4978"
+    ]
+   },
+   {
+    "type": "circle",
+    "anchor": "top-right",
+    "x": -1.2,
+    "y": 0.45,
+    "width": 0.35,
+    "height": 0.35,
+    "fill": [
+     "#ffd890"
+    ]
+   },
+   {
+    "type": "circle",
+    "anchor": "top-right",
+    "x": -0.7,
+    "y": 0.45,
+    "width": 0.35,
+    "height": 0.35,
+    "fill": [
+     "#8cfb93"
+    ]
+   }
+  ]
+ },
+ {
+  "key": "sakura",
+  "format": "kr4v3r-chat-theme",
+  "version": 1,
+  "title": "Сакура",
+  "author": "",
+  "bubble": {
+   "shape": "rounded",
+   "radius": [
+    0.4,
+    1.7,
+    0.4,
+    1.7
+   ],
+   "fill": [
+    "#4a2540f2",
+    "#341c32f7"
+   ],
+   "angle": 90,
+   "border": "#ee97bc",
+   "borderWidth": 0.1,
+   "innerBorder": "#ffc79455",
+   "glow": null,
+   "glowSize": 0.4,
+   "padding": [
+    0.6,
+    1.1,
+    0.75,
+    1.1
+   ],
+   "width": "fit"
+  },
+  "name": {
+   "font": "Segoe UI",
+   "size": 0.9,
+   "color": "#ffb9cf",
+   "uppercase": false,
+   "spacing": 0,
+   "prefix": ""
+  },
+  "role": {
+   "style": "outline",
+   "radius": 0.25
+  },
+  "text": {
+   "font": "Segoe UI",
+   "color": "#ffffff",
+   "shadow": null
+  },
+  "avatar": {
+   "shape": "circle",
+   "size": 2.6,
+   "ring": "#ffd890",
+   "ringWidth": 0.1,
+   "fill": [
+    "#54283c"
+   ]
+  },
+  "margin": {
+   "top": 0.3,
+   "bottom": 0.3
+  },
+  "decor": [
+   {
+    "type": "flower",
+    "anchor": "top-right",
+    "x": -0.6,
+    "y": 0,
+    "width": 1.9,
+    "height": 1.9,
+    "fill": [
+     "#ffc2d6",
+     "#ffd890"
+    ]
+   },
+   {
+    "type": "flower",
+    "anchor": "top-right",
+    "x": -2.1,
+    "y": -0.15,
+    "width": 1.2,
+    "height": 1.2,
+    "fill": [
+     "#ff9dbf",
+     "#ffd890"
+    ]
+   },
+   {
+    "type": "flower",
+    "anchor": "bottom-left",
+    "x": 0.7,
+    "y": 0.1,
+    "width": 1.3,
+    "height": 1.3,
+    "fill": [
+     "#ffc2d6",
+     "#ffd890"
+    ]
+   },
+   {
+    "type": "flower",
+    "anchor": "avatar",
+    "x": -0.95,
+    "y": 0.95,
+    "width": 0.9,
+    "height": 0.9,
+    "fill": [
+     "#ffb0ca",
+     "#ffd890"
+    ]
+   }
+  ]
+ },
+ {
+  "key": "lunar",
+  "format": "kr4v3r-chat-theme",
+  "version": 1,
+  "title": "Лунное золото",
+  "author": "",
+  "bubble": {
+   "shape": "rounded",
+   "radius": 1.3,
+   "fill": [
+    "#30244e",
+    "#111631"
+   ],
+   "angle": 60,
+   "border": "#ffd890",
+   "borderWidth": 0.07,
+   "innerBorder": "#d3ad6d88",
+   "glow": null,
+   "glowSize": 0.4,
+   "padding": [
+    0.6,
+    1.1,
+    0.75,
+    1.1
+   ],
+   "width": "fit"
+  },
+  "name": {
+   "font": "Segoe UI",
+   "size": 0.9,
+   "color": "#ffdc90",
+   "uppercase": false,
+   "spacing": 0,
+   "prefix": ""
+  },
+  "role": {
+   "style": "outline",
+   "radius": 0.25
+  },
+  "text": {
+   "font": "Segoe UI",
+   "color": "#ffffff",
+   "shadow": null
+  },
+  "avatar": {
+   "shape": "circle",
+   "size": 2.6,
+   "ring": "#ffdc90",
+   "ringWidth": 0.1,
+   "fill": [
+    "#262047"
+   ]
+  },
+  "margin": {
+   "top": 0.3,
+   "bottom": 0.3
+  },
+  "decor": [
+   {
+    "type": "path",
+    "anchor": "top",
+    "x": 0,
+    "y": -0.35,
+    "width": 1.3,
+    "height": 1.3,
+    "fill": [
+     "#ffd890"
+    ],
+    "path": "M60 5 C 25 5 5 30 5 55 C 5 80 25 97 50 97 C 72 97 88 85 95 65 C 75 75 45 60 45 35 C 45 22 50 12 60 5 Z"
+   },
+   {
+    "type": "sparkle",
+    "anchor": "top-left",
+    "x": 1.6,
+    "y": 0,
+    "width": 0.7,
+    "height": 0.7,
+    "fill": [
+     "#ffd890"
+    ]
+   },
+   {
+    "type": "sparkle",
+    "anchor": "top-right",
+    "x": -1.6,
+    "y": 0,
+    "width": 0.7,
+    "height": 0.7,
+    "fill": [
+     "#ffd890"
+    ]
+   },
+   {
+    "type": "sparkle",
+    "anchor": "avatar",
+    "x": 0,
+    "y": -1.4,
+    "width": 0.6,
+    "height": 0.6,
+    "fill": [
+     "#fff0c8"
+    ]
+   }
+  ]
+ },
+ {
+  "key": "arcade",
+  "format": "kr4v3r-chat-theme",
+  "version": 1,
+  "title": "Аркада",
+  "author": "",
+  "bubble": {
+   "shape": "cut",
+   "radius": 0.45,
+   "fill": [
+    "#211443"
+   ],
+   "angle": 0,
+   "border": "#66f4ff",
+   "borderWidth": 0.17,
+   "innerBorder": null,
+   "glow": null,
+   "glowSize": 0.4,
+   "padding": [
+    0.6,
+    1.1,
+    0.75,
+    1.1
+   ],
+   "width": "fit"
+  },
+  "name": {
+   "font": "Consolas",
+   "size": 0.9,
+   "color": "#ff98e6",
+   "uppercase": false,
+   "spacing": 0,
+   "prefix": ""
+  },
+  "role": {
+   "style": "solid",
+   "radius": 0
+  },
+  "text": {
+   "font": "Consolas",
+   "color": "#ffffff",
+   "shadow": null
+  },
+  "avatar": {
+   "shape": "square",
+   "size": 2.6,
+   "ring": "#67fcff",
+   "ringWidth": 0.14,
+   "fill": [
+    "#5b2187"
+   ]
+  },
+  "margin": {
+   "top": 0.3,
+   "bottom": 0.3
+  },
+  "decor": [
+   {
+    "type": "heart",
+    "anchor": "top-right",
+    "x": -2.9,
+    "y": -0.15,
+    "width": 0.9,
+    "height": 0.8,
+    "fill": [
+     "#ff5193"
+    ],
+    "count": 3,
+    "stepX": 1.05
+   },
+   {
+    "type": "square",
+    "anchor": "bottom-left",
+    "x": 1.1,
+    "y": -0.02,
+    "width": 0.6,
+    "height": 0.4,
+    "fill": [
+     "#ffd43f"
+    ],
+    "count": 7,
+    "stepX": 0.72
+   }
+  ]
+ },
+ {
+  "key": "paper",
+  "format": "kr4v3r-chat-theme",
+  "version": 1,
+  "title": "Блокнот",
+  "author": "",
+  "bubble": {
+   "shape": "rounded",
+   "radius": 0.15,
+   "fill": [
+    "#fff6dc"
+   ],
+   "angle": 0,
+   "border": "#cf9b61",
+   "borderWidth": 0.07,
+   "innerBorder": null,
+   "glow": null,
+   "glowSize": 0.4,
+   "padding": [
+    0.6,
+    1.1,
+    0.8,
+    1.6
+   ],
+   "width": "fit"
+  },
+  "name": {
+   "font": "Segoe UI",
+   "size": 0.9,
+   "color": "#294576",
+   "uppercase": false,
+   "spacing": 0,
+   "prefix": ""
+  },
+  "role": {
+   "style": "solid",
+   "radius": 0.25
+  },
+  "text": {
+   "font": "Segoe UI",
+   "color": "#2b2438",
+   "shadow": null
+  },
+  "avatar": {
+   "shape": "rounded",
+   "size": 2.6,
+   "ring": "#cf9b61",
+   "ringWidth": 0.1,
+   "fill": [
+    "#ffdb81"
+   ]
+  },
+  "margin": {
+   "top": 0.3,
+   "bottom": 0.3
+  },
+  "decor": [
+   {
+    "type": "square",
+    "anchor": "left",
+    "x": 0.95,
+    "y": 0,
+    "width": 0.07,
+    "height": 7.5,
+    "fill": [
+     "#f28a88"
+    ],
+    "layer": "inside"
+   },
+   {
+    "type": "square",
+    "anchor": "top-right",
+    "x": -1.6,
+    "y": 0,
+    "width": 3,
+    "height": 0.8,
+    "fill": [
+     "#ffb559cc"
+    ],
+    "rotate": 12
+   }
+  ]
+ },
+ {
+  "key": "ember",
+  "format": "kr4v3r-chat-theme",
+  "version": 1,
+  "title": "Пламя",
+  "author": "",
+  "bubble": {
+   "shape": "cut",
+   "radius": 0.8,
+   "fill": [
+    "#4d2016",
+    "#1c1112",
+    "#441710"
+   ],
+   "angle": 90,
+   "border": "#ff7935",
+   "borderWidth": 0.1,
+   "innerBorder": null,
+   "glow": null,
+   "glowSize": 0.4,
+   "padding": [
+    0.6,
+    1.1,
+    0.75,
+    1.1
+   ],
+   "width": "fit"
+  },
+  "name": {
+   "font": "Segoe UI",
+   "size": 0.9,
+   "color": "#ffb66c",
+   "uppercase": false,
+   "spacing": 0,
+   "prefix": ""
+  },
+  "role": {
+   "style": "outline",
+   "radius": 0.25
+  },
+  "text": {
+   "font": "Segoe UI",
+   "color": "#ffffff",
+   "shadow": null
+  },
+  "avatar": {
+   "shape": "hexagon",
+   "size": 2.6,
+   "ring": "#ffb66c",
+   "ringWidth": 0.1,
+   "fill": [
+    "#461c13"
+   ]
+  },
+  "margin": {
+   "top": 0.3,
+   "bottom": 0.3
+  },
+  "decor": [
+   {
+    "type": "path",
+    "anchor": "bottom-right",
+    "x": -1.4,
+    "y": -0.5,
+    "width": 1.7,
+    "height": 2.1,
+    "fill": [
+     "#ff5c20",
+     "#ffd890"
+    ],
+    "path": "M50 0 C 60 25 90 40 85 70 C 82 90 65 100 50 100 C 30 100 14 88 15 68 C 16 50 30 45 32 25 C 42 32 48 18 50 0 Z"
+   },
+   {
+    "type": "path",
+    "anchor": "bottom-left",
+    "x": 1.2,
+    "y": -0.3,
+    "width": 1.2,
+    "height": 1.5,
+    "fill": [
+     "#ff5c20",
+     "#ffd890"
+    ],
+    "path": "M50 0 C 60 25 90 40 85 70 C 82 90 65 100 50 100 C 30 100 14 88 15 68 C 16 50 30 45 32 25 C 42 32 48 18 50 0 Z"
+   },
+   {
+    "type": "circle",
+    "anchor": "top-left",
+    "x": 2,
+    "y": -0.3,
+    "width": 0.16,
+    "height": 0.16,
+    "fill": [
+     "#ffb66c"
+    ],
+    "count": 8,
+    "stepX": 0.9,
+    "stepY": 0.04
+   }
+  ]
+ },
+ {
+  "key": "ocean",
+  "format": "kr4v3r-chat-theme",
+  "version": 1,
+  "title": "Океан",
+  "author": "",
+  "bubble": {
+   "shape": "rounded",
+   "radius": 1.3,
+   "fill": [
+    "#12324f",
+    "#053549",
+    "#071d36"
+   ],
+   "angle": 60,
+   "border": "#84faff",
+   "borderWidth": 0.07,
+   "innerBorder": null,
+   "glow": null,
+   "glowSize": 0.4,
+   "padding": [
+    0.6,
+    1.1,
+    0.75,
+    1.1
+   ],
+   "width": "fit"
+  },
+  "name": {
+   "font": "Segoe UI",
+   "size": 0.9,
+   "color": "#84faff",
+   "uppercase": false,
+   "spacing": 0,
+   "prefix": ""
+  },
+  "role": {
+   "style": "outline",
+   "radius": 0.25
+  },
+  "text": {
+   "font": "Segoe UI",
+   "color": "#ffffff",
+   "shadow": null
+  },
+  "avatar": {
+   "shape": "circle",
+   "size": 2.6,
+   "ring": "#65cada",
+   "ringWidth": 0.18,
+   "fill": [
+    "#0a3b54"
+   ]
+  },
+  "margin": {
+   "top": 0.3,
+   "bottom": 0.3
+  },
+  "decor": [
+   {
+    "type": "path",
+    "anchor": "bottom",
+    "x": 0,
+    "y": -0.15,
+    "width": 1,
+    "height": 0.8,
+    "fill": [
+     "#46cdeb88",
+     "#19609400"
+    ],
+    "layer": "inside",
+    "path": "M0 30 C 10 0 20 0 30 30 C 40 60 50 60 60 30 C 70 0 80 0 90 30 C 100 60 110 60 120 30 L 120 100 L 0 100 Z",
+    "stretch": true
+   },
+   {
+    "type": "circle",
+    "anchor": "top-left",
+    "x": 1.3,
+    "y": -0.35,
+    "width": 0.4,
+    "height": 0.4,
+    "fill": [
+     "#70ffff33"
+    ],
+    "border": "#84faff",
+    "borderWidth": 0.05,
+    "count": 5,
+    "stepX": 0.8,
+    "stepY": 0.07
+   },
+   {
+    "type": "star",
+    "anchor": "top-right",
+    "x": -1.1,
+    "y": 0,
+    "width": 1.3,
+    "height": 1.3,
+    "fill": [
+     "#ffb399"
+    ],
+    "border": "#ffded2",
+    "borderWidth": 0.05
+   }
+  ]
+ },
+ {
+  "key": "minimal",
+  "format": "kr4v3r-chat-theme",
+  "version": 1,
+  "title": "Минимализм",
+  "author": "",
+  "bubble": {
+   "shape": "rounded",
+   "radius": 0.2,
+   "fill": [
+    "#14171dfa",
+    "#16181ddd"
+   ],
+   "angle": 0,
+   "border": null,
+   "borderWidth": 0,
+   "innerBorder": null,
+   "glow": null,
+   "glowSize": 0.4,
+   "padding": [
+    0.6,
+    1,
+    0.7,
+    1
+   ],
+   "width": "fit"
+  },
+  "name": {
+   "font": "Segoe UI",
+   "size": 0.9,
+   "color": "#f3f5ff",
+   "uppercase": false,
+   "spacing": 0,
+   "prefix": ""
+  },
+  "role": {
+   "style": "text",
+   "radius": 0.25
+  },
+  "text": {
+   "font": "Segoe UI",
+   "color": "#ffffff",
+   "shadow": null
+  },
+  "avatar": {
+   "shape": "circle",
+   "size": 2.2,
+   "ring": null,
+   "ringWidth": 0.1,
+   "fill": [
+    "#3a4152"
+   ]
+  },
+  "margin": {
+   "top": 0.3,
+   "bottom": 0.3
+  },
+  "decor": [
+   {
+    "type": "square",
+    "anchor": "left",
+    "x": 0.12,
+    "y": 0,
+    "width": 0.16,
+    "height": 10,
+    "fill": [
+     "#ffffff"
+    ],
+    "layer": "inside"
+   }
+  ]
+ },
+ {
+  "key": "berry",
+  "format": "kr4v3r-chat-theme",
+  "version": 1,
+  "title": "Ягодный джем",
+  "author": "",
+  "bubble": {
+   "shape": "rounded",
+   "radius": 1.4,
+   "fill": [
+    "#fff6e8",
+    "#fff1dd"
+   ],
+   "angle": 90,
+   "border": "#d33463",
+   "borderWidth": 0.16,
+   "innerBorder": "#ec91a3",
+   "glow": null,
+   "glowSize": 0.4,
+   "padding": [
+    0.6,
+    1.1,
+    0.75,
+    1.1
+   ],
+   "width": "fit"
+  },
+  "name": {
+   "font": "Segoe UI",
+   "size": 0.9,
+   "color": "#a52650",
+   "uppercase": false,
+   "spacing": 0,
+   "prefix": ""
+  },
+  "role": {
+   "style": "solid",
+   "radius": 0.25
+  },
+  "text": {
+   "font": "Segoe UI",
+   "color": "#3a1020",
+   "shadow": null
+  },
+  "avatar": {
+   "shape": "circle",
+   "size": 2.6,
+   "ring": "#e05071",
+   "ringWidth": 0.1,
+   "fill": [
+    "#ffd3da"
+   ]
+  },
+  "margin": {
+   "top": 0.3,
+   "bottom": 0.3
+  },
+  "decor": [
+   {
+    "type": "circle",
+    "anchor": "top-right",
+    "x": -0.8,
+    "y": 0,
+    "width": 1.3,
+    "height": 1.4,
+    "fill": [
+     "#f04a70",
+     "#c41c48"
+    ],
+    "border": "#ffbec6",
+    "borderWidth": 0.08
+   },
+   {
+    "type": "path",
+    "anchor": "top-right",
+    "x": -0.8,
+    "y": -0.75,
+    "width": 1.3,
+    "height": 0.6,
+    "fill": [
+     "#52a577"
+    ],
+    "path": "M50 100 L 0 20 L 35 40 L 50 0 L 65 40 L 100 20 Z"
+   },
+   {
+    "type": "circle",
+    "anchor": "bottom-left",
+    "x": 0.9,
+    "y": 0,
+    "width": 1,
+    "height": 1.1,
+    "fill": [
+     "#f04a70",
+     "#c41c48"
+    ],
+    "border": "#ffbec6",
+    "borderWidth": 0.08
+   }
+  ]
+ },
+ {
+  "key": "cyber",
+  "format": "kr4v3r-chat-theme",
+  "version": 1,
+  "title": "Киберпанк",
+  "author": "",
+  "bubble": {
+   "shape": "cut",
+   "radius": [
+    1,
+    0.1,
+    1,
+    0.1
+   ],
+   "fill": [
+    "#10111ef5"
+   ],
+   "angle": 0,
+   "border": "#e7ff36",
+   "borderWidth": 0.1,
+   "innerBorder": null,
+   "glow": "#fa247988",
+   "glowSize": 0.5,
+   "padding": [
+    0.6,
+    1.1,
+    0.75,
+    1.1
+   ],
+   "width": "fit"
+  },
+  "name": {
+   "font": "Segoe UI",
+   "size": 0.9,
+   "color": "#e7ff36",
+   "uppercase": true,
+   "spacing": 0.05,
+   "prefix": ""
+  },
+  "role": {
+   "style": "solid",
+   "radius": 0
+  },
+  "text": {
+   "font": "Segoe UI",
+   "color": "#ffffff",
+   "shadow": null
+  },
+  "avatar": {
+   "shape": "hexagon",
+   "size": 2.6,
+   "ring": "#e7ff36",
+   "ringWidth": 0.1,
+   "fill": [
+    "#1b1b2c"
+   ]
+  },
+  "margin": {
+   "top": 0.3,
+   "bottom": 0.3
+  },
+  "decor": [
+   {
+    "type": "square",
+    "anchor": "top-left",
+    "x": 3,
+    "y": -0.1,
+    "width": 3.4,
+    "height": 0.35,
+    "fill": [
+     "#e7ff36"
+    ]
+   },
+   {
+    "type": "square",
+    "anchor": "bottom-right",
+    "x": -3.2,
+    "y": 0,
+    "width": 0.12,
+    "height": 0.55,
+    "fill": [
+     "#32f2ff"
+    ],
+    "count": 10,
+    "stepX": 0.24
+   }
+  ]
+ },
+ {
+  "key": "broadcast",
+  "format": "kr4v3r-chat-theme",
+  "version": 1,
+  "title": "Спорт",
+  "author": "",
+  "bubble": {
+   "shape": "cut",
+   "radius": [
+    0,
+    0.8,
+    0,
+    0.8
+   ],
+   "fill": [
+    "#135bed",
+    "#082586",
+    "#09152c",
+    "#09152c"
+   ],
+   "angle": 90,
+   "border": "#cbff50",
+   "borderWidth": 0.08,
+   "innerBorder": null,
+   "glow": null,
+   "glowSize": 0.4,
+   "padding": [
+    0.6,
+    1.1,
+    0.75,
+    1.1
+   ],
+   "width": "fit"
+  },
+  "name": {
+   "font": "Segoe UI",
+   "size": 0.9,
+   "color": "#cbff50",
+   "uppercase": true,
+   "spacing": 0,
+   "prefix": ""
+  },
+  "role": {
+   "style": "solid",
+   "radius": 0.25
+  },
+  "text": {
+   "font": "Segoe UI",
+   "color": "#ffffff",
+   "shadow": null
+  },
+  "avatar": {
+   "shape": "square",
+   "size": 2.6,
+   "ring": "#ffffff",
+   "ringWidth": 0.1,
+   "fill": [
+    "#1137a8"
+   ]
+  },
+  "margin": {
+   "top": 0.3,
+   "bottom": 0.3
+  },
+  "decor": [
+   {
+    "type": "path",
+    "anchor": "top-right",
+    "x": -1.5,
+    "y": 0.55,
+    "width": 2.2,
+    "height": 1.1,
+    "fill": [
+     "#ffffff55"
+    ],
+    "layer": "inside",
+    "path": "M20 0 L 40 0 L 20 100 L 0 100 Z M50 0 L 70 0 L 50 100 L 30 100 Z M80 0 L 100 0 L 80 100 L 60 100 Z"
+   }
+  ]
+ }
+]

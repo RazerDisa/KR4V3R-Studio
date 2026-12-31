@@ -456,8 +456,24 @@ if(qEnvironmentVariable("KR4V3R_UI_CHECK")=="1"){
                 auto *chatDock=pageHost->findChild<QDockWidget *>("NativeSection_glass");
                 auto *themesBox=chatDock?chatDock->findChild<QComboBox *>("Field_theme"):nullptr;
                 const bool shown=themesBox&&themesBox->isVisible(),web=extraBrowserDockNames.contains(QStringLiteral("Glass Chat"));
-                const bool good=shown&&!web&&themesBox->findData("broadcast")>=0&&themesBox->count()==(themesBox->findData("clover")>=0?15:14);
+                const bool good=shown&&!web&&themesBox->findData("broadcast")>=0&&themesBox->count()>=(themesBox->findData("clover")>=0?15:14);
                 if(!good&&++tries<10)return;
+                if(good){
+                    // The example of the task for ChatGPT goes the whole way: answer, file, list, preview.
+                    auto *editor=new StudioTheme::Editor(this);editor->setAttribute(Qt::WA_DeleteOnClose);
+                    const auto task=StudioTheme::instruction();const int from=task.indexOf("```json"),till=task.indexOf("```",from+7);
+                    editor->stored=editor->json;
+                    const bool taken=from>0&&till>from&&editor->accept_(task.mid(from,till-from+3).toUtf8(),false)&&editor->save();
+                    const auto id=editor->id;editor->say({});editor->show();
+                    QTimer::singleShot(700,editor,[editor,id,taken]{
+                        editor->grab().save(QStringLiteral("studio-themes.png"));
+                        const bool kept=taken&&StudioTheme::library().find(id)&&editor->view->theme&&editor->view->theme->decor.size()==3;
+                        StudioTheme::library().remove(id);
+                        if(kept&&!StudioTheme::library().find(id))blog(LOG_INFO,"Studio own chat theme verified");
+                        else blog(LOG_WARNING,"Studio own chat theme: taken %d kept %d %s",int(taken),int(kept),qUtf8Printable(editor->said->text()));
+                        editor->stored=editor->json;editor->close();
+                    });
+                }
                 if(good)blog(LOG_INFO,"Studio native chat themes verified");
                 else blog(LOG_WARNING,"Studio chat themes: dock %d field %d visible %d themes %d web %d",int(chatDock!=nullptr),int(themesBox!=nullptr),int(shown),themesBox?themesBox->count():0,int(web));
                 look->stop();look->deleteLater();homeKey->click();

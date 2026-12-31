@@ -35,6 +35,8 @@ jobs:
       - run: |
           g++ -O1 -std=c++17 -Wall -Wextra -fPIC tests/alerts.cpp -o alerts-test $(pkg-config --cflags --libs Qt6Gui)
           QT_QPA_PLATFORM=offscreen ./alerts-test tests/alerts-cases.json
+          g++ -O1 -std=c++17 -Wall -Wextra -fPIC tests/theme.cpp -o theme-test $(pkg-config --cflags --libs Qt6Gui)
+          QT_QPA_PLATFORM=offscreen ./theme-test native/chat-themes/starters.json docs/chat-theme-gpt.ru.md
           g++ -O1 -std=c++17 -Wall -Wextra -fPIC tests/moments.cpp -o moments-test $(pkg-config --cflags --libs Qt6Core)
           ./moments-test
           g++ -O1 -std=c++17 -Wall -Wextra -fPIC tests/guard.cpp -o guard-test $(pkg-config --cflags --libs Qt6Core)
@@ -124,7 +126,7 @@ jobs:
       - run: node tests/category.mjs package/services/panel
       - uses: actions/upload-artifact@v4
         with:
-          name: KR4V3R-Studio-0.8.22-windows-x64
+          name: KR4V3R-Studio-0.8.23-windows-x64
           path: |
             package/
             !package/**/*.pdb
