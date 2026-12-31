@@ -149,7 +149,7 @@ struct Editor:QDialog {
         box->setObjectName("Theme_"+part+"_"+name+(index>0?QString::number(index):QString()));
         row->addWidget(box);auto *off=key(QStringLiteral("Убрать"),"quiet",line);row->addWidget(off);row->addStretch();off->setVisible(empty);
         form->addRow(text,line);
-        const auto set=[=,this](const QColor &c){
+        const auto set=[=](const QColor &c){
             const QJsonValue v=c.isValid()?QJsonValue(hex(c)):QJsonValue();
             if(index<0){put(part,name,v);return;}
             auto list=get(part,name).toArray();
@@ -157,9 +157,9 @@ struct Editor:QDialog {
             else while(list.size()>index)list.removeLast();
             put(part,name,list);
         };
-        const auto read_=[=,this]{const auto v=get(part,name);box->color=paint((index<0?v:v.toArray().at(index)).toString());off->setEnabled(box->color.isValid());box->update();};
+        const auto read_=[=]{const auto v=get(part,name);box->color=paint((index<0?v:v.toArray().at(index)).toString());off->setEnabled(box->color.isValid());box->update();};
         into(part)<<read_;
-        QObject::connect(box,&QPushButton::clicked,this,[=,this]{
+        QObject::connect(box,&QPushButton::clicked,this,[=]{
             const auto old=box->color;
             QColorDialog ask(old.isValid()?old:QColor("#ffffff"),this);ask.setOption(QColorDialog::ShowAlphaChannel);ask.setOption(QColorDialog::DontUseNativeDialog);ask.setWindowTitle(text);
             QObject::connect(&ask,&QColorDialog::currentColorChanged,this,[=](const QColor &c){set(c);read_();});
@@ -175,7 +175,7 @@ struct Editor:QDialog {
         auto *value=new QLabel(line);value->setMinimumWidth(48);value->setAlignment(Qt::AlignRight|Qt::AlignVCenter);
         row->addWidget(bar,1);row->addWidget(value);form->addRow(text,line);
         const auto print=[=](double v){value->setText(unit.isEmpty()?QString::number(qRound(v*100))+"%":QString::number(v)+unit);};
-        QObject::connect(bar,&QSlider::valueChanged,this,[=,this](int v){
+        QObject::connect(bar,&QSlider::valueChanged,this,[=](int v){
             const double out=std::round(v*step*1000)/1000;print(out);if(filling)return;
             if(index<0){put(part,name,out);return;}
             // 100: all four corners at once, 101 and 102: the sides of the padding
@@ -183,13 +183,13 @@ struct Editor:QDialog {
             for(int i=0;i<4;++i)if(index==100||(index==101&&i%2==0)||(index==102&&i%2==1)||index==i)list[i]=out;
             put(part,name,list);
         });
-        into(part)<<[=,this]{const auto v=get(part,name);const double d=(index<0?v:v.toArray().at(index==100||index==101?0:index==102?1:index)).toDouble();bar->setValue(qRound(d/step));print(d);};
+        into(part)<<[=]{const auto v=get(part,name);const double d=(index<0?v:v.toArray().at(index==100||index==101?0:index==102?1:index)).toDouble();bar->setValue(qRound(d/step));print(d);};
     }
     void choice(QFormLayout *form,const QString &text,const QString &part,const QString &name,const QList<QPair<QString,QString>> &all){
         auto *box=new Pick(form->parentWidget());box->setObjectName("Theme_"+part+"_"+name);for(const auto &one:all)box->addItem(one.second,one.first);
         box->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);box->setMinimumContentsLength(10);box->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Fixed);form->addRow(text,box);
-        QObject::connect(box,&QComboBox::currentIndexChanged,this,[=,this](int){if(box->currentIndex()>=0)put(part,name,box->currentData().toString());});
-        into(part)<<[=,this]{
+        QObject::connect(box,&QComboBox::currentIndexChanged,this,[=](int){if(box->currentIndex()>=0)put(part,name,box->currentData().toString());});
+        into(part)<<[=]{
             const auto v=get(part,name).toString();int at=box->findData(v);
             if(at<0&&name=="font"){box->addItem(v,v);at=box->count()-1;}
             box->setCurrentIndex(at);
@@ -197,12 +197,12 @@ struct Editor:QDialog {
     }
     void flag(QFormLayout *form,const QString &text,const QString &part,const QString &name){
         auto *box=new QCheckBox(text,form->parentWidget());box->setObjectName("Theme_"+part+"_"+name);form->addRow(QString(),box);
-        QObject::connect(box,&QCheckBox::toggled,this,[=,this](bool on){put(part,name,on);});into(part)<<[=,this]{box->setChecked(get(part,name).toBool());};
+        QObject::connect(box,&QCheckBox::toggled,this,[=](bool on){put(part,name,on);});into(part)<<[=]{box->setChecked(get(part,name).toBool());};
     }
     QLineEdit *line(QFormLayout *form,const QString &text,const QString &part,const QString &name,int most){
         auto *box=new QLineEdit(form->parentWidget());box->setObjectName("Theme_"+part+"_"+name);box->setMaxLength(most);form->addRow(text,box);
-        QObject::connect(box,&QLineEdit::textEdited,this,[=,this](const QString &v){put(part,name,v);if(part=="decor"&&parts->currentItem())parts->currentItem()->setText(partName(json.value("decor").toArray().at(parts->currentRow()).toObject()));});
-        into(part)<<[=,this]{const auto v=get(part,name).toString();if(box->text()!=v)box->setText(v);};
+        QObject::connect(box,&QLineEdit::textEdited,this,[=](const QString &v){put(part,name,v);if(part=="decor"&&parts->currentItem())parts->currentItem()->setText(partName(json.value("decor").toArray().at(parts->currentRow()).toObject()));});
+        into(part)<<[=]{const auto v=get(part,name).toString();if(box->text()!=v)box->setText(v);};
         return box;
     }
     QVBoxLayout *page(const QString &text){
@@ -385,7 +385,7 @@ struct Editor:QDialog {
         color(f,QStringLiteral("Цвет"),"decor","fill",false,0);color(f,QStringLiteral("Второй цвет"),"decor","fill",true,1);color(f,QStringLiteral("Обводка"),"decor","border",true);slide(f,QStringLiteral("Толщина обводки"),"decor","borderWidth",0,.6,.01);
         slide(f,QStringLiteral("Повторить"),"decor","count",1,24,1,QStringLiteral(" шт."));slide(f,QStringLiteral("Шаг вправо"),"decor","stepX",-6,6,.05);slide(f,QStringLiteral("Шаг вниз"),"decor","stepY",-6,6,.05);p->addStretch();
         // Only what matters for the chosen kind
-        showPart<<[=,this]{
+        showPart<<[=]{
             const auto type=get("decor","type").toString();const bool picture_=type=="image",word=type=="text";
             for(int i=0;i<f->rowCount();++i){auto *item=f->itemAt(i,QFormLayout::FieldRole);auto *w=item?item->widget():nullptr;if(!w)continue;
                 auto has=[&](const char *n){return w->objectName()==QLatin1String(n)||w->findChild<QWidget *>(QLatin1String(n));};
