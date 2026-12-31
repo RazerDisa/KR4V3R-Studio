@@ -355,12 +355,6 @@ jobs:
           if (!$studio) { throw 'Studio did not restart' }
           if ($studio.MainModule.FileVersionInfo.FileDescription -ne 'KR4V3R Studio') {throw 'Wrong name in Task Manager'}
           if (Test-Path "$app\bin\64bit\obs64.exe") {throw 'The old program file is left'}
-          # The installer starts Studio first and moves the shortcuts right after that
-          for ($i=0; $i -lt 20; $i++) {
-            if (!($links | Where-Object { $shell.CreateShortcut($_).TargetPath -like '*obs64.exe' })) {break}
-            Start-Sleep 1
-          }
-          Write-Host "Shortcuts moved after $i s"
           foreach ($file in $links) {
             $link = $shell.CreateShortcut($file)
             if ($link.TargetPath -ne "$app\bin\64bit\KR4V3R-Studio.exe" -or $link.Arguments -ne '--portable --minimize-to-tray') {throw "Shortcut is broken: $file $($link.TargetPath)"}

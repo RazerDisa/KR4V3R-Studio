@@ -1,3 +1,4 @@
+# The workflow files here must be the same as in TARGET, otherwise GitHub refuses to create the release.
 name: Publish Studio 0.8.21
 on:
   push:
