@@ -48,7 +48,7 @@ auto *loadBadge=new QPushButton(headRow);
 loadBadge->setObjectName("StudioLoadBadge");loadBadge->hide();
 StudioLook::style(loadBadge,"QPushButton{background:#4a3414;color:#ffd38a;border:1px solid #b98432;border-radius:8px;padding:6px 10px;font-weight:600;}QPushButton:hover{background:#5d431c;}");
 headLayout->insertWidget(headLayout->indexOf(liveBadge),loadBadge);
-auto showBox=[watch,guard,boxTitle,boxTip,boxText,guardState,autopilot,loadBadge,tabs](){
+auto showBox=[watch,guard,boxPage,guardState,autopilot,loadBadge,tabs](){
     const auto *now=guard->trouble();
     const auto lowered=guard->combat?QStringLiteral("Боевой вылет включён"):guard->saving()?QStringLiteral("Автопилот снизил нагрузку"):
         autopilot->isChecked()?(guard->active()?QStringLiteral("Следит за кадрами"):QStringLiteral("Включится вместе с записью или эфиром")):QString();
@@ -61,18 +61,9 @@ auto showBox=[watch,guard,boxTitle,boxTip,boxText,guardState,autopilot,loadBadge
         loadBadge->setToolTip(now?StudioGuard::title(*now)+"\n"+StudioGuard::advice(*now):QStringLiteral("Во время записи или эфира терялись кадры. Нажмите, чтобы увидеть причину."));
     }
     if(loadBadge->isHidden()==shown)loadBadge->setVisible(shown);
-    if(!boxText->isVisible())return;
+    if(!boxPage->isVisible())return;
     if(tabs->currentIndex()==2&&!guard->active())watch->unread=false;
-    boxTitle->setText(now?StudioGuard::title(*now):guard->active()?QStringLiteral("Всё в порядке, кадры не теряются"):QStringLiteral("Запись и эфир не идут"));
-    boxTip->setText(now?StudioGuard::advice(*now):QStringLiteral("Здесь видно, почему терялись кадры и что с этим сделать. Хранятся последние 5 записей и эфиров."));
-    QStringList parts;
-    if(guard->active())parts<<StudioGuard::report(guard->session,true);
-    for(const auto &s:watch->old)if(parts.size()<5)parts<<StudioGuard::report(s);
-    const auto text=parts.isEmpty()?QStringLiteral("Отчётов пока нет. Первый появится после записи или эфира."):parts.join("\n\n");
-    if(boxText->toPlainText()!=text){
-        const int place=boxText->verticalScrollBar()->value();
-        boxText->setPlainText(text);boxText->verticalScrollBar()->setValue(place);
-    }
+    boxPage->show(*guard,watch->old);
 };
 auto *guardTimer=new QTimer(perf);guardTimer->setObjectName("StudioGuardTimer");
 auto guardStep=[watch,guard,applyLoad,showBox,tabs,profileTab](StudioGuard::Sample s){
