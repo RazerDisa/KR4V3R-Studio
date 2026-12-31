@@ -112,7 +112,7 @@ int main(int argc,char **argv){
         s.receive({{"done","clipsBetween"},{"tag","stats:"+id},{"rows",QJsonArray{QJsonObject{{"title","Клип"},{"views",3},{"url","u"}}}}},now);
         cur=s.sessions[0].toObject();
         OK(cur["endedAt"].toDouble()>0&&StudioStats::Stats::brief(cur,now).contains("итог +7")&&cur["clips"].toArray().size()==1);
-        OK(s.section("details",id,now,true)["cards"].toArray()[1].toObject()["text"].toString().contains("Клип • 3"));
+        OK(s.section("details",id,now,true)["cards"].toArray()[2].toObject()["text"].toString().contains("Клип • 3"));
         s.info({{"live",true},{"startedAt","2026-01-02T10:00:00Z"}},now+86400000);OK(s.sessions.size()==2);
     }
     qWarning("%d checks, %d failed",line,bad);
