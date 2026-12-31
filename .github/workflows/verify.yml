@@ -221,7 +221,7 @@ jobs:
           $p = Start-Process .\KR4V3R-Studio.exe -ArgumentList '--portable --disable-updater --disable-shutdown-check' -PassThru
           try {
             Get-ChildItem $app -Recurse -Filter '*backend*.dll' | ForEach-Object { Write-Host "Qt plugin $($_.FullName)" }
-            for($sec=0;$sec -lt 64;$sec+=2){
+            for($sec=0;$sec -lt 72;$sec+=2){
               Start-Sleep 2
               if($sec -lt 20){
                 $linkProcess=Get-Process 'KR4V3R-Link' -ErrorAction SilentlyContinue

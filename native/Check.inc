@@ -175,7 +175,7 @@ if(qEnvironmentVariable("KR4V3R_UI_CHECK")=="1"){
     });
     // Every look on the real window: the menu entry works, the rail moves to its side, no long freeze.
     // Last of all checks: it takes seconds and must not overlap the ones that click and minimize.
-    QTimer::singleShot(41000,this,[this,rail](){
+    QTimer::singleShot(45000,this,[this,rail](){
         const auto before=StudioLook::current();
         bool good=true;
         for(const QString &name:QStringList{"Carbon","Minimal","Aurora"}){
@@ -481,12 +481,16 @@ if(qEnvironmentVariable("KR4V3R_UI_CHECK")=="1"){
             look->start();
         });
         // The chat above games: on top, clicks go through it, and a capture of the monitor does not see it.
-        QTimer::singleShot(25000,this,[this](){
+        // Between the checks that click and the looks, on a plain background: the comparison needs a still screen.
+        QTimer::singleShot(40500,this,[](){
             const QJsonObject cfg{{"on",true},{"private",false},{"opacity",100},{"w",420},{"h",420},{"key","Ctrl+Alt+F22"}};
             const bool bound=StudioChat::screenOn(cfg);
             auto *one=StudioChat::screen().data();
             if(!one){blog(LOG_WARNING,"Studio chat above games: no window");return;}
-            one->samples=true;one->setup(cfg);
+            auto *back=new QWidget(nullptr,Qt::Tool|Qt::FramelessWindowHint|Qt::WindowStaysOnTopHint|Qt::WindowDoesNotAcceptFocus);
+            back->setAttribute(Qt::WA_ShowWithoutActivating);back->setStyleSheet("background:#3c6e50;");
+            back->setGeometry(one->geometry().adjusted(-20,-20,20,20));back->show();
+            one->samples=true;one->setup(cfg);one->pane.above();
             const auto grab=[]{
                 const int w=GetSystemMetrics(SM_CXSCREEN),h=GetSystemMetrics(SM_CYSCREEN);
                 QImage out(w,h,QImage::Format_RGB32);out.fill(Qt::black);
@@ -495,7 +499,7 @@ if(qEnvironmentVariable("KR4V3R_UI_CHECK")=="1"){
                 BITMAPINFO info{};info.bmiHeader.biSize=sizeof(BITMAPINFOHEADER);info.bmiHeader.biWidth=w;info.bmiHeader.biHeight=-h;info.bmiHeader.biPlanes=1;info.bmiHeader.biBitCount=32;
                 GetDIBits(to,map,0,h,out.bits(),&info,DIB_RGB_COLORS);DeleteObject(map);DeleteDC(to);ReleaseDC(nullptr,from);return out;
             };
-            QTimer::singleShot(900,one,[one,cfg,grab,bound]{
+            QTimer::singleShot(900,one,[one,cfg,grab,bound,back]{
                 const auto window=one->pane.handle();RECT place{};GetWindowRect(window,&place);
                 const auto style=GetWindowLongPtrW(window,GWL_EXSTYLE);
                 const bool top=style&WS_EX_TOPMOST,through=(style&WS_EX_TRANSPARENT)&&(style&WS_EX_LAYERED),quiet=style&WS_EX_NOACTIVATE;
@@ -514,6 +518,7 @@ if(qEnvironmentVariable("KR4V3R_UI_CHECK")=="1"){
                         blog(good?LOG_INFO:LOG_WARNING,"Studio chat above games: key %d top %d through %d quiet %d missed %d secret %d pixels %d captured %d",int(bound),int(top),int(through),int(quiet),int(missed),int(secret),seen,left);
                         if(good)blog(LOG_INFO,"Studio chat above games verified");
                         QTimer::singleShot(0,qApp,[]{StudioChat::screenOn({});delete StudioChat::screen().data();});
+                        back->deleteLater();
                     });
                 });
             });
