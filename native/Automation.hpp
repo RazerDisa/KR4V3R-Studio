@@ -55,6 +55,7 @@ public:
     StudioMoments::Moments moments{panelData("moments.json")};
     StudioStats::Stats stats{panelData("")};
     StudioEvents::Feed feed;
+    std::function<void(QStringList,bool)> onUnfollow;   // names, also by Windows
     int heat=0,heatLimit=0;                                // current score of the moment and its threshold
     QStringList spokenByStudio;                            // own chat messages must not trigger anything
     QTimer stageTick;
@@ -251,6 +252,15 @@ public:
         };
         stats.call=[this](QString op,QJsonObject args){call(op,args);};
         stats.onChange=[this](){redraw("stats");};
+        stats.notify=prefs.value("unfollowNotify","window").toString();
+        // Only for the streamer: the list of events and the main window. Nothing goes to the chat, alerts or overlays.
+        stats.lost=[this](QJsonArray gone){
+            const auto now=QDateTime::currentMSecsSinceEpoch();
+            if(gone.size()>20)feed.note(QStringLiteral("И ещё отписок: %1. Полный список в «Аналитике»").arg(gone.size()-20),now);
+            for(int i=0;i<gone.size()&&i<20;++i)feed.note(StudioStats::Stats::farewell(gone.at(i).toObject()),now);
+            QStringList names;for(const auto row:gone)names<<StudioStats::Stats::nameOf(row.toObject());
+            if(onUnfollow&&stats.notify!="none")onUnfollow(names,stats.notify=="windows");
+        };
         moments.open=[](QString link){QDesktopServices::openUrl(QUrl(link));};
     }
     void message(const QJsonObject &m){
@@ -613,6 +623,11 @@ public:
         if(key=="bot")return bot.section(op,id,fields,[this](QString text){if(account.isEmpty())return false;call("announce",{{"text",text}});return true;},QDateTime::currentMSecsSinceEpoch());
         if(key=="channel")return channel.section(op,id,fields);
         if(key=="events")return feed.section(op,id,!account.isEmpty());
+        if(key=="stats"&&(op=="saveNotify"||op=="testNotify")){
+            const auto value=fields.value("notify").toString();
+            if(QStringList{"window","windows","none"}.contains(value)){stats.notify=value;prefs.setValue("unfollowNotify",value);prefs.sync();}
+            if(op=="testNotify"&&onUnfollow&&stats.notify!="none")onUnfollow({QStringLiteral("Проверка")},stats.notify=="windows");
+        }
         if(key=="stats")return stats.section(op,id,QDateTime::currentMSecsSinceEpoch(),!account.isEmpty());
         if(key=="moments"){
             if(op=="saveClips"){

@@ -67,6 +67,7 @@ class Stats {
             int i=current();
             if(i<0&&!sessions.isEmpty()&&now-sessions.last().toObject().value("endedAt").toInteger()<35*60000)i=int(sessions.size())-1;
             if(i>=0)for(const auto value:gone){auto row=value.toObject();row["at"]=row.take("detectedAt");row.remove("id");append(i,"unfollows",row,now);}
+            if(lost)lost(gone);
         }
         found.clear();
     }
@@ -78,6 +79,14 @@ public:
     int followers=-1,limit=50000;
     std::function<void(QString,QJsonObject)> call;
     std::function<void()> onChange;
+    std::function<void(QJsonArray)> lost;       // who unfollowed since the previous check
+    QString notify="window";                    // window, windows or none
+    static QString nameOf(const QJsonObject &row){const auto name=row.value("name").toString();return name.isEmpty()?row.value("login").toString():name;}
+    static QString farewell(const QJsonObject &row){
+        const auto at=row.value("followedAt");
+        const auto since=at.isString()?QDateTime::fromString(at.toString(),Qt::ISODate):at.toInteger()>0?QDateTime::fromMSecsSinceEpoch(at.toInteger()):QDateTime();
+        return QStringLiteral("Отписка • ")+nameOf(row)+(since.isValid()?QStringLiteral(", с вами с ")+since.toLocalTime().toString("dd.MM.yyyy"):QString());
+    }
     explicit Stats(QString folder):dir(std::move(folder)){
         disk.setMaxThreadCount(1);disk.setExpiryTimeout(5000);
         for(const auto value:read(dir+"streams.json").array())if(!value.toObject().value("id").toString().isEmpty())sessions.append(value);
@@ -240,16 +249,19 @@ public:
         else if(op=="unfollowsClear"){unfollows=QJsonArray{};write(dir+"unfollows.json",QJsonDocument(unfollows));}
         else if(op=="details")openId=openId==id?QString():id;
         else if(op=="refreshClips"){if(!online)return failure(QStringLiteral("Подключите Twitch"));clips(id,now);notice=QStringLiteral("Загружаю клипы…");}
-        QStringList lost;
-        for(int i=int(unfollows.size())-1;i>=0&&lost.size()<30;--i){
+        QStringList left;
+        for(int i=int(unfollows.size())-1;i>=0&&left.size()<30;--i){
             const auto row=unfollows.at(i).toObject();
-            lost<<QDateTime::fromMSecsSinceEpoch(row.value("detectedAt").toInteger()).toString("dd.MM HH:mm")+"   "+(row.value("name").toString().isEmpty()?row.value("login").toString():row.value("name").toString());
+            left<<QDateTime::fromMSecsSinceEpoch(row.value("detectedAt").toInteger()).toString("dd.MM HH:mm")+"   "+nameOf(row);
         }
         auto people=card(QStringLiteral("Фолловеры")+(followers>=0?QStringLiteral("   ·   %1").arg(followers):QString()),{},{action("checkFollowers",QStringLiteral("Проверить сейчас")),action("unfollowsClear",QStringLiteral("Очистить список отписок"))});
         people["text"]=(collecting?QStringLiteral("Проверяю…"):!problem.isEmpty()?problem:checkedAt?QStringLiteral("Проверено ")+QDateTime::fromMSecsSinceEpoch(checkedAt).toString("dd.MM HH:mm")+QStringLiteral(". Проверка каждые полчаса"):QStringLiteral("Первая проверка через минуту после входа в Twitch"))+
-            (lost.isEmpty()?QStringLiteral("\nОтписок не найдено"):QStringLiteral("\nОтписались:\n")+lost.join('\n'));
-        QJsonArray cards{people};
-        for(int i=int(sessions.size())-1;i>=0&&cards.size()<31;--i){
+            (left.isEmpty()?QStringLiteral("\nОтписок не найдено"):QStringLiteral("\nОтписались:\n")+left.join('\n'));
+        auto tell=card(QStringLiteral("Уведомление об отписке"),{choice("notify",QStringLiteral("Показывать"),notify,{{"window",QStringLiteral("В окне Studio")},{"windows",QStringLiteral("В окне Studio и уведомлением Windows")},{"none",QStringLiteral("Не показывать")}})},
+            {action("saveNotify",QStringLiteral("Сохранить")),action("testNotify",QStringLiteral("Проверить"))},"notify");
+        tell["text"]=QStringLiteral("На стрим, в чат и в оверлеи ничего не отправляется. Уведомление Windows зрители увидят, если вы показываете весь экран, а его звук попадёт в звук компьютера.");
+        QJsonArray cards{people,tell};
+        for(int i=int(sessions.size())-1;i>=0&&cards.size()<32;--i){
             const auto s=sessions.at(i).toObject();
             const auto sid=s.value("id").toString();
             const bool open=sid==openId;

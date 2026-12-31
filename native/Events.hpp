@@ -39,6 +39,11 @@ public:
         while(rows.size()>200)rows.removeLast();
         if(onChange)onChange();
     }
+    void note(const QString &text,qint64 now){
+        rows.prepend(QJsonObject{{"at",now},{"text",text},{"state",""}});
+        while(rows.size()>200)rows.removeLast();
+        if(onChange)onChange();
+    }
     // The music library settles its own rewards, so the answer may also come from there.
     void settled(const QString &request,const QString &state){
         for(int i=0;i<rows.size();++i){
@@ -83,7 +88,7 @@ public:
             if(lines.size()<100)lines<<time+"   "+row.value("text").toString()+(state=="done"?QStringLiteral("  ✓"):state=="refund"?QStringLiteral("  • баллы возвращены"):QString());
         }
         auto list=card(QStringLiteral("Лента событий"),{},lines.isEmpty()?QJsonArray{}:QJsonArray{action("eventsClear",QStringLiteral("Очистить ленту"))});
-        list["text"]=lines.isEmpty()?QStringLiteral("Здесь появятся фолловы, подписки, подарки, битсы, рейды и награды за баллы."):lines.join('\n');
+        list["text"]=lines.isEmpty()?QStringLiteral("Здесь появятся фолловы, отписки, подписки, подарки, битсы, рейды и награды за баллы."):lines.join('\n');
         cards.append(list);
         return {{"cards",cards},{"notice",online?QStringLiteral("События с запуска Studio"):QStringLiteral("Подключите Twitch, чтобы приходили события")}};
     }

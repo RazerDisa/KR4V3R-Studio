@@ -397,7 +397,23 @@ if(StudioEngine::standalone()){
     nav(23,QStringLiteral("Канал"),QStringLiteral("Название, категория, опросы, прогнозы, баны и награды"),[localPanel](){localPanel(false,false,"channel",QStringLiteral("Канал Twitch"));});
     nav(26,QStringLiteral("События"),QStringLiteral("Фолловы, подписки, рейды и награды • подтвердить или вернуть баллы"),[localPanel](){localPanel(false,false,"events",QStringLiteral("События"));});
     nav(24,QStringLiteral("Моменты"),QStringLiteral("Отметки эфира и клипы по вашей просьбе"),[localPanel](){localPanel(false,false,"moments",QStringLiteral("Моменты"));});
-    nav(25,QStringLiteral("Аналитика"),QStringLiteral("Эфиры, зрители, фолловеры и отписки"),[localPanel](){localPanel(false,false,"stats",QStringLiteral("Статистика эфиров"));});
+    auto *statsKey=nav(25,QStringLiteral("Аналитика"),QStringLiteral("Эфиры, зрители, фолловеры и отписки"),[localPanel](){localPanel(false,false,"stats",QStringLiteral("Статистика эфиров"));});
+    auto *leaveBadge=new QPushButton(headRow);
+    leaveBadge->setObjectName("StudioLeaveBadge");leaveBadge->hide();
+    StudioLook::style(leaveBadge,"QPushButton{background:#303a45;color:#f1f6f9;border:1px solid #4b5a68;border-radius:8px;padding:6px 10px;font-weight:600;}QPushButton:hover{background:#3b4855;}");
+    headLayout->insertWidget(headLayout->indexOf(liveBadge),leaveBadge);
+    connect(leaveBadge,&QPushButton::clicked,this,[leaveBadge,statsKey](){leaveBadge->hide();leaveBadge->setProperty("names",QStringList());statsKey->click();});
+    // The badge collects names until it is pressed.
+    StudioEngine::automation().onUnfollow=[this,badge=QPointer<QPushButton>(leaveBadge)](QStringList names,bool windows){
+        if(!badge||names.isEmpty())return;
+        const auto fresh=names.size()==1?QStringLiteral("Отписка: ")+names.first():QStringLiteral("Отписок: %1").arg(names.size());
+        const auto all=badge->property("names").toStringList()+names;
+        badge->setProperty("names",all);
+        badge->setText(badge->fontMetrics().elidedText(all.size()==1?QStringLiteral("Отписка: ")+all.first():QStringLiteral("Отписок: %1").arg(all.size()),Qt::ElideRight,240));
+        badge->setToolTip(QStringList(all.mid(0,20)).join('\n')+(all.size()>20?QStringLiteral("\n…"):QString())+QStringLiteral("\n\nНажмите, чтобы открыть список"));
+        badge->show();
+        if(windows)SysTrayNotify(fresh+(names.size()>1?"\n"+QStringList(names.mid(0,5)).join(", ")+(names.size()>5?QStringLiteral("…"):QString()):QString()),QSystemTrayIcon::Information);
+    };
 }
 nav(4,QStringLiteral("Сборы"),QStringLiteral("Сборы Donate Goal"),[localPanel](){localPanel(true);});
 auto configureMusic=[musicDock,openPage]() {
