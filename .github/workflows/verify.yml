@@ -51,7 +51,7 @@ jobs:
         run: |
           cd "$env:RUNNER_TEMP/Studio/services"
           $check = ./node.exe app-update.mjs ../config/studio-updates | ConvertFrom-Json
-          if ($check.current -ne '0.8.20' -or $check.error -or $check.tag) { throw "GitHub release check: $($check.error)" }
+          if ($check.current -ne '0.8.21' -or $check.error -or $check.tag) { throw "GitHub release check: $($check.error)" }
       - name: Verify installed offline speech runtime
         shell: pwsh
         run: |
@@ -234,7 +234,7 @@ jobs:
             Get-Content $log.FullName -Tail 55
             Select-String -Path $log.FullName -Pattern 'TLS|Link |qssl|schannel|fixture|QProcess|backend'
             if ($p.HasExited -or !(Select-String -Path $log.FullName -Pattern 'Startup complete')) { throw 'Startup unverified' }
-            foreach ($needle in 'Studio looks verified','Studio overlay sizes verified','Studio live mixer isolated','Studio live mixer restored','Studio independent dock verified','Studio page navigation verified','Studio independent music queue dock verified','Studio Link TLS game desktop and outage verified','Studio embedded browser verified','Studio inline section reuse verified','Studio native timer without browser verified','Studio direct source controls verified','Studio native chat themes verified','Studio native counters persisted and reached once','Studio native category detection verified','Studio native clip gating verified','Studio native service forms verified','Studio native counter actions verified','Studio native timer and goal textures verified','Studio native chat source and moderation verified','Studio native bridge verified timers','Studio native bridge verified goals','Studio global collision verified','Studio global key delivered','Studio scene source list verified','Studio updater UI verified','Studio overlay creation and reuse verified','Studio inspector filters opened and closed','Studio Twitch settings visible') {
+            foreach ($needle in 'Studio looks verified','Studio preview limit verified','Studio overlay sizes verified','Studio live mixer isolated','Studio live mixer restored','Studio independent dock verified','Studio page navigation verified','Studio independent music queue dock verified','Studio Link TLS game desktop and outage verified','Studio embedded browser verified','Studio inline section reuse verified','Studio native timer without browser verified','Studio direct source controls verified','Studio native chat themes verified','Studio native counters persisted and reached once','Studio native category detection verified','Studio native clip gating verified','Studio native service forms verified','Studio native counter actions verified','Studio native timer and goal textures verified','Studio native chat source and moderation verified','Studio native bridge verified timers','Studio native bridge verified goals','Studio global collision verified','Studio global key delivered','Studio scene source list verified','Studio updater UI verified','Studio overlay creation and reuse verified','Studio inspector filters opened and closed','Studio Twitch settings visible') {
               if (!(Select-String -Path $log.FullName -Pattern $needle)) {throw "Missing check: $needle"}
             }
           } finally {
@@ -259,7 +259,7 @@ jobs:
           }
       - uses: actions/upload-artifact@v4
         with:
-          name: Studio-0.8.20-Workspace
+          name: Studio-0.8.21-Workspace
           path: studio-*.png
 
       - name: Verify native startup after import and rollback
@@ -308,7 +308,7 @@ jobs:
         run: |
           $app = "$env:RUNNER_TEMP\PreviousStudio"
           $svc = "$env:RUNNER_TEMP/Studio/services"
-          (Get-Content "$svc/app-update.mjs" -Raw).Replace("current='0.8.20'","current='0.8.10'") | Set-Content "$svc/probe.mjs" -Encoding utf8
+          (Get-Content "$svc/app-update.mjs" -Raw).Replace("current='0.8.21'","current='0.8.10'") | Set-Content "$svc/probe.mjs" -Encoding utf8
           $asset = & "$svc/node.exe" "$svc/probe.mjs" "$pwd/previous" | ConvertFrom-Json
           if ($asset.tag -ne 'v0.8.11' -or !$asset.digest) {throw "Anonymous discovery failed $($asset.error)"}
           $download = & "$svc/node.exe" "$svc/probe.mjs" "$pwd/previous" $asset.tag $asset.digest | Select-Object -Last 1 | ConvertFrom-Json
@@ -317,7 +317,7 @@ jobs:
           if ('sha256:'+(Get-FileHash $exe.FullName).Hash.ToLowerInvariant() -ne $asset.digest) {throw 'Previous installer digest mismatch'}
           $p = Start-Process $exe.FullName -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=$app" -Wait -PassThru
           if ($p.ExitCode -ne 0 -or !(Select-String -Path "$app\services\app-update.mjs" -SimpleMatch "current='0.8.11'")) {throw 'Previous installation failed'}
-      - name: Exercise 0.8.19 to 0.8.20 update handoff, config preservation and restart
+      - name: Exercise 0.8.20 to 0.8.21 update handoff, config preservation and restart
         shell: pwsh
         run: |
           $app = "$env:RUNNER_TEMP\PreviousStudio"

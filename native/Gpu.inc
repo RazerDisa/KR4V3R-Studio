@@ -6,7 +6,7 @@
 #include <tlhelp32.h>
 #pragma comment(lib, "pdh.lib")
 #endif
-// Sample the busiest GPU engine of this process, never the whole desktop.
+// The busiest GPU engine: the part of this process and of the whole computer. Below zero is unknown.
 struct StudioEngineMeter {
 #ifdef _WIN32
     PDH_HQUERY query = nullptr;
@@ -18,7 +18,9 @@ struct StudioEngineMeter {
     }
     ~StudioEngineMeter() { if (query) PdhCloseQuery(query); }
 #endif
-    QString read() const {
+    struct Use {double own=-1,all=-1;};
+    Use use() const {
+        Use found;
 #ifdef _WIN32
         if (counter && PdhCollectQueryData(query)==ERROR_SUCCESS) {
             DWORD bytes=0, count=0;
@@ -27,19 +29,24 @@ struct StudioEngineMeter {
                 auto *items=reinterpret_cast<PDH_FMT_COUNTERVALUE_ITEM_W *>(data.data());
                 if (PdhGetFormattedCounterArrayW(counter,PDH_FMT_DOUBLE,&bytes,&count,items)==ERROR_SUCCESS) {
                     const QString prefix=QStringLiteral("pid_%1_").arg(GetCurrentProcessId());
-                    double peak=-1;
+                    QHash<QString,double> engines;
                     for (DWORD i=0;i<count;++i) {
                         const auto &v=items[i].FmtValue;
-                        if ((v.CStatus==PDH_CSTATUS_VALID_DATA || v.CStatus==PDH_CSTATUS_NEW_DATA) &&
-                            QString::fromWCharArray(items[i].szName).startsWith(prefix))
-                            peak=qMax(peak,v.doubleValue);
+                        if (v.CStatus!=PDH_CSTATUS_VALID_DATA && v.CStatus!=PDH_CSTATUS_NEW_DATA) continue;
+                        const auto name=QString::fromWCharArray(items[i].szName);
+                        if (name.startsWith(prefix)) found.own=qMax(found.own,v.doubleValue);
+                        auto &sum=engines[name.section("_luid_",1)];sum+=v.doubleValue;   // one engine, all programs
+                        found.all=qMax(found.all,qMin(100.0,sum));
                     }
-                    if (peak>=0) return QString::number(peak,'f',1)+" %";
                 }
             }
         }
 #endif
-        return QStringLiteral("—");
+        return found;
+    }
+    QString read() const {
+        const auto own=use().own;
+        return own>=0?QString::number(own,'f',1)+" %":QStringLiteral("—");
     }
 };
 

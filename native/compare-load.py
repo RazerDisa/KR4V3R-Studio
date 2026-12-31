@@ -69,6 +69,19 @@ def widgets():
     file.write_text(json.dumps(doc), encoding='utf-8')
 
 
+def performance(combat):
+    # The autopilot would change the load in the middle of a measurement.
+    deck = apps['studio'] / 'config/studio-deck.ini'
+    text = deck.read_text(encoding='utf-8') if deck.exists() else ''
+    lines = [x for x in text.splitlines() if not x.startswith(('autopilot=', 'combat='))]
+    if '[performance]' not in lines:
+        lines.append('[performance]')
+    at = lines.index('[performance]') + 1
+    lines[at:at] = ['autopilot=false', f'combat={str(combat).lower()}']
+    deck.parent.mkdir(parents=True, exist_ok=True)
+    deck.write_text('\n'.join(lines) + '\n', encoding='utf-8')
+
+
 def family(root):
     try:
         return [root] + root.children(recursive=True)
@@ -202,6 +215,7 @@ if os.environ.get('SOAK_MINUTES'):
     sys.exit()
 for app in apps.values():
     configure(app)
+performance(False)
 # The first start reads everything from the disk and fills the caches of both programs. It is not counted.
 for app in apps:
     os.environ['STUDIO_PROFILE'] = '1'
@@ -222,6 +236,12 @@ widgets()
 for turn in range(ROUNDS):
     for mode in ('idle', 'record'):
         rows.append(dict(measure('studio', mode, turn), mode=mode + ' + widgets'))
+# The same with the combat mode: preview and web sources at 15 FPS, rare indicators.
+for turn in range(ROUNDS):
+    for mode in ('idle', 'record'):
+        performance(True)
+        rows.append(dict(measure('studio', mode, turn), mode=mode + ' + widgets + combat'))
+performance(False)
 WINDOW = 90
 soak = measure('studio', 'idle', ROUNDS)
 lines = [f'CPU: {psutil.cpu_count()} threads. Median of {ROUNDS} runs, the range is in brackets. No graphics card: the picture is drawn by the processor.', '',
@@ -233,7 +253,7 @@ for mode in ('idle', 'record', 'minimized'):
             v = [r[key] for r in rows if r['app'] == app and r['mode'] == mode]
             cells.append(f'{statistics.median(v)} ({min(v)}–{max(v)})')
         lines.append(f'| {mode} | {key} | ' + ' | '.join(cells) + ' |')
-for mode in ('idle + widgets', 'record + widgets'):
+for mode in ('idle + widgets', 'record + widgets', 'idle + widgets + combat', 'record + widgets + combat'):
     for key in ('cpu_percent', 'private_mb', 'threads'):
         v = [r[key] for r in rows if r['mode'] == mode]
         lines.append(f'| {mode} | {key} | {statistics.median(v)} ({min(v)}–{max(v)}) | |')

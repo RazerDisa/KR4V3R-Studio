@@ -65,3 +65,42 @@ with tempfile.TemporaryDirectory() as d:
         subprocess.run(['g++','-std=c++17','-Wall','-Werror',*flags,str(source),'-o',str(source.with_suffix(''))],check=True)
         subprocess.run([str(source.with_suffix(''))],check=True)
 print('All three browser paths passed')
+
+# The preview limit: the function from the patched libobs against several frame rates.
+d=(Path(sys.argv[1])/'libobs/obs-display.c').read_text(encoding='utf-8')
+due=d[d.index('static volatile long studio_preview_cap'):d.index('static inline bool render_display_begin(')]
+check=r"""
+#include <assert.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#define os_atomic_load_long(p) (*(p))
+#define os_atomic_set_long(p,v) (*(p)=(v))
+struct obs_display {bool studio_limited;uint64_t studio_drawn;uint32_t cx,cy,next_cx,next_cy;};
+typedef struct obs_display obs_display_t;
+""" + due + r"""
+int main(void){
+    const int canvas[]={24,30,50,60,120,144},limit[]={0,15,30};
+    for(int c=0;c<6;c++)for(int l=0;l<3;l++){
+        struct obs_display d={0};
+        studio_limit_display(&d);studio_limit_display(NULL);
+        studio_set_preview_limit(limit[l]);assert(studio_preview_limit()==limit[l]);
+        const uint64_t frame=1000000000ULL/canvas[c];
+        int drawn=0;
+        for(int i=0;i<canvas[c]*10;i++)drawn+=studio_display_due(&d,1000000000000ULL+i*frame,frame);
+        const int most=limit[l]&&limit[l]<canvas[c]?limit[l]:canvas[c];
+        if(drawn>most*10*115/100||drawn<most*10*80/100){printf("canvas %d limit %d: %d\n",canvas[c],limit[l],drawn);return 1;}
+        if(most==canvas[c])assert(drawn==canvas[c]*10);
+        d.next_cx=5;assert(studio_display_due(&d,d.studio_drawn+1,frame));
+        struct obs_display projector={0};
+        for(int i=0;i<100;i++)assert(studio_display_due(&projector,1000000000000ULL+i*frame,frame));
+    }
+    return 0;
+}
+"""
+with tempfile.TemporaryDirectory() as d:
+    source=Path(d)/'display.c'
+    source.write_text(check)
+    subprocess.run(['gcc','-std=c11','-Wall','-Werror',str(source),'-o',str(source.with_suffix(''))],check=True)
+    subprocess.run([str(source.with_suffix(''))],check=True)
+print('Preview limit passed')

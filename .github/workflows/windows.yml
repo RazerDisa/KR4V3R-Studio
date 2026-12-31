@@ -37,6 +37,8 @@ jobs:
           QT_QPA_PLATFORM=offscreen ./alerts-test tests/alerts-cases.json
           g++ -O1 -std=c++17 -Wall -Wextra -fPIC tests/moments.cpp -o moments-test $(pkg-config --cflags --libs Qt6Core)
           ./moments-test
+          g++ -O1 -std=c++17 -Wall -Wextra -fPIC tests/guard.cpp -o guard-test $(pkg-config --cflags --libs Qt6Core)
+          ./guard-test
           g++ -O1 -std=c++17 -Wall -Wextra -fPIC tests/voices.cpp -o voices-test $(pkg-config --cflags --libs Qt6Core libavcodec libavutil)
           ./voices-test tests/voices-cases.json tests/tone.mp3
           g++ -O1 -std=c++17 -Wall -Wextra -fPIC tests/category.cpp -o category-test $(pkg-config --cflags --libs Qt6Core)
@@ -122,7 +124,7 @@ jobs:
       - run: node tests/category.mjs package/services/panel
       - uses: actions/upload-artifact@v4
         with:
-          name: KR4V3R-Studio-0.8.20-windows-x64
+          name: KR4V3R-Studio-0.8.21-windows-x64
           path: |
             package/
             !package/**/*.pdb
