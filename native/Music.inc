@@ -140,7 +140,7 @@ remoteLayout->setContentsMargins(0,0,0,0);remoteLayout->setSpacing(12);
 auto *tabRow=new QGridLayout;tabRow->setSpacing(4);remoteLayout->addLayout(tabRow);
 auto *musicTabs=new QButtonGroup(remoteMusic);musicTabs->setExclusive(true);
 QList<QWidget *> musicPages;
-for(const auto &title:{QStringLiteral("Плеер"),QStringLiteral("Плейлисты"),QStringLiteral("История"),QStringLiteral("Баны"),QStringLiteral("Настройки")}){
+for(const auto &title:{QStringLiteral("Плеер"),QStringLiteral("Плейлисты"),QStringLiteral("История"),QStringLiteral("Баны"),QStringLiteral("Настройки"),QStringLiteral("Антибан")}){
     auto *tab=StudioMusic::button(title,"tab",remoteMusic);tab->setCheckable(true);tab->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Fixed);
     musicTabs->addButton(tab,int(musicPages.size()));tabRow->addWidget(tab,0,tabRow->count());
     auto *page=new QWidget(remoteMusic);auto *stack=new QVBoxLayout(page);stack->setContentsMargins(0,0,0,0);stack->setSpacing(12);

@@ -3,6 +3,55 @@ auto manageCard=[](QWidget *page,QString title){
     auto *stack=StudioMusic::card(qobject_cast<QVBoxLayout *>(page->layout()),page);
     stack->addWidget(StudioMusic::label(title,"MusicHead",page));return stack;
 };
+// Nexus: a separate channel switch and counters. Setting remains available on older clients.
+auto *nexusPage=musicPages.at(5);
+auto *nexusHead=manageCard(nexusPage,QStringLiteral("SoundGuard Nexus"));
+auto *nexusBadge=StudioMusic::label(QStringLiteral("Нет данных"),"MusicBadge",nexusPage);
+nexusHead->addWidget(nexusBadge,0,Qt::AlignLeft);
+auto *nexusToggle=StudioMusic::button(QStringLiteral("Включить защиту"),"main",nexusPage);
+nexusToggle->setObjectName("StudioNexusToggle");
+nexusHead->addWidget(nexusToggle);
+nexusHead->addWidget(StudioMusic::label(QStringLiteral("Действует только на этот канал. Личные запреты сохраняются при отключении."),"MusicMuted",nexusPage,true));
+auto *nexusStats=manageCard(nexusPage,QStringLiteral("Заказы на канале"));
+auto *nexusTotal=StudioMusic::label(QStringLiteral("—"),"MusicTitle",nexusPage,true);
+nexusStats->addWidget(nexusTotal);
+auto *nexusBreakdown=StudioMusic::label(QString(),"MusicMuted",nexusPage,true);
+nexusStats->addWidget(nexusBreakdown);
+auto *nexusData=manageCard(nexusPage,QStringLiteral("Каталог"));
+auto *nexusCatalog=StudioMusic::label(QString(),"MusicValue",nexusPage,true);
+auto *nexusTime=StudioMusic::label(QString(),"MusicMuted",nexusPage,true);
+nexusData->addWidget(nexusCatalog);
+nexusData->addWidget(nexusTime);
+nexusData->addWidget(StudioMusic::label(QStringLiteral("Проверка обновлений каждые 30 минут. У YouTube и VK проверяются ID и метаданные, у Яндекс Музыки также доступный текст."),"MusicMuted",nexusPage,true));
+auto showNexus=[=](const QJsonObject &info){
+    const bool ready=info.value("enabled").isBool(),on=info.value("enabled").toBool();
+    nexusToggle->setEnabled(ready);
+    nexusToggle->setProperty("activeNexus",on);
+    nexusToggle->setText(on?QStringLiteral("Отключить защиту"):QStringLiteral("Включить защиту"));
+    StudioMusic::look(nexusBadge,"quiet",!on);
+    nexusBadge->setText(!ready?QStringLiteral("Нет данных"):on?QStringLiteral("Защита включена"):QStringLiteral("Защита отключена"));
+    if(!ready){
+        nexusTotal->setText(QStringLiteral("—"));nexusBreakdown->clear();nexusTime->clear();
+        nexusCatalog->setText(QStringLiteral("Подключите сервер KR4V3R Music с поддержкой Nexus в настройках музыки."));return;
+    }
+    const auto blocked=info.value("blocked").toInteger(),review=info.value("review").toInteger();
+    nexusTotal->setText(QStringLiteral("Отклонено: %1").arg(blocked+review));
+    nexusBreakdown->setText(QStringLiteral("Запрещённые треки — %1   ·   Требуют проверки — %2").arg(blocked).arg(review));
+    nexusCatalog->setText(QStringLiteral("Записей — %1   ·   Слов — %2   ·   Решений сети — %3").arg(info.value("keys").toInt()).arg(info.value("terms").toInt()).arg(info.value("approved").toInt()));
+    const auto stamp=info.value("checked").toInteger();
+    const auto date=stamp>0?QDateTime::fromMSecsSinceEpoch(stamp).toString("dd.MM.yyyy HH:mm"):QStringLiteral("пока не было");
+    const auto source=info.value("source").toString();
+    const auto origin=source=="github"?QStringLiteral("GitHub"):source=="cache"?QStringLiteral("Сохранённая копия"):QStringLiteral("Встроенная база");
+    nexusTime->setText(origin+QStringLiteral(" · Последняя успешная проверка — ")+date+
+        (info.value("error").toBool()?QStringLiteral("\nОбновление не удалось. Действует последняя рабочая база."):QString()));
+};
+showNexus({});
+connect(nexusToggle,&QPushButton::clicked,remoteMusic,[=](){
+    const bool active=nexusToggle->property("activeNexus").toBool();
+    if(active && QMessageBox::question(nexusPage,QStringLiteral("Антибан"),QStringLiteral("Отключить общую защиту этого канала?"),QMessageBox::Yes|QMessageBox::No,QMessageBox::No)!=QMessageBox::Yes)return;
+    submitMusic("configure",{{"settings",QJsonObject{{"nexusEnabled",!active}}}});
+});
+// End Nexus
 auto *historyList=StudioMusic::list(musicPages.at(2));historyList->setObjectName("StudioMusicHistory");
 manageCard(musicPages.at(2),QStringLiteral("Последние треки"))->addWidget(historyList);
 auto *likedList=StudioMusic::list(likedCard);likedList->setObjectName("StudioMusicLiked");
@@ -92,7 +141,7 @@ auto buildRules=[=](const QJsonArray &fields){
         const auto field=fields.at(i).toObject();
         const auto key=field.value("key").toString(),type=field.value("type").toString();
         // "place": the rule already has its own spot (background, bans). Unknown types wait for a newer Studio.
-        if(!plainKey.match(key).hasMatch()||field.contains("place")||ruleInputs->contains(key)||backgroundRules.contains(key))continue;
+        if(!plainKey.match(key).hasMatch()||key=="nexusEnabled"||field.contains("place")||ruleInputs->contains(key)||backgroundRules.contains(key))continue;
         QWidget *input=nullptr;
         if(type=="flag")input=new QCheckBox(rulesBody);
         else if(type=="number"){
@@ -189,15 +238,16 @@ auto *musicDetails=new QAction(remoteMusic);
 musicDetails->setObjectName("StudioMusicDetails");
 connect(musicDetails,&QAction::triggered,remoteMusic,[=](){
     const auto state=QJsonDocument::fromJson(musicDetails->data().toByteArray()).object();
-    if(state.contains("error"))return;
+    if(state.contains("error")){showNexus({});return;}
     if(state.value("api").toInt()<2){
-        manageEnabled(false);showActions({});
+        showNexus({});manageEnabled(false);showActions({});
         for(auto *box:backgroundRules)box->setEnabled(false);
         startTitle->setText(QStringLiteral("Музыкальный сервер не поддерживает управление из Studio. Обновите его."));return;
     }
     showActions(state.value("actions").toArray());
     const auto details=state.value("details").toObject();
     if(details.isEmpty())return;
+    showNexus(details.value("nexus").toObject());
     manageEnabled(true);
     auto rows=[musicViewer](const QJsonArray &source,const char *key){
         QList<StudioMusic::Row> out;
@@ -249,4 +299,4 @@ connect(musicDetails,&QAction::triggered,remoteMusic,[=](){
         if((rebuilt&&it.key()!="blacklist")||!before.contains(it.key())||before.value(it.key())!=value)showRule(it.key(),it.value(),value);
     }
 });
-for(int i=1;i<5;++i)qobject_cast<QVBoxLayout *>(musicPages.at(i)->layout())->addStretch(1);
+for(int i=1;i<musicPages.size();++i)qobject_cast<QVBoxLayout *>(musicPages.at(i)->layout())->addStretch(1);
