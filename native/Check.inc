@@ -496,7 +496,7 @@ if(qEnvironmentVariable("KR4V3R_UI_CHECK")=="1"){
                 GetDIBits(to,map,0,h,out.bits(),&info,DIB_RGB_COLORS);DeleteObject(map);DeleteDC(to);ReleaseDC(nullptr,from);return out;
             };
             QTimer::singleShot(900,one,[one,cfg,grab,bound]{
-                const auto window=reinterpret_cast<HWND>(one->winId());RECT place{};GetWindowRect(window,&place);
+                const auto window=one->pane.handle();RECT place{};GetWindowRect(window,&place);
                 const auto style=GetWindowLongPtrW(window,GWL_EXSTYLE);
                 const bool top=style&WS_EX_TOPMOST,through=(style&WS_EX_TRANSPARENT)&&(style&WS_EX_LAYERED),quiet=style&WS_EX_NOACTIVATE;
                 const POINT low{(place.left+place.right)/2,place.bottom-60};
@@ -504,13 +504,13 @@ if(qEnvironmentVariable("KR4V3R_UI_CHECK")=="1"){
                 const auto open=grab();open.save(QStringLiteral("studio-screen.png"));
                 auto next=cfg;next["private"]=true;one->setup(next);
                 QTimer::singleShot(900,one,[=]{
-                    const auto closed=grab();const bool secret=one->secret;one->hide();
+                    const auto closed=grab();const bool secret=one->secret;one->toggle();
                     QTimer::singleShot(900,one,[=]{
                         const auto bare=grab();
                         const QRect box=QRect(QPoint(place.left,place.top),QPoint(place.right-1,place.bottom-1)).intersected(bare.rect());
                         const auto differ=[&](const QImage &a){int n=0;for(int y=box.top();y<=box.bottom();++y)for(int x=box.left();x<=box.right();++x)n+=(a.pixel(x,y)&0xffffff)!=(bare.pixel(x,y)&0xffffff);return n;};
                         const int seen=differ(open),left=differ(closed);
-                        const bool good=bound&&top&&through&&quiet&&missed&&secret&&seen>5000&&left<seen/10;
+                        const bool good=bound&&top&&through&&quiet&&missed&&secret&&seen>5000&&left<seen/10&&seen<box.width()*box.height()*7/10;      // the rest is transparent
                         blog(good?LOG_INFO:LOG_WARNING,"Studio chat above games: key %d top %d through %d quiet %d missed %d secret %d pixels %d captured %d",int(bound),int(top),int(through),int(quiet),int(missed),int(secret),seen,left);
                         if(good)blog(LOG_INFO,"Studio chat above games verified");
                         QTimer::singleShot(0,qApp,[]{StudioChat::screenOn({});delete StudioChat::screen().data();});

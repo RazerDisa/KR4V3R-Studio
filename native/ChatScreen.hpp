@@ -6,6 +6,7 @@ class Screen final:public QWidget {
     QImage frame;
     QTimer tick;
     int seen=-1;
+    QPoint placed;
     qint64 raised=0;
     QSize drawn;
     bool counted=false;
@@ -14,6 +15,9 @@ class Screen final:public QWidget {
     QPushButton *done;
     static QString file(){return QCoreApplication::applicationDirPath()+"/../../config/studio-glass.ini";}
 public:
+#ifdef _WIN32
+    StudioPane::Pane pane;
+#endif
     QJsonObject cfg;
     bool editing=false,hidden=false,samples=false,secret=false;
     std::function<void(QString)> said;
@@ -51,32 +55,59 @@ public:
     }
     void setup(const QJsonObject &next){
         cfg=next;seen=-1;frame={};
-        if(!on()){editing=false;hidden=false;done->hide();tick.stop();hide();count(false);return;}
+        if(!on()){editing=false;hidden=false;done->hide();tick.stop();dim();count(false);return;}
         count(true);open();
     }
     void open(){
-        if(hidden&&!editing){tick.stop();hide();return;}
+        if(hidden&&!editing){tick.stop();dim();return;}
         const auto flags=Qt::Tool|Qt::FramelessWindowHint|Qt::WindowStaysOnTopHint|Qt::NoDropShadowWindowHint;
         const Qt::WindowFlags want=editing?Qt::WindowFlags(flags):flags|Qt::WindowTransparentForInput|Qt::WindowDoesNotAcceptFocus;
         if(windowFlags()!=want)setWindowFlags(want);
-        place();done->setVisible(editing);show();protect();
+        place();done->setVisible(editing);
+#ifdef _WIN32
+        // Recording and streaming of the whole monitor do not see it, otherwise the chat would be there twice.
+        const bool conceal=cfg.value("private").toBool(true);
+        if(!pane.protect(conceal))blog(LOG_WARNING,"Studio chat on screen: Windows cannot hide it from capture, error %lu",pane.error);
+        secret=pane.secret;
+        if(editing){pane.hide();show();}else hide();
+#else
+        show();
+#endif
         if(editing){activateWindow();setFocus();}
         seen=-1;tick.start();refresh();
     }
-    // Recording and streaming of the whole monitor do not see this window, otherwise the chat would be there twice.
-    void protect(){
+    // On Windows the chat itself is a Pane, see there why; this widget is only for moving it.
+    bool shown() const {
 #ifdef _WIN32
-        const auto window=reinterpret_cast<HWND>(winId());
-        const bool want=cfg.value("private").toBool(true);
-        const bool good=SetWindowDisplayAffinity(window,want?0x11:0);      // WDA_EXCLUDEFROMCAPTURE, Windows 10 2004
-        secret=want&&good;
-        if(want&&!good)blog(LOG_WARNING,"Studio chat on screen: Windows cannot hide it from capture, error %lu",GetLastError());
+        return pane.visible()||isVisible();
+#else
+        return isVisible();
 #endif
     }
-    void above(){
+    double ratio() const {
+        const auto *s=QGuiApplication::screenAt(geometry().center());
+        return s?s->devicePixelRatio():devicePixelRatioF();
+    }
+    void present(bool changed){
 #ifdef _WIN32
-        // Some games put themselves above everything again.
-        SetWindowPos(reinterpret_cast<HWND>(winId()),HWND_TOPMOST,0,0,0,0,SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE|SWP_NOOWNERZORDER);
+        if(editing){if(changed)update();return;}
+        if(frame.isNull()){pane.hide();return;}                       // an empty chat costs the game nothing
+        const auto *s=QGuiApplication::screenAt(geometry().center());
+        const QPoint base=s?s->geometry().topLeft():QPoint();
+        const QPoint at=base+(QPointF(pos()-base)*(s?s->devicePixelRatio():1.)).toPoint();
+        if(!changed&&at==placed&&pane.visible())return;
+        QImage page(frame.size(),QImage::Format_ARGB32_Premultiplied);page.fill(Qt::transparent);
+        QPainter p(&page);p.setOpacity(qBound(20,cfg.value("opacity").toInt(90),100)/100.);
+        p.drawImage(QRect(QPoint(),page.size()),frame);p.end();
+        placed=at;pane.show(at.x(),at.y(),page.width(),page.height(),page.constBits(),int(page.bytesPerLine()));
+#else
+        if(changed)update();
+#endif
+    }
+    void dim(){
+        hide();
+#ifdef _WIN32
+        pane.hide();
 #endif
     }
     void toggle(){if(!on()||editing)return;hidden=!hidden;open();}
@@ -92,10 +123,15 @@ public:
     }
     void refresh(){
         const auto now=QDateTime::currentMSecsSinceEpoch();
-        if(now-raised>2000&&!editing){raised=now;above();}
+        if(now-raised>2000&&!editing){
+            raised=now;
+#ifdef _WIN32
+            pane.above();present(false);                    // the game may have changed the resolution of the monitor
+#endif
+        }
         auto &data=buffer();
         QList<Message> rows;QJsonObject look;QHash<QString,QImage> pictures;
-        const double ratio=devicePixelRatioF();const QSize area=(QSizeF(size())*ratio).toSize();
+        const double scale=ratio();const QSize area=(QSizeF(size())*scale).toSize();
         {
             QMutexLocker lock(&data.guard);
             if(seen==data.revision&&drawn==area&&(!paper.expiry||now<paper.expiry))return;
@@ -104,18 +140,18 @@ public:
         drawn=area;
         if(samples||(editing&&rows.isEmpty()))rows=examples();
         // The look is the one of the stream, the rest belongs to this window. Letters are as large as Windows is scaled.
-        look["fontSize"]=qRound(qBound(40,cfg.value("fontSize").toInt(100),175)*ratio);
+        look["fontSize"]=qRound(qBound(40,cfg.value("fontSize").toInt(100),175)*scale);
         look["lifetime"]=editing||samples?0:qBound(0,cfg.value("lifetime").toInt(30),3600);
         look["maxMessages"]=qBound(0,cfg.value("maxMessages").toInt(8),100);
         auto next=paper.compose(rows,look,pictures,StudioTheme::library().find(look.value("theme").toString()),area.width(),area.height(),now);
-        if(next.isNull()&&frame.isNull()&&!editing)return;
-        frame=next;frame.setDevicePixelRatio(ratio);update();
+        if(next.isNull()&&frame.isNull()&&!editing){present(false);return;}
+        frame=next;present(true);
     }
     void paintEvent(QPaintEvent *) override {
         QPainter p(this);p.setCompositionMode(QPainter::CompositionMode_Source);p.fillRect(rect(),editing?QColor(10,16,24,130):QColor(0,0,0,0));
         p.setCompositionMode(QPainter::CompositionMode_SourceOver);
         p.setOpacity(qBound(20,cfg.value("opacity").toInt(90),100)/100.);
-        if(!frame.isNull())p.drawImage(0,0,frame);
+        if(!frame.isNull())p.drawImage(rect(),frame);
         if(!editing)return;
         p.setOpacity(1);p.setRenderHint(QPainter::Antialiasing);
         p.setPen(QPen(QColor("#4cecc8"),2,Qt::DashLine));p.setBrush(Qt::NoBrush);p.drawRoundedRect(QRectF(rect()).adjusted(2,2,-2,-2),8,8);
@@ -163,7 +199,7 @@ static bool screenOn(const QJsonObject &cfg){
         if(!cfg.value("on").toBool()){StudioEngine::keys().clear(Screen::key,Screen::key+1);return true;}
         one=new Screen;
         QObject::connect(qApp,&QCoreApplication::aboutToQuit,one,[]{delete screen().data();});
-        QObject::connect(qApp,&QGuiApplication::screenRemoved,one,[](QScreen *){QTimer::singleShot(500,screen(),[]{if(screen()&&screen()->isVisible()&&!screen()->editing)screen()->place();});});
+        QObject::connect(qApp,&QGuiApplication::screenRemoved,one,[](QScreen *){QTimer::singleShot(500,screen(),[]{if(screen()&&screen()->on()&&!screen()->editing)screen()->open();});});
     }
     one->setup(cfg);
     return StudioEngine::keys().bind(Screen::key,cfg.value("on").toBool()?shortcut(cfg.value("key").toString()):QString(),[]{if(screen())screen()->toggle();});

@@ -86,6 +86,11 @@ jobs:
           submodules: recursive
           fetch-depth: 0
           persist-credentials: false
+      # The window of the chat above games: transparent, clicks go through, hidden from capture
+      - shell: cmd
+        run: |
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvars64.bat"
+          cl /nologo /EHsc /std:c++17 /W4 tests\pane.cpp && pane.exe
       - run: python native/apply.py upstream
       - run: cmake --preset windows-x64 -DENABLE_WHATSNEW=OFF -DENABLE_UPDATER=OFF -DENABLE_VIRTUALCAM=OFF
         working-directory: upstream
