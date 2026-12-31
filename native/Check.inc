@@ -480,6 +480,44 @@ if(qEnvironmentVariable("KR4V3R_UI_CHECK")=="1"){
             });
             look->start();
         });
+        // The chat above games: on top, clicks go through it, and a capture of the monitor does not see it.
+        QTimer::singleShot(25000,this,[this](){
+            const QJsonObject cfg{{"on",true},{"private",false},{"opacity",100},{"w",420},{"h",420},{"key","Ctrl+Alt+F22"}};
+            const bool bound=StudioChat::screenOn(cfg);
+            auto *one=StudioChat::screen().data();
+            if(!one){blog(LOG_WARNING,"Studio chat above games: no window");return;}
+            one->samples=true;one->setup(cfg);
+            const auto grab=[]{
+                const int w=GetSystemMetrics(SM_CXSCREEN),h=GetSystemMetrics(SM_CYSCREEN);
+                QImage out(w,h,QImage::Format_RGB32);out.fill(Qt::black);
+                HDC from=GetDC(nullptr),to=CreateCompatibleDC(from);HBITMAP map=CreateCompatibleBitmap(from,w,h);const auto old=SelectObject(to,map);
+                BitBlt(to,0,0,w,h,from,0,0,SRCCOPY|CAPTUREBLT);SelectObject(to,old);
+                BITMAPINFO info{};info.bmiHeader.biSize=sizeof(BITMAPINFOHEADER);info.bmiHeader.biWidth=w;info.bmiHeader.biHeight=-h;info.bmiHeader.biPlanes=1;info.bmiHeader.biBitCount=32;
+                GetDIBits(to,map,0,h,out.bits(),&info,DIB_RGB_COLORS);DeleteObject(map);DeleteDC(to);ReleaseDC(nullptr,from);return out;
+            };
+            QTimer::singleShot(900,one,[one,cfg,grab,bound]{
+                const auto window=reinterpret_cast<HWND>(one->winId());RECT place{};GetWindowRect(window,&place);
+                const auto style=GetWindowLongPtrW(window,GWL_EXSTYLE);
+                const bool top=style&WS_EX_TOPMOST,through=(style&WS_EX_TRANSPARENT)&&(style&WS_EX_LAYERED),quiet=style&WS_EX_NOACTIVATE;
+                const POINT low{(place.left+place.right)/2,place.bottom-60};
+                const bool missed=WindowFromPoint(low)!=window&&GetForegroundWindow()!=window;
+                const auto open=grab();open.save(QStringLiteral("studio-screen.png"));
+                auto next=cfg;next["private"]=true;one->setup(next);
+                QTimer::singleShot(900,one,[=]{
+                    const auto closed=grab();const bool secret=one->secret;one->hide();
+                    QTimer::singleShot(900,one,[=]{
+                        const auto bare=grab();
+                        const QRect box=QRect(QPoint(place.left,place.top),QPoint(place.right-1,place.bottom-1)).intersected(bare.rect());
+                        const auto differ=[&](const QImage &a){int n=0;for(int y=box.top();y<=box.bottom();++y)for(int x=box.left();x<=box.right();++x)n+=(a.pixel(x,y)&0xffffff)!=(bare.pixel(x,y)&0xffffff);return n;};
+                        const int seen=differ(open),left=differ(closed);
+                        const bool good=bound&&top&&through&&quiet&&missed&&secret&&seen>5000&&left<seen/10;
+                        blog(good?LOG_INFO:LOG_WARNING,"Studio chat above games: key %d top %d through %d quiet %d missed %d secret %d pixels %d captured %d",int(bound),int(top),int(through),int(quiet),int(missed),int(secret),seen,left);
+                        if(good)blog(LOG_INFO,"Studio chat above games verified");
+                        QTimer::singleShot(0,qApp,[]{StudioChat::screenOn({});delete StudioChat::screen().data();});
+                    });
+                });
+            });
+        });
         QTimer::singleShot(33600,this,[this,openStudioDock,pageHost,webStack,homeKey](){
             openStudioDock(QStringLiteral("Stream Panel TTS"),QStringLiteral("http://127.0.0.1:3000/tts/"));
             const auto idx=extraBrowserDockNames.indexOf(QStringLiteral("Stream Panel TTS"));

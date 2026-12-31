@@ -149,6 +149,21 @@ QWidget#ControlSurface QCheckBox::indicator:checked{border-color:#4cecc8;backgro
         if(!StudioEngine::standalone()&&key!="glass"&&(!worker->property("ready").toBool()||worker->state()!=QProcess::Running)){
             status->setText(QStringLiteral("Сервис остановлен. Откройте раздел снова."));return;
         }
+        if(key=="glass"&&op=="screenPlace"){
+            auto &one=StudioChat::screen();
+            if(!one||!one->on()){status->setText(QStringLiteral("Сначала включите чат поверх игры и нажмите «Сохранить»"));return;}
+            one->said=[text=QPointer<QLabel>(status)](QString words){if(text)text->setText(words);};
+            one->edit(true);return;
+        }
+        if(key=="glass"&&op=="screenSave"){
+            auto now=StudioChat::Screen::load();                       // the place stays
+            for(auto it=fields.begin();it!=fields.end();++it)now[it.key()]=it.value();
+            if(!StudioChat::Screen::store(now)){status->setText(QStringLiteral("Ошибка записи настроек чата"));return;}
+            const bool free=StudioChat::screenOn(now);
+            status->setText(!now.value("on").toBool()?QStringLiteral("Чат поверх игры выключен"):!free?QStringLiteral("Чат включён, но эта клавиша занята другой программой или записана неверно. Пример: Ctrl+Alt+C"):
+                now.value("private").toBool()&&!StudioChat::screen()->secret?QStringLiteral("Чат включён, но эта версия Windows не умеет прятать его от захвата экрана"):QStringLiteral("Чат поверх игры включён. Игра должна работать в окне без рамки"));
+            return;
+        }
         if(key=="glass"&&op=="themes"){
             for(auto *open:QApplication::topLevelWidgets())if(open->objectName()=="StudioThemes"&&open->isVisible()){open->raise();open->activateWindow();return;}
             auto *editor=new StudioTheme::Editor(scroll->window());editor->setAttribute(Qt::WA_DeleteOnClose);
@@ -224,7 +239,9 @@ QWidget#ControlSurface QCheckBox::indicator:checked{border-color:#4cecc8;backgro
             field("showAvatars",QStringLiteral("Аватарки Twitch через IVR"),true);
             field("showEmotes",QStringLiteral("Эмоуты Twitch, 7TV, BTTV и FFZ"),true);
             field("showTime",QStringLiteral("Время сообщения"),false);
-            field("hideBots",QStringLiteral("Скрывать известных ботов"),true);
+            field("hideBots",QStringLiteral("Скрывать ботов"),true);
+            field("bots",QStringLiteral("Мои боты (ники через запятую)"),QString());
+            field("hideProjects",QStringLiteral("Скрывать ответы KR4V3R Music и фамильяров"),true);
             url.setQuery(query);
             if(!op.isEmpty()){
                 if(!QRegularExpression("^[a-z0-9_]{1,25}$").match(saved.value("channel").toString()).hasMatch()){
@@ -254,7 +271,16 @@ QWidget#ControlSurface QCheckBox::indicator:checked{border-color:#4cecc8;backgro
             QJsonArray actions{QJsonObject{{"key","save"},{"label",QStringLiteral("Сохранить")}},QJsonObject{{"key","add"},{"label",QStringLiteral("На сцены • нативный чат…")}},QJsonObject{{"key","web"},{"label",QStringLiteral("На сцены • веб-версия…")}}};
             QJsonObject card{{"title",QStringLiteral("KR4V3R Chat • Общие настройки канала. Настройки применяются ко всем сценам.")},{"fields",rows},{"actions",actions}};
             QJsonObject own{{"title",QStringLiteral("Своя тема чата")},{"text",QStringLiteral("Соберите оформление мышкой, добавьте свои картинки, обменяйтесь темой с другим стримером или попросите ChatGPT сделать её по описанию. Свои темы отмечены звёздочкой ★ в списке «Тема» и работают в нативном чате.")},{"actions",QJsonArray{QJsonObject{{"key","themes"},{"label",QStringLiteral("Открыть редактор тем…")}}}}};
-            receive->setData(QJsonDocument(QJsonObject{{"cards",QJsonArray{card,own}}}).toJson(QJsonDocument::Compact));
+            const auto view=StudioChat::Screen::load();
+            const auto row=[&](QString k,QString label,QJsonValue def,int low=0,int high=0){
+                auto val=view.value(k);if(val.type()!=def.type())val=def;if(val.isDouble())val=qBound(low,val.toInt(),high);
+                return QJsonObject{{"key",k},{"label",label},{"value",val},{"min",low},{"max",high}};
+            };
+            QJsonObject game{{"id","screen"},{"title",QStringLiteral("Чат поверх игры")},{"text",QStringLiteral("Чат виден на вашем экране поверх игры и других программ, клики проходят сквозь него. Тема и фильтры те же, что у чата на стриме. Игра должна работать в режиме «Без рамки» или «В окне», поверх полного экрана Windows его не покажет.")},
+                {"fields",QJsonArray{row("on",QStringLiteral("Включить"),false),row("private",QStringLiteral("Скрыть от записи и трансляции экрана"),true),row("opacity",QStringLiteral("Непрозрачность, %"),90,20,100),row("fontSize",QStringLiteral("Размер шрифта, %"),100,40,175),
+                    row("lifetime",QStringLiteral("Время показа, с (0 — постоянно)"),30,0,3600),row("maxMessages",QStringLiteral("Сообщений (0 — авто)"),8,0,100),row("key",QStringLiteral("Клавиша показа, например Ctrl+Alt+C"),QString())}},
+                {"actions",QJsonArray{QJsonObject{{"key","screenSave"},{"label",QStringLiteral("Сохранить")}},QJsonObject{{"key","screenPlace"},{"label",QStringLiteral("Настроить место мышкой…")}}}}};
+            receive->setData(QJsonDocument(QJsonObject{{"cards",QJsonArray{card,game,own}}}).toJson(QJsonDocument::Compact));
             QTimer::singleShot(0,receive,[receive](){receive->trigger();});
             return;
         }

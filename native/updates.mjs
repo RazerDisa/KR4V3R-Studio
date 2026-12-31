@@ -116,8 +116,8 @@ export async function check(root,mode,request=fetch){
   const current=choose(root,mode);
   const versions=[];
   for(const r of releases){
-    if(r.draft||!(r.tag_name==='v0.8.24'||/^modules-api3-r[1-9]\d{0,8}$/.test(r.tag_name)))continue;
-    const v=r.tag_name==='v0.8.24'?1:Number(r.tag_name.split('-r').pop());
+    if(r.draft||!(r.tag_name==='v0.8.25'||/^modules-api3-r[1-9]\d{0,8}$/.test(r.tag_name)))continue;
+    const v=r.tag_name==='v0.8.25'?1:Number(r.tag_name.split('-r').pop());
     const asset=r.assets.find(a=>a.name===filename(mode,v)&&a.state==='uploaded');
     if(asset&&v>current.v&&Number.isSafeInteger(asset.id)&&asset.size<=limit&&asset.digest)
       versions.push({v,asset});

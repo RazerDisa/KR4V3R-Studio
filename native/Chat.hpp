@@ -90,11 +90,10 @@ struct Buffer {
         if(cmd!="PRIVMSG"||body.isEmpty()||body.startsWith('!')||!tags.value("custom-reward-id").isEmpty())return;
         if(!tags.value("source-room-id").isEmpty()&&tags.value("source-room-id")!=tags.value("room-id"))return;
         const auto login=QString::fromUtf8(prefix.mid(1).split('!').first()).toLower();
-        static const QSet<QString> bots{"nightbot","streamelements","streamlabs","moobot","fossabot","wizebot","deepbot","phantombot","botisimo","coebot","ankhbot","vivbot","sery_bot","botrixoficial","kofistreambot","creatisbot","own3d","soundalerts","streamlootsbot","blerp","pokemoncommunitygame","frostytoolsdotcom","commanderroot","stay_hydrated_bot","songlistbot","buttsbot","dixperbot","pretzelrocks","tangiabot","supibot","streamstickers","playwithviewers","lolrankbot","tipeeestreambot","donationalerts","memealerts","electricallongboard","drapsnatt","lurxx","regressz","aliceydra","anotherttvviewer","streamholics","mixitupbot","firebot","botbear1110","potatbotat"};
-        if(prefs.value("hideBots").toBool(true)&&(bots.contains(login)||login.endsWith("bot")))return;
+        auto name=QString::fromUtf8(tags.value("display-name")).replace("\\s"," ");
+        if(skipped(login,name,body,prefs))return;
         const auto id=QString::fromUtf8(tags.value("id"));
         if(!id.isEmpty())for(const auto &m:messages)if(m.id==id)return;
-        auto name=QString::fromUtf8(tags.value("display-name")).replace("\\s"," ");
         roomId=QString::fromLatin1(tags.value("room-id"));
         messages.append(Message{id,QString::fromUtf8(tags.value("user-id")),login,name.isEmpty()?login:name.left(40),body,QDateTime::currentMSecsSinceEpoch(),twitchCodes(body,tags.value("emotes")),roleOf(tags.value("badges"))});
         while(messages.size()>100)messages.removeFirst();
@@ -107,6 +106,8 @@ static void settings(QJsonObject obj){
     QMutexLocker lock(&data.guard);
     if(data.prefs.value("channel")!=obj.value("channel")){data.messages.clear();data.images.clear();data.roomId.clear();}
     data.prefs=obj;++data.revision;
+    // A bot added to the list disappears at once, not only from the next message on.
+    data.messages.removeIf([&](const Message &m){return skipped(m.login,m.name,m.text,obj);});
 }
 class Artwork final:public QObject {
     QNetworkAccessManager net;
@@ -295,7 +296,7 @@ struct Paper {
         auto key=StudioClover::theme(cfg.value("theme").toString(),cfg.value("channel").toString());
         const bool clover=!theme&&key=="clover";
         // A narrow chat makes large letters smaller, otherwise no word would fit.
-        const double em=qMin(16*qBound(40,cfg.value("fontSize").toInt(100),175)/100.,wide/15.);
+        const double em=qMin(16*qBound(40,cfg.value("fontSize").toInt(100),700)/100.,wide/15.);
         if(theme)key=theme->id+"@"+QString::number(theme->edition);
         else if(!clover)key=QString::fromLatin1(StudioChatArt::look(key)->key);
         const double unit=em/24;                    // of the drawing of the other looks
