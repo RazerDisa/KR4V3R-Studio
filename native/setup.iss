@@ -2,13 +2,13 @@
 #ifdef NativeOnly
 AppId=KR4V3RStudioNative
 AppName=KR4V3R Studio Native
-AppVersion=0.8.21
+AppVersion=0.8.22
 SetupIconFile=branding\KR4V3R-Studio.ico
 DefaultDirName={localappdata}\Programs\KR4V3R-Studio-Native
 #else
 AppId=KR4V3RStudio
 AppName=KR4V3R Studio
-AppVersion=0.8.21
+AppVersion=0.8.22
 SetupIconFile=branding\KR4V3R-Studio.ico
 DefaultDirName={localappdata}\Programs\KR4V3R-Studio
 #endif

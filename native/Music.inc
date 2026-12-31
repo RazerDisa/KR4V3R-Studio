@@ -231,13 +231,14 @@ auto setCover=[coverArt,coverNetwork](QString link){
 };
 // Two columns in the page, one in a narrow dock.
 auto *sceneKeys=new QGridLayout;
-auto fitMusic=[columns,coverArt,sceneKeys,musicLink,musicChannel](int width){
+auto fitMusic=[columns,coverArt,sceneKeys,musicLink,musicChannel,musicBrand](int width){
     const bool wide=width>=StudioLook::metric(820,890,790);
     const int side=width>=640?StudioLook::metric(168,200,116):width>=460?StudioLook::metric(116,130,92):78;
     columns->setSpacing(StudioLook::metric(12,16,8));
     columns->setDirection(wide?QBoxLayout::LeftToRight:QBoxLayout::TopToBottom);
     // The channel and the state of the connection give way to the choice of the service.
     musicLink->setMaximumWidth(width<520?14:QWIDGETSIZE_MAX);musicChannel->setMaximumWidth(width<520?0:QWIDGETSIZE_MAX);
+    musicBrand->setMaximumWidth(width<400?24:QWIDGETSIZE_MAX);
     if(const bool single=width<620;sceneKeys->count()==4&&sceneKeys->property("single")!=single){
         sceneKeys->setProperty("single",single);
         QList<QWidget *> keys;while(auto *item=sceneKeys->takeAt(0)){keys.append(item->widget());delete item;}
@@ -416,6 +417,8 @@ auto attachMusic=[=](QString host,QByteArray token){
     remoteMusic->setProperty("synced",false);
     remoteMusic->setProperty("host",host);
     remoteMusic->setProperty("stale",true);
+    // Counters of the previous server or channel must not stay on screen.
+    if(auto *details=remoteMusic->findChild<QAction *>("StudioMusicDetails")){details->setData(QByteArray("{\"forget\":true}"));details->trigger();}
     renderQueue({{"title",""},{"items",QJsonArray{}}});remoteMusic->setProperty("synced",false);
     musicLink->setText(token.isEmpty()?QStringLiteral("●  не подключено"):QStringLiteral("●  подключение"));StudioLook::style(musicLink,"");musicStatus->show();
     songSeek->setRange(0,0);songSeek->setEnabled(false);remoteMusic->setProperty("playing",false);

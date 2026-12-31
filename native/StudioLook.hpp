@@ -46,7 +46,9 @@ inline QString render(QString qss)
         {"#97a6b2","#a2adba","#b4b1d1","#a9b5b7"},
         {"#c3ced6","#c6d0dc","#d4d0ee","#c7d1d1"},
         {"#66737e","#8493a3","#908cae","#859393"},
-        {"#1d252d","#1b2129","#242039","#1d2224"}
+        {"#1d252d","#1b2129","#242039","#1d2224"},
+        {"#1f4b43","#1c463f","#3a3160","#1d4139"},
+        {"#7fa79e","#7fa79e","#9b8fc6","#7fa79e"}
     };
     for(const auto &t:colors)
         qss.replace(QLatin1String(t.base),QLatin1String(aurora?t.aurora:minimal?t.minimal:t.carbon));

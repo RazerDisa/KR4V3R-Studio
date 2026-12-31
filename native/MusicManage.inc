@@ -3,15 +3,18 @@ auto manageCard=[](QWidget *page,QString title){
     auto *stack=StudioMusic::card(qobject_cast<QVBoxLayout *>(page->layout()),page);
     stack->addWidget(StudioMusic::label(title,"MusicHead",page));return stack;
 };
-// Nexus: a separate channel switch and counters. Setting remains available on older clients.
+// Nexus: a separate channel switch and counters. The protection itself lives on the server;
+// older Studio versions show the same switch among the rules.
 auto *nexusPage=musicPages.at(5);
 auto *nexusHead=manageCard(nexusPage,QStringLiteral("SoundGuard Nexus"));
 auto *nexusBadge=StudioMusic::label(QStringLiteral("Нет данных"),"MusicBadge",nexusPage);
 nexusHead->addWidget(nexusBadge,0,Qt::AlignLeft);
 auto *nexusToggle=StudioMusic::button(QStringLiteral("Включить защиту"),"main",nexusPage);
 nexusToggle->setObjectName("StudioNexusToggle");
-nexusHead->addWidget(nexusToggle);
+nexusHead->addWidget(nexusToggle,0,Qt::AlignLeft);
 nexusHead->addWidget(StudioMusic::label(QStringLiteral("Действует только на этот канал. Личные запреты сохраняются при отключении."),"MusicMuted",nexusPage,true));
+auto *nexusAdvice=StudioMusic::label(QString(),"MusicValue",nexusPage,true);
+nexusHead->addWidget(nexusAdvice);
 auto *nexusStats=manageCard(nexusPage,QStringLiteral("Заказы на канале"));
 auto *nexusTotal=StudioMusic::label(QStringLiteral("—"),"MusicTitle",nexusPage,true);
 nexusStats->addWidget(nexusTotal);
@@ -23,17 +26,17 @@ auto *nexusTime=StudioMusic::label(QString(),"MusicMuted",nexusPage,true);
 nexusData->addWidget(nexusCatalog);
 nexusData->addWidget(nexusTime);
 nexusData->addWidget(StudioMusic::label(QStringLiteral("Проверка обновлений каждые 30 минут. У YouTube и VK проверяются ID и метаданные, у Яндекс Музыки также доступный текст."),"MusicMuted",nexusPage,true));
-auto showNexus=[=](const QJsonObject &info){
+// Without data the page says what to do instead of showing empty counters.
+auto showNexus=[=](const QJsonObject &info,const QString &advice=QString()){
     const bool ready=info.value("enabled").isBool(),on=info.value("enabled").toBool();
-    nexusToggle->setEnabled(ready);
+    for(auto *widget:QList<QWidget *>{nexusToggle,nexusStats->parentWidget(),nexusData->parentWidget()})widget->setVisible(ready);
+    nexusAdvice->setVisible(!ready);nexusAdvice->setText(advice);
+    StudioMusic::look(nexusToggle,"look",on?"plain":"main");
     nexusToggle->setProperty("activeNexus",on);
     nexusToggle->setText(on?QStringLiteral("Отключить защиту"):QStringLiteral("Включить защиту"));
     StudioMusic::look(nexusBadge,"quiet",!on);
     nexusBadge->setText(!ready?QStringLiteral("Нет данных"):on?QStringLiteral("Защита включена"):QStringLiteral("Защита отключена"));
-    if(!ready){
-        nexusTotal->setText(QStringLiteral("—"));nexusBreakdown->clear();nexusTime->clear();
-        nexusCatalog->setText(QStringLiteral("Подключите сервер KR4V3R Music с поддержкой Nexus в настройках музыки."));return;
-    }
+    if(!ready)return;
     const auto blocked=info.value("blocked").toInteger(),review=info.value("review").toInteger();
     nexusTotal->setText(QStringLiteral("Отклонено: %1").arg(blocked+review));
     nexusBreakdown->setText(QStringLiteral("Запрещённые треки — %1   ·   Требуют проверки — %2").arg(blocked).arg(review));
@@ -45,7 +48,8 @@ auto showNexus=[=](const QJsonObject &info){
     nexusTime->setText(origin+QStringLiteral(" · Последняя успешная проверка — ")+date+
         (info.value("error").toBool()?QStringLiteral("\nОбновление не удалось. Действует последняя рабочая база."):QString()));
 };
-showNexus({});
+const auto nexusConnect=QStringLiteral("Подключите сервер KR4V3R Music на вкладке «Настройки».");
+showNexus({},nexusConnect);
 connect(nexusToggle,&QPushButton::clicked,remoteMusic,[=](){
     const bool active=nexusToggle->property("activeNexus").toBool();
     if(active && QMessageBox::question(nexusPage,QStringLiteral("Антибан"),QStringLiteral("Отключить общую защиту этого канала?"),QMessageBox::Yes|QMessageBox::No,QMessageBox::No)!=QMessageBox::Yes)return;
@@ -238,16 +242,19 @@ auto *musicDetails=new QAction(remoteMusic);
 musicDetails->setObjectName("StudioMusicDetails");
 connect(musicDetails,&QAction::triggered,remoteMusic,[=](){
     const auto state=QJsonDocument::fromJson(musicDetails->data().toByteArray()).object();
-    if(state.contains("error")){showNexus({});return;}
+    if(state.contains("forget")){showNexus({},nexusConnect);return;}
+    // A rejected action or a lost connection keeps the last known numbers, like the other tabs do.
+    if(state.contains("error"))return;
+    const auto nexusOld=QStringLiteral("На вашем музыкальном сервере ещё нет Антибана. Обновите сервер KR4V3R Music, и вкладка заработает сама.");
     if(state.value("api").toInt()<2){
-        showNexus({});manageEnabled(false);showActions({});
+        showNexus({},nexusOld);manageEnabled(false);showActions({});
         for(auto *box:backgroundRules)box->setEnabled(false);
         startTitle->setText(QStringLiteral("Музыкальный сервер не поддерживает управление из Studio. Обновите его."));return;
     }
     showActions(state.value("actions").toArray());
     const auto details=state.value("details").toObject();
     if(details.isEmpty())return;
-    showNexus(details.value("nexus").toObject());
+    showNexus(details.value("nexus").toObject(),nexusOld);
     manageEnabled(true);
     auto rows=[musicViewer](const QJsonArray &source,const char *key){
         QList<StudioMusic::Row> out;
