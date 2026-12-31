@@ -242,6 +242,8 @@ QWidget#ControlSurface QCheckBox::indicator:checked{border-color:#4cecc8;backgro
             field("hideBots",QStringLiteral("Скрывать ботов"),true);
             field("bots",QStringLiteral("Мои боты (ники через запятую)"),QString());
             field("hideProjects",QStringLiteral("Скрывать ответы KR4V3R Music и фамильяров"),true);
+            // The web version has the same list under another name.
+            if(saved.value("hideBots").toBool())query.addQueryItem("ignoredUsers",QStringList(StudioChat::ownBots(saved.value("bots").toString()).values()).join(','));
             url.setQuery(query);
             if(!op.isEmpty()){
                 if(!QRegularExpression("^[a-z0-9_]{1,25}$").match(saved.value("channel").toString()).hasMatch()){
