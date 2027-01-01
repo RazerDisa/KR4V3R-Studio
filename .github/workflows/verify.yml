@@ -288,7 +288,7 @@ jobs:
               $p.Refresh()
               if ($p.HasExited) {throw 'Native-only process ended unexpectedly'}
               $log = Get-ChildItem "$app/config/obs-studio/logs" -Filter '*.txt' | Where-Object LastWriteTime -ge $start | Sort-Object LastWriteTime | Select-Object -Last 1
-              if ($log -and (Select-String -Path $log.FullName -SimpleMatch 'Studio native-only startup verified') -and (Select-String -Path $log.FullName -SimpleMatch 'Studio own alert theme')) {break}
+              if ($log -and (Select-String -Path $log.FullName -SimpleMatch 'Studio native-only startup verified') -and (Select-String -Path $log.FullName -SimpleMatch 'Studio own alert theme') -and (Select-String -Path $log.FullName -SimpleMatch 'Studio music link:')) {break}
             }
             if (!$log) {throw 'Missing native-only startup log'}
             Get-Content $log.FullName -Tail 40
