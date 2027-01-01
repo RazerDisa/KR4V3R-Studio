@@ -60,6 +60,10 @@ class Routing final : public QWidget {
     QTimer tick,inventory;
     std::function<void()> save;
     std::function<void(QString,QString)> saveDevice;
+public:
+    std::function<bool(obs_source_t *)> first;              // its row goes to the top
+    std::function<QWidget *(obs_source_t *)> extra;         // more controls under the name
+private:
     const QStringList colors{"#4cecc8","#5aa9ff","#bd97f7"};
     void devices() {
         const char *id=nullptr;
@@ -120,6 +124,10 @@ class Routing final : public QWidget {
                 static_cast<QStringList *>(data)->append(QString::fromUtf8(obs_source_get_uuid(src)));
             return true;
         },&ids);
+        if(first)std::stable_partition(ids.begin(),ids.end(),[this](const QString &uid){
+            OBSSourceAutoRelease src=obs_get_source_by_uuid(uid.toUtf8().constData());
+            return src&&first(src);
+        });
         QStringList names;
         for (const auto &uid:ids) {
             OBSSourceAutoRelease src=obs_get_source_by_uuid(uid.toUtf8().constData());
@@ -164,7 +172,10 @@ class Routing final : public QWidget {
             const bool special=names.at(i).startsWith("KR4V3R Music")||names.at(i).contains("TTS")||names.at(i).contains(QStringLiteral("музык"),Qt::CaseInsensitive)||names.at(i).contains(QStringLiteral("алерт"),Qt::CaseInsensitive);
             StudioLook::style(name,special?"background:#1b423d;border:1px solid #4cecc8;color:#80f5da;padding:10px;border-radius:9px;font-weight:700;":"background:#151b22;padding:10px;border-radius:9px;font-weight:600;");
             StudioLook::style(name,name->property("studioOriginalQss").toString()+"font-size:16px;");
-            grid->addWidget(name,i+1,0);
+            if(auto *more=extra?extra(src):nullptr){
+                auto *column=new QWidget;auto *stack=new QVBoxLayout(column);stack->setContentsMargins(0,0,0,0);stack->setSpacing(6);
+                more->setMaximumWidth(228);stack->addWidget(name);stack->addWidget(more);grid->addWidget(column,i+1,0);
+            }else grid->addWidget(name,i+1,0);
             for(int bus=0;bus<3;++bus){
                 auto *cell=new QWidget;
                 cell->setObjectName("RouteCell");

@@ -194,6 +194,50 @@ if(qEnvironmentVariable("KR4V3R_UI_CHECK")=="1"){
         if(good)blog(LOG_INFO,"Studio looks verified");
     });
     if(qEnvironmentVariable("KR4V3R_NATIVE_ONLY")=="1"){
+        // The whole way on real sources: the hotkey of OBS, mute, the flag in the settings, lowering by a real sound, the VOD track.
+        QTimer::singleShot(16000,this,[](){
+            auto *link=StudioMusicLink::engine().data();
+            auto *held=new QList<OBSSource>;
+            {
+                OBSSourceAutoRelease music=obs_source_create("kr4v3r_library","KR4V3R Music Player",nullptr,nullptr);
+                OBSDataAutoRelease cfg=obs_data_create();
+                obs_data_set_string(cfg,"local_file",StudioEngine::automation().director.chimeFile.toUtf8().constData());obs_data_set_bool(cfg,"looping",true);obs_data_set_bool(cfg,"restart_on_activate",false);
+                OBSSourceAutoRelease voice=obs_source_create("ffmpeg_source","Test voice",cfg,nullptr);
+                held->append(OBSSource(music));held->append(OBSSource(voice));
+            }
+            obs_source_t *music=held->at(0),*voice=held->at(1);
+            if(!link||!music||!voice){blog(LOG_WARNING,"Studio music link: no sources");delete held;return;}
+            struct Key {obs_hotkey_id id=OBS_INVALID_HOTKEY_ID;} key;
+            obs_enum_hotkeys([](void *ctx,obs_hotkey_id id,obs_hotkey_t *one){
+                if(QByteArray(obs_hotkey_get_name(one))!="KR4V3R.MusicStop")return true;
+                static_cast<Key *>(ctx)->id=id;return false;
+            },&key);
+            if(key.id!=OBS_INVALID_HOTKEY_ID)obs_hotkey_trigger_routed_callback(key.id,true);
+            const bool silent=obs_source_muted(music)&&!obs_source_muted(voice)&&link->stop.on&&link->prefs->value("stop/on").toBool();
+            link->resume();
+            const bool back=!obs_source_muted(music)&&!link->stop.on&&!link->prefs->contains("stop/on");
+            obs_source_set_audio_mixers(music,0b1011);
+            const auto track=link->vodTrack;link->vodTrack=[](){return 2;};
+            link->setVod(true);const bool out=obs_source_get_audio_mixers(music)==0b1001;
+            link->setVod(false);const bool in=obs_source_get_audio_mixers(music)==0b1011;
+            link->vodTrack=track;
+            const auto own="duckSources/"+QString::fromUtf8(obs_source_get_uuid(voice));
+            const bool was=link->ducking;
+            link->prefs->setValue(own,true);link->ducking=true;link->listen=0;link->look=0;
+            obs_source_inc_active(voice);
+            QTimer::singleShot(2500,link,[=](){
+                const bool low=link->low&&link->duck.now<.5&&link->heard.contains("Test voice");
+                obs_source_dec_active(voice);link->ducking=was;link->prefs->remove(own);link->listen=0;
+                QTimer::singleShot(500,link,[=](){
+                    const bool full=!link->lowered;
+                    const bool good=silent&&back&&out&&in&&low&&full;
+                    blog(good?LOG_INFO:LOG_WARNING,"Studio music link: key %d silent %d back %d track out %d in %d lowered %d full %d",int(key.id!=OBS_INVALID_HOTKEY_ID),int(silent),int(back),int(out),int(in),int(low),int(full));
+                    if(good)blog(LOG_INFO,"Studio music emergency stop verified");
+                    for(const auto &one:*held)obs_source_remove(one);
+                    delete held;
+                });
+            });
+        });
         {
             // A real media source decodes the chime; its sound has to come out of the alert source.
             auto *alertTest=new OBSSource;

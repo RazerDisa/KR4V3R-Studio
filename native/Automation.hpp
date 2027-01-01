@@ -903,6 +903,11 @@ static QString savedStep(QJsonObject a,bool execute)
         if(!m.isEmpty()&&m!="start"&&m!="stop"&&m!="toggle")return QStringLiteral("Неизвестный режим • ")+m;
         return run(QByteArray(m=="start"?"Start":m=="stop"?"Stop":"Toggle")+(t=="stream"?"Stream":"Record"));
     }
+    if(t=="music"){
+        if(op!="stop"&&op!="resume")return invalid();
+        if(!execute)return {};
+        return StudioMusicLink::command()?StudioMusicLink::command()(op):QStringLiteral("Раздел музыки ещё не открыт");
+    }
     if(t=="replay")return run(m=="toggle"?"ToggleReplayBuffer":"SaveReplayBuffer");
     if(t=="vcam")return run("ToggleVirtualCam");
     return QStringLiteral("Недоступный шаг • ")+t;
@@ -998,6 +1003,16 @@ static int macroLit(const QJsonObject &item){
     return -1;
 }
 // Ready buttons of Stream Panel. Names of scenes and sources are guessed from the current collection.
+// The emergency stop must not wait for another button, a question or an open window.
+static bool musicStop(const QString &id){
+    for(const auto row:savedRows())if(!id.isEmpty()&&row.toObject().value("id").toString()==id)
+        for(const auto step:row.toObject().value("actions").toArray())
+            if(step.toObject().value("type")=="music"&&step.toObject().value("op")=="stop"){
+                if(StudioMusicLink::command())StudioMusicLink::command()("stop");
+                return row.toObject().value("actions").toArray().size()==1;
+            }
+    return false;
+}
 static QJsonArray macroTemplates(){
     struct Lists {QStringList sound,texts,all;} lists;
     obs_enum_sources([](void *ctx,obs_source_t *src){
@@ -1025,6 +1040,7 @@ static QJsonArray macroTemplates(){
     auto sound=[](const QString &input,const char *mode){return QJsonObject{{"type","mute"},{"input",input},{"mode",mode}};};
     const QJsonObject wait{{"type","delay"},{"ms",15000}};
     add("🎙️","Микрофон","#065f46",{sound(mic,"toggle")},"#b91c1c");
+    add("⛔","Стоп музыка","#b91c1c",{QJsonObject{{"type","music"},{"op","stop"}}});
     add("🔈","Звук ПК","#155e75",{sound(desk,"toggle")},"#b91c1c");
     add("🎬","Начало стрима","#6d28d9",{scene(QStringLiteral("начал|старт|start|intro|скоро")),QJsonObject{{"type","stream"},{"mode","start"}},wait,say("Стрим начался! Всем привет 👋")},"",true,"streaming");
     add("☕","Перерыв","#b45309",{scene(QStringLiteral("перерыв|break|brb|отош")),sound(mic,"mute"),say("Небольшой перерыв, скоро вернусь!")});
@@ -1094,9 +1110,9 @@ static QString editSteps(QLabel *status,QJsonObject item,bool restore){
             QObject::connect(btn,&QPushButton::clicked,&dlg,fn);
         };
         auto edit=[&](int row){
-            const QStringList commands{"scene","preview","transition","source","mute","volume","filter","text","counter","media","stream","record","replay","vcam","hotkey","delay","moment","clip","timer","goal","tts","chat","marker","title","ad","shoutout","announce","chatMode","clearChat","reward"};
-            const QStringList labels{QStringLiteral("Сцена"),QStringLiteral("Предпросмотр"),QStringLiteral("Переход"),QStringLiteral("Источник"),QStringLiteral("Микрофон"),QStringLiteral("Громкость"),QStringLiteral("Фильтр"),QStringLiteral("Текст"),QStringLiteral("Счётчик"),QStringLiteral("Медиа"),QStringLiteral("Эфир"),QStringLiteral("Запись"),QStringLiteral("Повтор"),QStringLiteral("Виртуальная камера"),QStringLiteral("Клавиша OBS"),QStringLiteral("Задержка"),QStringLiteral("Момент"),QStringLiteral("Клип"),QStringLiteral("Таймер"),QStringLiteral("Цель"),QStringLiteral("Озвучка"),QStringLiteral("Чат"),QStringLiteral("Маркер"),QStringLiteral("Заголовок"),QStringLiteral("Реклама"),QStringLiteral("Шаут-аут"),QStringLiteral("Объявление"),QStringLiteral("Режим чата"),QStringLiteral("Очистка чата"),QStringLiteral("Награда")};
-            const QStringList args{"scene","scene","","scene source mode","input mode","input db","source filter mode","input text","input step","input action","mode","mode","mode","","hotkey","ms","text marker replay","text duration","name op minutes","name op step value","op text voice volume","text","text","text","length","login","text color","mode op seconds minutes","","reward op"};
+            const QStringList commands{"scene","preview","transition","source","mute","volume","filter","text","counter","media","stream","record","replay","vcam","hotkey","delay","moment","clip","timer","goal","tts","chat","marker","title","ad","shoutout","announce","chatMode","clearChat","reward","music"};
+            const QStringList labels{QStringLiteral("Сцена"),QStringLiteral("Предпросмотр"),QStringLiteral("Переход"),QStringLiteral("Источник"),QStringLiteral("Микрофон"),QStringLiteral("Громкость"),QStringLiteral("Фильтр"),QStringLiteral("Текст"),QStringLiteral("Счётчик"),QStringLiteral("Медиа"),QStringLiteral("Эфир"),QStringLiteral("Запись"),QStringLiteral("Повтор"),QStringLiteral("Виртуальная камера"),QStringLiteral("Клавиша OBS"),QStringLiteral("Задержка"),QStringLiteral("Момент"),QStringLiteral("Клип"),QStringLiteral("Таймер"),QStringLiteral("Цель"),QStringLiteral("Озвучка"),QStringLiteral("Чат"),QStringLiteral("Маркер"),QStringLiteral("Заголовок"),QStringLiteral("Реклама"),QStringLiteral("Шаут-аут"),QStringLiteral("Объявление"),QStringLiteral("Режим чата"),QStringLiteral("Очистка чата"),QStringLiteral("Награда"),QStringLiteral("Музыка")};
+            const QStringList args{"scene","scene","","scene source mode","input mode","input db","source filter mode","input text","input step","input action","mode","mode","mode","","hotkey","ms","text marker replay","text duration","name op minutes","name op step value","op text voice volume","text","text","text","length","login","text color","mode op seconds minutes","","reward op","op"};
             auto step=row<rows.size()?rows.at(row).toObject():QJsonObject{};
             bool accepted=false;
             auto label=QInputDialog::getItem(&dlg,QStringLiteral("Действие"),QStringLiteral("Тип"),labels,qMax(0,int(commands.indexOf(step.value("type").toString()))),false,&accepted);
@@ -1107,7 +1123,7 @@ static QString editSteps(QLabel *status,QJsonObject item,bool restore){
             QDialog editor(&dlg);editor.setWindowTitle(label);
             auto *fields=new QFormLayout(&editor);
             const QMap<QString,QString> names{{"scene","Сцена"},{"input","Источник"},{"source","Источник"},{"name","Название"},{"ms","Миллисекунды"},{"db","дБ"},{"filter","Фильтр"},{"text","Текст"},{"duration","Секунд"},{"minutes","Минуты"},{"step","Шаг"},{"value","Значение"},{"mode","Режим"},{"op","Действие"},{"voice","Голос"},{"volume","Громкость"},{"reward","Награда"},{"length","Секунд"},{"login","Канал"},{"action","Команда"},{"hotkey","Клавиша OBS"},{"marker","Маркер"},{"replay","Повтор"},{"seconds","Секунды"},{"color","Цвет"}};
-            const QMap<QString,QString> presets{{"source.mode","toggle show hide"},{"mute.mode","toggle mute unmute"},{"filter.mode","toggle on off"},{"media.action","RESTART PLAY PAUSE STOP NEXT PREVIOUS"},{"stream.mode","toggle start stop"},{"record.mode","toggle start stop pause"},{"replay.mode","save toggle"},{"timer.op","start pause restart toggle reset adjust"},{"goal.op","add sub set reset"},{"tts.op","say togglePause pause resume skip clear volume enable disable toggleEnabled"},{"chatMode.mode","slow followers subs emote unique"},{"chatMode.op","toggle on off"},{"reward.op","toggle on off pause unpause togglePause"},{"moment.marker","yes no"},{"moment.replay","no yes"},{"announce.color","primary blue green orange purple"},{"ad.length","30 60 90 120 150 180"}};
+            const QMap<QString,QString> presets{{"source.mode","toggle show hide"},{"mute.mode","toggle mute unmute"},{"filter.mode","toggle on off"},{"media.action","RESTART PLAY PAUSE STOP NEXT PREVIOUS"},{"stream.mode","toggle start stop"},{"record.mode","toggle start stop pause"},{"replay.mode","save toggle"},{"timer.op","start pause restart toggle reset adjust"},{"goal.op","add sub set reset"},{"tts.op","say togglePause pause resume skip clear volume enable disable toggleEnabled"},{"chatMode.mode","slow followers subs emote unique"},{"chatMode.op","toggle on off"},{"reward.op","toggle on off pause unpause togglePause"},{"music.op","stop resume"},{"moment.marker","yes no"},{"moment.replay","no yes"},{"announce.color","primary blue green orange purple"},{"ad.length","30 60 90 120 150 180"}};
             for(auto key:args.at(idx).split(' ',Qt::SkipEmptyParts)){
                 auto choices=presets.value(type+"."+key).split(' ',Qt::SkipEmptyParts);
                 const bool editable=key=="scene"||key=="source"||key=="input"||key=="voice"||key=="name";
@@ -1294,7 +1310,7 @@ static QJsonObject savedDeck(QString op,QString id,QLabel *status,const QJsonObj
         if(const auto problem=loadDeck(in.readAll(),ask.clickedButton()==all,status,count);!problem.isEmpty())return fail(problem);
         rows=savedRows();notice=QStringLiteral("Кнопок загружено: %1").arg(count);
     }
-    if(op=="run"){
+    if(op=="run"&&!musicStop(id)){
         QJsonArray steps;
         bool confirmRun=false;
         for(auto row:rows)if(!id.isEmpty()&&row.toObject().value("id").toString()==id){steps=row.toObject().value("actions").toArray();confirmRun=row.toObject().value("confirm").toBool();break;}

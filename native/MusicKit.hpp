@@ -29,7 +29,8 @@ QWidget#StudioMusicBody QPushButton[look="like"]{color:#ff9ecb;}
 QWidget#StudioMusicBody QPushButton[look="like"][on="true"]{background:#56304a;border-color:#7e4168;}
 QWidget#StudioMusicBody QPushButton[look="danger"]{background:transparent;border-color:transparent;color:#ff7f8a;}
 QWidget#StudioMusicBody QPushButton[look="danger"]:hover{background:#3a2228;}
-QWidget#StudioMusicBody QDialog#MusicBan{background:#151b22;}
+QWidget#StudioMusicBody QDialog#MusicBan,QWidget#StudioMusicBody QDialog#MusicHunter{background:#151b22;}
+QWidget#StudioMusicBody QFrame#MusicHalt{background:#3a2228;border:1px solid #8f2f3a;border-radius:14px;}
 QWidget#StudioMusicBody QPushButton[look="ban"]{background:#8f2f3a;border-color:#8f2f3a;color:#ffffff;}
 QWidget#StudioMusicBody QPushButton[look="ban"]:hover{background:#ad3b48;}
 QWidget#StudioMusicBody QPushButton[look="tab"]{padding:9px 2px;background:transparent;border-color:transparent;color:#a9b7c2;}

@@ -101,7 +101,7 @@ auto *startLink=new QLineEdit(settingsPage);startLink->setMaxLength(500);startLi
 auto *startSave=StudioMusic::button(QStringLiteral("Сохранить трек"),"main",settingsPage);startRow->addWidget(startSave);
 connect(startSave,&QPushButton::clicked,remoteMusic,[=](){if(!startLink->text().trimmed().isEmpty()){submitMusic("startSet",{{"query",startLink->text().trimmed()}});startLink->clear();}});
 auto *startAuto=new QCheckBox(QStringLiteral("Включать в начале стрима"),settingsPage);
-auto *startMore=new QHBoxLayout;startCard->addLayout(startMore);startMore->addWidget(startAuto);startMore->addStretch();
+auto *startMore=new StudioMusic::Flow;startCard->addLayout(startMore);startMore->addWidget(startAuto);
 auto *startPlay=StudioMusic::button(QStringLiteral("Сыграть сейчас"),"plain",settingsPage),*startClear=StudioMusic::button(QStringLiteral("Убрать"),"danger",settingsPage);
 startMore->addWidget(startPlay);startMore->addWidget(startClear);
 connect(startAuto,&QCheckBox::clicked,remoteMusic,[submitMusic](bool on){submitMusic("startAuto",{{"value",on}});});
@@ -223,7 +223,7 @@ auto showActions=[=](const QJsonArray &offered){
             const auto one=entry.toObject();
             const auto id=one.value("id").toString().left(40),ask=one.value("confirm").toString().left(200);
             auto title=one.value("label").toString().left(60);
-            if(id.isEmpty()||title.isEmpty()||actionKeys->contains(id)||actionKeys->size()>=12)continue;
+            if(id.isEmpty()||title.isEmpty()||id=="emergencyStop"||actionKeys->contains(id)||actionKeys->size()>=12)continue;
             auto *key=StudioMusic::button(QString(title).replace("&","&&"),"plain",playerPage);key->setObjectName("StudioMusicAction_"+id);
             moreKeys->addWidget(key);key->show();actionKeys->insert(id,key);
             connect(key,&QPushButton::clicked,remoteMusic,[=](){
@@ -262,6 +262,11 @@ connect(musicDetails,&QAction::triggered,remoteMusic,[=](){
         return out;
     };
     const auto played=details.value("history").toArray();
+    remoteMusic->setProperty("played",played);
+    if(auto *link=StudioMusicLink::engine().data()){
+        const auto sound=details.value("settings").toObject();
+        if(sound.contains("soundDuckLevel")){const int level=qBound(0,sound.value("soundDuckLevel").toInt(30),100);if(level!=link->level){link->level=level;link->prefs->setValue("duck/level",level);}}
+    }
     // An older server cannot like a song that has already been played.
     const bool hearts=!played.isEmpty()&&played.first().toObject().contains("liked");
     StudioMusic::fill(historyList,rows(played,"uid"),620,QStringLiteral("Пока ничего не играло"),[=](const StudioMusic::Row &row)->QList<StudioMusic::Key>{
@@ -270,6 +275,7 @@ connect(musicDetails,&QAction::triggered,remoteMusic,[=](){
             {QStringLiteral("＋"),QStringLiteral("В конец очереди"),[=](){submitMusic("enqueueHistory",{{"item",uid}});}},
             {QStringLiteral("⭐"),QStringLiteral("Сделать стартовым"),[=](){submitMusic("startSet",{{"item",uid}});}}};
         if(hearts)keys.append({QStringLiteral("♥"),row.liked?QStringLiteral("Уже в понравившихся"):QStringLiteral("В понравившиеся"),[=](){submitMusic("likeHistory",{{"item",uid}});},"heart",row.liked});
+        keys.append({QStringLiteral("⚑"),QStringLiteral("Отправить в HUNTER"),[=](){if(auto *open=remoteMusic->findChild<QAction *>("StudioMusicHunter")){open->setData(uid);open->trigger();}}});
         keys.append({QStringLiteral("🚫"),QStringLiteral("Забанить"),[openBan,row](){openBan(row.id,row.title,row.type);}});return keys;
     });
     StudioMusic::fill(likedList,rows(details.value("liked").toArray(),"key"),420,QStringLiteral("Нажмите «Нравится», и трек появится здесь"),[=](const StudioMusic::Row &row)->QList<StudioMusic::Key>{

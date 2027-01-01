@@ -294,6 +294,8 @@ auto renderQueue=[remoteMusic,musicStatus,songList,playlists,songHeading,songArt
     musicLink->setText(QStringLiteral("●  подключено"));StudioLook::style(musicLink,"color:#4cecc8;");
     const auto name=StudioMusic::split(state.value("title").toString());
     const bool paused=state.value("paused").toBool();
+    remoteMusic->setProperty("emergency",state.contains("emergency")?int(state.value("emergency").toBool()):-1);
+    remoteMusic->setProperty("queued",state.value("items").toArray());
     songHeading->setText(name.second.isEmpty()?QStringLiteral("Нет трека"):name.second);
     songArtist->setText(name.first);songArtist->setVisible(!name.first.isEmpty());
     const auto by=state.value("user").toString();
@@ -576,7 +578,10 @@ connect(forgetMusic,&QPushButton::clicked,remoteMusic,[=](){
 auto musicButton=[&](QLayout *into,QString op,QString title,const char *kind){
     auto *key=StudioMusic::button(title,kind,playerPage);
     key->setObjectName("StudioMusic_"+op);into->addWidget(key);
-    connect(key,&QPushButton::clicked,remoteMusic,[op,submitMusic](){if(op=="restart")submitMusic("seek",{{"pos",0}});else submitMusic(op);});
+    connect(key,&QPushButton::clicked,remoteMusic,[op,submitMusic,remoteMusic](){
+        // While the music is stopped by the emergency key the sound comes back only together with the server.
+        if(op=="pause"&&remoteMusic->property("halted").toBool()&&StudioMusicLink::command()){StudioMusicLink::command()("resume");return;}
+        if(op=="restart")submitMusic("seek",{{"pos",0}});else submitMusic(op);});
     return key;
 };
 musicButton(mainKeys,"pause",QStringLiteral("⏸  Пауза"),"pill");musicButton(mainKeys,"like",QStringLiteral("♥  Нравится"),"like");musicButton(mainKeys,"skip",QStringLiteral("⏭  Пропустить"),"plain");

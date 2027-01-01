@@ -34,12 +34,13 @@ edit(tray, 'trayIcon->setToolTip("OBS Studio")', 'trayIcon->setToolTip("KR4V3R S
 edit(tray, 'trayIcon->showMessage("OBS Studio",', 'trayIcon->showMessage("KR4V3R Studio",')
 
 s = "libobs/obs-source.c"
-edit("libobs/obs-internal.h", "float user_volume;", "float user_volume;\n\tvolatile long studio_gain[3];\n\tuint64_t studio_video_arrival;")
+edit("libobs/obs-internal.h", "float user_volume;", "float user_volume;\n\tvolatile long studio_gain[3];\n\tvolatile long studio_duck[3];\n\tfloat studio_ducked[3];\n\tuint64_t studio_video_arrival;")
 edit("libobs/obs.h", "EXPORT float obs_source_get_volume(const obs_source_t *source);", """
 EXPORT float obs_source_get_volume(const obs_source_t *source);
 EXPORT uint64_t studio_video_arrival(obs_source_t *source);
 EXPORT void studio_set_gain(obs_source_t *source, int bus, int percent);
 EXPORT int studio_get_gain(obs_source_t *source, int bus);
+EXPORT void studio_set_duck(obs_source_t *source, int bus, int permille);
 """)
 edit(s, "da_push_back(source->async_frames, &output);",
      "da_push_back(source->async_frames, &output);\n\t\t\tsource->studio_video_arrival = os_gettime_ns() / 1000000;")
@@ -54,8 +55,11 @@ uint64_t studio_video_arrival(obs_source_t *source)
 }
 static void obs_source_output_video_internal(""")
 edit(s, "source->user_volume = 1.0f;", """source->user_volume = 1.0f;
-    for (int bus = 0; bus < 3; bus++)
-        studio_set_gain(source, bus, 100);""")
+    for (int bus = 0; bus < 3; bus++) {
+        studio_set_gain(source, bus, 100);
+        studio_set_duck(source, bus, 1000);
+        source->studio_ducked[bus] = 1.0f;
+    }""")
 edit(s, "new_source->user_volume = source->user_volume;", """new_source->user_volume = source->user_volume;
     for (int bus = 0; bus < 3; bus++)
         studio_set_gain(new_source, bus, studio_get_gain(source, bus));""")
@@ -73,6 +77,32 @@ int studio_get_gain(obs_source_t *source, int bus)
 
 static inline void multiply_output_audio(""")
 call = "apply_audio_volume(source, mixers, channels, sample_rate);"
+# Lowering the music under speech is not the volume of the user: it is never saved and no slider moves.
+edit(s, "static inline void multiply_vol_data(", """
+void studio_set_duck(obs_source_t *source, int bus, int permille)
+{
+    if (source && bus >= 0 && bus < 3)
+        os_atomic_set_long(&source->studio_duck[bus], permille < 0 ? 0 : (permille > 1000 ? 1000 : permille));
+}
+
+static void studio_apply_duck(obs_source_t *source, uint32_t mixers, size_t channels)
+{
+    for (size_t bus = 1; bus < 3; ++bus) {
+        const float from = source->studio_ducked[bus];
+        const float to = (float)os_atomic_load_long(&source->studio_duck[bus]) / 1000.0f;
+        source->studio_ducked[bus] = to;
+        if ((from == 1.0f && to == 1.0f) || !(mixers & source->audio_mixers & (1u << (bus - 1))))
+            continue;
+        for (size_t ch = 0; ch < channels; ch++) {
+            float *out = source->audio_output_buf[bus - 1][ch];
+            for (size_t i = 0; i < AUDIO_OUTPUT_FRAMES; i++)
+                out[i] *= from + (to - from) * ((float)(i + 1) / (float)AUDIO_OUTPUT_FRAMES);
+        }
+    }
+}
+
+static inline void multiply_vol_data(""")
+edit(s, call, call + "\n\tstudio_apply_duck(source, mixers, channels);", 2)
 edit(s, call, call + """
     for (size_t track = 0; track < 2; ++track) {
         int percent = studio_get_gain(source, (int)track + 1);
@@ -98,6 +128,24 @@ edit("frontend/OBSApp.cpp", lang, 'if (!config_has_user_value(userConfig, "Gener
 # Task Manager, the volume mixer and Windows settings show these names, so Studio is not taken for the original OBS.
 edit('frontend/CMakeLists.txt', '$<IF:$<PLATFORM_ID:Windows>,obs64,obs>', '$<IF:$<PLATFORM_ID:Windows>,KR4V3R-Studio,obs>')
 rc = 'frontend/cmake/windows/obs.rc.in'
+# The emergency stop of the music is an ordinary hotkey of OBS: it works with any window in front and is kept in the profile.
+keys = 'frontend/widgets/OBSBasic_Hotkeys.cpp'
+edit(keys, 'LoadHotkey(screenshotHotkey, "OBSBasic.Screenshot");', '''LoadHotkey(screenshotHotkey, "OBSBasic.Screenshot");
+
+	static obs_hotkey_id studioStop = OBS_INVALID_HOTKEY_ID;
+	if (studioStop != OBS_INVALID_HOTKEY_ID)
+		obs_hotkey_unregister(studioStop);
+	studioStop = obs_hotkey_register_frontend(
+		"KR4V3R.MusicStop", "Музыка: аварийная остановка",
+		[](void *, obs_hotkey_id, obs_hotkey_t *, bool pressed) {
+			if (!pressed)
+				return;
+			if (auto *stop = qApp->findChild<QAction *>("StudioMusicStop"))
+				stop->trigger();
+		},
+		nullptr);
+	LoadHotkey(studioStop, "KR4V3R.MusicStop");''')
+edit(keys, '#include "OBSBasic.hpp"', '#include "OBSBasic.hpp"\n#include <QAction>\n#include <QApplication>')
 edit(rc, 'VALUE "CompanyName", "OBS"', 'VALUE "CompanyName", "KR4V3R"')
 edit(rc, 'VALUE "FileDescription", "OBS Studio"', 'VALUE "FileDescription", "KR4V3R Studio"')
 edit(rc, 'VALUE "InternalName", "obs"', 'VALUE "InternalName", "KR4V3R-Studio"')
@@ -209,9 +257,9 @@ if (root/plugin).exists():
             if (_eventHandler)
                 _eventHandler->ProcessSubscriptionChange(calldata_bool(args,"active"), EventSubscription::InputVolumeMeters);
         }, nullptr);''')
-headers = "QTextDocument QTextCursor QTextBlockFormat QTextCharFormat QScreen QKeyEvent QWheelEvent QMouseEvent QTabBar QAbstractSpinBox QMap QDrag QMimeData QMouseEvent QDropEvent QtEndian QCryptographicHash QSslSocket QStyle QClipboard QGuiApplication QResizeEvent QRadialGradient QCursor QBoxLayout QStyle QColorDialog QPointer QDataStream media-io/audio-io.h QMenu QSpinBox QPainterPath QImageReader QFontMetricsF QRandomGenerator QDesktopServices QFileDialog QJsonDocument QJsonObject QTransform limits thread mutex condition_variable atomic chrono algorithm QSet QImage QMutex QMutexLocker QDir QDateTime QSaveFile QTemporaryDir QProcessEnvironment cmath QFormLayout QJsonArray QListWidget QProgressBar QDoubleSpinBox QAbstractButton QStackedWidget QFrame QLinearGradient QHash functional QScrollBar QPlainTextEdit QTabWidget QEvent memory util/platform.h util/source-profiler.h QAction QVariant vector QPainter QIcon QPen QPixmap QTimer QElapsedTimer QToolBar QToolButton QButtonGroup QRegularExpression QHBoxLayout QFont QProcess QScrollArea QCoreApplication QSettings QDialog QDialogButtonBox QCheckBox QComboBox QDockWidget QGridLayout QInputDialog QLabel QLineEdit QMessageBox QPushButton QSignalBlocker QSlider QUrl QUrlQuery QUuid QVBoxLayout"
+headers = "optional QTextDocument QTextCursor QTextBlockFormat QTextCharFormat QScreen QKeyEvent QWheelEvent QMouseEvent QTabBar QAbstractSpinBox QMap QDrag QMimeData QMouseEvent QDropEvent QtEndian QCryptographicHash QSslSocket QStyle QClipboard QGuiApplication QResizeEvent QRadialGradient QCursor QBoxLayout QStyle QColorDialog QPointer QDataStream media-io/audio-io.h QMenu QSpinBox QPainterPath QImageReader QFontMetricsF QRandomGenerator QDesktopServices QFileDialog QJsonDocument QJsonObject QTransform limits thread mutex condition_variable atomic chrono algorithm QSet QImage QMutex QMutexLocker QDir QDateTime QSaveFile QTemporaryDir QProcessEnvironment cmath QFormLayout QJsonArray QListWidget QProgressBar QDoubleSpinBox QAbstractButton QStackedWidget QFrame QLinearGradient QHash functional QScrollBar QPlainTextEdit QTabWidget QEvent memory util/platform.h util/source-profiler.h QAction QVariant vector QPainter QIcon QPen QPixmap QTimer QElapsedTimer QToolBar QToolButton QButtonGroup QRegularExpression QHBoxLayout QFont QProcess QScrollArea QCoreApplication QSettings QDialog QDialogButtonBox QCheckBox QComboBox QDockWidget QGridLayout QInputDialog QLabel QLineEdit QMessageBox QPushButton QSignalBlocker QSlider QUrl QUrlQuery QUuid QVBoxLayout"
 edit(ui, '#include "OBSBasic.hpp"', '#include "OBSBasic.hpp"\n' +
-     '\n'.join(f'#include <{h}>' for h in headers.split()) + '\n' + '#include "../StudioLook.hpp"\n#include "../StudioResize.hpp"\n' + read('Gpu.inc') + '\n' + read('Guard.hpp') + '\n' + read('GuardView.hpp') + '\n' + read('MusicKit.hpp') + '\n' + read('Routing.hpp') + '\n' + read('Displays.hpp') + '\n' + read('Votes.hpp') + '\n' + read('Designs.hpp') + '\n' + read('DonateView.hpp') + '\n' + designs() + '\n' + read('DonateSource.hpp') + '\n' + clover() + '\n' + read('Clover.hpp') + '\n' + read('ChatArt.hpp') + '\n' + read('ChatTheme.hpp') + '\n' + read('ChatFilter.hpp') + '\n' + read('Chat.hpp') + '\n' + themes() + '\n' + read('ThemeEditor.hpp') + '\n' + read('SignalGuard.hpp') + '\n' + read('Link.hpp') + '\n' + read('Engine.hpp').replace('namespace StudioEngine {','namespace StudioEngine {\n'+read('Counters.hpp') + '\n' + read('ServiceCards.hpp'),1).replace('// DIRECT_CONTROL',read('DirectControl.hpp')) + '\n' + read('Pane.hpp') + '\n' + read('ChatScreen.hpp') + '\n' + read('Realtime.hpp') + '\n' + read('Centrifugo.hpp') + '\n' + read('Funds.hpp') + '\n' + read('ChatBot.hpp') + '\n' + read('Voices.hpp') + '\n' + read('Mp3.hpp') + '\n' + read('Speech.hpp') + '\n' + read('AlertTheme.hpp') + '\n' + read('Alerts.hpp') + '\n' + read('AlertSource.hpp') + '\n' + read('AlertEditor.hpp') + '\n' + read('Channel.hpp') + '\n' + read('Category.hpp') + '\n' + read('Moments.hpp') + '\n' + read('Stats.hpp') + '\n' + read('LocalMusic.hpp') + '\n' + read('Events.hpp') + '\n' + read('Automation.hpp') + '\n' + read('Voice.hpp') + '\n' + read('DockPolicy.hpp') + '\n' + read('Startup.hpp') + '\n' + read('DeckTile.hpp'))
+     '\n'.join(f'#include <{h}>' for h in headers.split()) + '\n' + '#include "../StudioLook.hpp"\n#include "../StudioResize.hpp"\n' + read('Gpu.inc') + '\n' + read('Guard.hpp') + '\n' + read('GuardView.hpp') + '\n' + read('MusicKit.hpp') + '\n' + read('Routing.hpp') + '\n' + read('MusicRules.hpp') + '\n' + read('MusicLink.hpp') + '\n' + read('Displays.hpp') + '\n' + read('Votes.hpp') + '\n' + read('Designs.hpp') + '\n' + read('DonateView.hpp') + '\n' + designs() + '\n' + read('DonateSource.hpp') + '\n' + clover() + '\n' + read('Clover.hpp') + '\n' + read('ChatArt.hpp') + '\n' + read('ChatTheme.hpp') + '\n' + read('ChatFilter.hpp') + '\n' + read('Chat.hpp') + '\n' + themes() + '\n' + read('ThemeEditor.hpp') + '\n' + read('SignalGuard.hpp') + '\n' + read('Link.hpp') + '\n' + read('Engine.hpp').replace('namespace StudioEngine {','namespace StudioEngine {\n'+read('Counters.hpp') + '\n' + read('ServiceCards.hpp'),1).replace('// DIRECT_CONTROL',read('DirectControl.hpp')) + '\n' + read('Pane.hpp') + '\n' + read('ChatScreen.hpp') + '\n' + read('Realtime.hpp') + '\n' + read('Centrifugo.hpp') + '\n' + read('Funds.hpp') + '\n' + read('ChatBot.hpp') + '\n' + read('Voices.hpp') + '\n' + read('Mp3.hpp') + '\n' + read('Speech.hpp') + '\n' + read('AlertTheme.hpp') + '\n' + read('Alerts.hpp') + '\n' + read('AlertSource.hpp') + '\n' + read('AlertEditor.hpp') + '\n' + read('Channel.hpp') + '\n' + read('Category.hpp') + '\n' + read('Moments.hpp') + '\n' + read('Stats.hpp') + '\n' + read('LocalMusic.hpp') + '\n' + read('Events.hpp') + '\n' + read('Automation.hpp') + '\n' + read('Voice.hpp') + '\n' + read('DockPolicy.hpp') + '\n' + read('Startup.hpp') + '\n' + read('DeckTile.hpp'))
 edit(ui, "App()->loadAppModules(mfi);", r'''{
         QSettings prefs(QCoreApplication::applicationDirPath()+"/../../config/studio-deck.ini",QSettings::IniFormat);
         const bool standalone=qEnvironmentVariable("KR4V3R_NATIVE_ONLY")=="1";
@@ -246,7 +294,7 @@ dock = dock.replace("// STUDIO_OVERLAY", read("Overlay.inc"))
 dock = 'studio_mark("window");\n' + dock
 dock = dock.replace("// MUSIC_PROVIDERS", 'studio_mark("before music");\n'+read("Music.inc")+'\nstudio_mark("after music");\n')
 dock = dock.replace("// MUSIC_PAC_UI", read("ProxyUI.inc"))
-dock = dock.replace("// MUSIC_ACTIONS", read("MusicActions.inc")+"\n"+read("MusicManage.inc")+"\n"+read("LocalMusic.inc"))
+dock = dock.replace("// MUSIC_ACTIONS", read("MusicActions.inc")+"\n"+read("MusicManage.inc")+"\n"+read("MusicLink.inc")+"\n"+read("LocalMusic.inc"))
 dock = dock.replace("layoutStudio->addStretch();", Path(__file__).with_name("Services.inc").read_text(encoding="utf-8") + "\nstudio_mark(\"after services\");\n" + read("Link.inc") + "\nlayoutStudio->addStretch();")
 dock += '\nstudio_mark("before deck");\n' + Path(__file__).with_name("Deck.inc").read_text(encoding="utf-8")
 dock += '\nstudio_mark("after deck");\n' + Path(__file__).with_name("Workspace.inc").read_text(encoding="utf-8")

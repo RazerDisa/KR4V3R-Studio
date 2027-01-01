@@ -14,6 +14,39 @@ auto *matrix=new KrStudio::Routing(prefs,[this,inputsStudio,reloadStudio](){
     config_save_safe(activeConfiguration,"tmp",nullptr);
     refreshDevice();
 });
+// The music has its own row on top, with everything about its sound in one place.
+matrix->first=[](obs_source_t *src){
+    auto *link=StudioMusicLink::engine().data();
+    return link&&link->found.contains(OBSSource(src));
+};
+matrix->extra=[this,matrix](obs_source_t *src)->QWidget *{
+    auto *link=StudioMusicLink::engine().data();
+    if(!link||!link->found.contains(OBSSource(src)))return nullptr;
+    const auto id=QByteArray(obs_source_get_uuid(src));
+    auto *box=new QWidget;auto *stack=new QVBoxLayout(box);stack->setContentsMargins(0,0,0,0);stack->setSpacing(5);
+    auto *keys=new QHBoxLayout;keys->setSpacing(5);stack->addLayout(keys);
+    auto button=[&](QString text,QString tip){auto *key=new QPushButton(text,box);key->setToolTip(tip);key->setAccessibleName(tip);StudioLook::style(key,"padding:5px 4px;");keys->addWidget(key);return key;};
+    auto *mute=button(QStringLiteral("Звук"),QStringLiteral("Выключить или включить музыку целиком"));
+    connect(button(QStringLiteral("Фильтры"),QStringLiteral("Фильтры музыки")),&QPushButton::clicked,this,[this,id](){OBSSourceAutoRelease one=obs_get_source_by_uuid(id.constData());if(one)CreateFiltersWindow(one);});
+    connect(button(QStringLiteral("Дорожки"),QStringLiteral("Все дорожки и мониторинг в расширенных свойствах звука")),&QPushButton::clicked,this,[this](){on_actionAdvAudioProperties_triggered();});
+    auto *vod=new QCheckBox(QStringLiteral("Не писать в VOD"),box);vod->setObjectName("MusicVod");stack->addWidget(vod);
+    auto *note=new QLabel(box);note->setWordWrap(true);StudioLook::style(note,"color:#97a6b2;font-size:12px;");stack->addWidget(note);
+    auto sync=[mute,vod,note,id](){
+        auto *now=StudioMusicLink::engine().data();OBSSourceAutoRelease one=obs_get_source_by_uuid(id.constData());
+        if(!now||!one)return;
+        const bool silent=obs_source_muted(one);
+        mute->setText(silent?QStringLiteral("Без звука"):QStringLiteral("Звук"));mute->setEnabled(!now->stop.on);
+        vod->setChecked(now->vod);
+        const int track=now->vodTrack?now->vodTrack():0;
+        note->setText(now->stop.on?QStringLiteral("Аварийная остановка: включите звук на вкладке «Музыка»."):
+            !now->vod?QString():!track?QStringLiteral("В настройках эфира OBS не включена дорожка Twitch VOD."):QStringLiteral("Дорожка %1 без музыки. Если её пишет и локальная запись, музыки не будет и там.").arg(track));
+        note->setVisible(!note->text().isEmpty());
+    };
+    connect(mute,&QPushButton::clicked,box,[this,id,sync](){OBSSourceAutoRelease one=obs_get_source_by_uuid(id.constData());if(one)obs_source_set_muted(one,!obs_source_muted(one));SaveProject();sync();});
+    connect(vod,&QCheckBox::clicked,box,[sync](bool on){if(auto *now=StudioMusicLink::engine().data())now->setVod(on);sync();});
+    auto *pulse=new QTimer(box);connect(pulse,&QTimer::timeout,box,sync);pulse->start(500);sync();
+    return box;
+};
 matrixSlot->setWidget(matrix);
 AddDockWidget(matrixDock,Qt::BottomDockWidgetArea);
 matrixDock->hide();

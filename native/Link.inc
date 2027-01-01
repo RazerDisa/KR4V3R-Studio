@@ -35,7 +35,8 @@ StudioLink::link().command=[pcLink](int slot){
     auto &receiver=StudioLink::link();
     if(slot<0||slot>=4||!receiver.fresh())return;
     const auto id=receiver.prefs.value("key"+QString::number(slot)).toString();
-    if(id.isEmpty()||QApplication::activeModalWidget())return;
+    if(id.isEmpty())return;
+    if(QApplication::activeModalWidget()){if(StudioEngine::standalone())StudioEngine::musicStop(id);return;}
     if(StudioEngine::standalone()){
         auto *hint=StudioEngine::automation().hint.data();
         if(!hint)return;
@@ -173,7 +174,7 @@ connect(pcLink,&QPushButton::clicked,this,[this](){
     backupList->setCurrentIndex(qMax(0,backupList->findData(savedBackup)));
     auto *delay=new QSpinBox(&dlg);delay->setRange(3,60);delay->setSuffix(QStringLiteral(" с"));
     delay->setValue(receiver.prefs.value("fallbackSeconds",6).toInt());backupRow->addWidget(delay);
-    button(backupRow,QStringLiteral("Сохранить"),[backupList,delay,&receiver,ndiNote](){
+    button(backupRow,QStringLiteral("Сохранить"),[this,backupList,delay,&receiver,ndiNote](){
         const auto id=backupList->currentData().toString();
         if(!id.isEmpty()){
             OBSSourceAutoRelease backup=obs_get_source_by_uuid(id.toUtf8().constData());
@@ -184,6 +185,16 @@ connect(pcLink,&QPushButton::clicked,this,[this](){
         }
         receiver.prefs.setValue("fallbackSeconds",delay->value());receiver.prefs.setValue("fallback",id);
         ndiNote->setText(id.isEmpty()?QStringLiteral("Автопереход отключён"):QStringLiteral("Резервная сцена сохранена"));
+        // A scene without the player would silence the music together with the lost game.
+        auto *music=StudioMusicLink::engine().data();
+        OBSSourceAutoRelease spare=id.isEmpty()?nullptr:obs_get_source_by_uuid(id.toUtf8().constData());
+        if(music&&spare&&!music->found.isEmpty()){
+            obs_source_t *player=music->found.first();auto *target=obs_scene_from_source(spare);
+            if(target&&!StudioLink::visible(target,player)&&QMessageBox::question(backupList,QStringLiteral("Резервная сцена"),QStringLiteral("На этой сцене нет плеера музыки. Если игровой ПК отключится, музыка замолчит. Добавить плеер на резервную сцену?"))==QMessageBox::Yes){
+                if(auto *item=obs_scene_find_source_recursive(target,obs_source_get_name(player)))obs_sceneitem_set_visible(item,true);else obs_scene_add(target,player);
+                SaveProject();
+            }
+        }
     });
     note(QStringLiteral("При остановке кадров во время эфира или записи Studio переключится на выбранную сцену. Вернитесь в игру вручную после проверки сигнала."));
     heading(QStringLiteral("3   Игры и команды"));
