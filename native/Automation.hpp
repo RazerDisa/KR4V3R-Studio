@@ -70,6 +70,10 @@ public:
     }
     void prepareAlerts(){
         alerts.show=[this](StudioAlerts::Cue cue){director.add(cue);};
+        alerts.looks=[](){
+            QSettings prefs(QCoreApplication::applicationDirPath()+"/../../config/studio-glass.ini",QSettings::IniFormat);
+            return StudioAlerts::lookNames(StudioClover::allowed(QJsonDocument::fromJson(prefs.value("chat").toByteArray()).object().value("channel").toString()));
+        };
         alerts.askRewards=[this](){call("rewards");};
         auto &stage=director.stage;
         stage.play=[](const StudioAlerts::Cue &cue){

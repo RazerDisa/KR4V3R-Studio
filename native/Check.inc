@@ -205,6 +205,40 @@ if(qEnvironmentVariable("KR4V3R_UI_CHECK")=="1"){
                 cue.sound=StudioEngine::automation().director.chimeFile;
                 for(auto *source:StudioAlerts::Source::list())source->play(cue);
             });
+            // A look of the streamer on a real source: the card comes up and the words are on it.
+            auto *dressed=new OBSSource;
+            OBSSourceAutoRelease second=obs_source_create_private("kr4v3r_alerts","Test alert look",nullptr);
+            *dressed=OBSSource(second);
+            QTimer::singleShot(8000,this,[dressed](){
+                QString error;
+                const auto task=QString::fromUtf8(qUncompress(StudioAlertTheme::guideData,int(sizeof(StudioAlertTheme::guideData))));const int from=task.indexOf("```json"),till=task.indexOf("```",from+7);
+                const auto sample=StudioTheme::read(task.mid(from,till-from).toUtf8(),error,nullptr,nullptr,StudioAlertTheme::kind());
+                const auto id=sample?StudioAlertTheme::library().save(sample->json,{},error):QString();
+                StudioAlerts::Cue cue;cue.title=QStringLiteral("Донат");cue.text=QStringLiteral("Саша донатит 500 рублей!");cue.strong={{0,4},{13,10}};cue.serial=7;cue.theme=id;
+                {
+                    std::lock_guard<std::mutex> lock(StudioAlerts::Source::listGuard());
+                    for(auto *source:StudioAlerts::Source::list())source->play(cue);
+                }
+                QTimer::singleShot(2500,qApp,[dressed,id](){
+                    int ready=0;
+                    {
+                        std::lock_guard<std::mutex> lock(StudioAlerts::Source::listGuard());
+                        for(auto *source:StudioAlerts::Source::list()){const auto pic=source->picture();ready+=!pic.isNull()&&source->wears()==id&&qAlpha(pic.pixel(pic.width()/2,pic.height()/2))>200&&qAlpha(pic.pixel(2,2))==0;source->close();}
+                    }
+                    const int looks=int(StudioAlerts::lookNames(false).size());
+                    auto *editor=new StudioTheme::Editor(nullptr,StudioAlertTheme::desk(false));editor->setAttribute(Qt::WA_DeleteOnClose);
+                    if(!id.isEmpty())editor->load(id);
+                    editor->show();
+                    QTimer::singleShot(700,editor,[editor,id,ready,looks,dressed]{
+                        editor->grab().save(QStringLiteral("studio-alert-themes.png"));
+                        const bool kept=editor->id==id&&editor->view->theme&&editor->view->theme->decor.size()==3;
+                        StudioAlertTheme::library().remove(id);editor->stored=editor->json;editor->close();
+                        if(kept&&ready&&looks>=17)blog(LOG_INFO,"Studio own alert theme verified");
+                        else blog(LOG_WARNING,"Studio own alert theme: kept %d ready %d looks %d",int(kept),ready,looks);
+                        delete dressed;
+                    });
+                });
+            });
             QTimer::singleShot(6000,this,[alertTest](){
                 bool heard=false,over=false;
                 {

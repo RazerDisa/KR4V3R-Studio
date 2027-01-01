@@ -164,8 +164,41 @@ QWidget#ControlSurface QCheckBox::indicator:checked{border-color:#4cecc8;backgro
                 now.value("private").toBool()&&!StudioChat::screen()->secret?QStringLiteral("Чат включён, но эта версия Windows не умеет прятать его от захвата экрана"):QStringLiteral("Чат поверх игры включён. Игра должна работать в окне без рамки"));
             return;
         }
+        if(key=="alerts"&&op=="themes"&&StudioEngine::standalone()){
+            for(auto *open:QApplication::topLevelWidgets())if(open->objectName()=="StudioThemes"&&open->property("desk")=="alerts"&&open->isVisible()){open->raise();open->activateWindow();return;}
+            auto &alerts=StudioEngine::automation().alerts;
+            const auto names=alerts.looks();const bool clover=std::any_of(names.begin(),names.end(),[](const auto &one){return one.first=="clover";});
+            auto *editor=new StudioTheme::Editor(scroll->window(),StudioAlertTheme::desk(clover));editor->setAttribute(Qt::WA_DeleteOnClose);
+            // Every list of looks on the page gets the new names, what is typed there but not saved yet stays.
+            const auto relist=[area=QPointer<QScrollArea>(scroll)](const QString &chosen){
+                if(!area)return;
+                const auto own=StudioAlertTheme::library().names();
+                for(auto *box:area->findChildren<QComboBox *>()){
+                    const bool common=box->objectName()=="Field_studioAlertTheme";
+                    if(!common&&box->objectName()!="Field_theme"&&box->objectName()!="Field_bigTheme")continue;
+                    const auto had=box->currentData().toString();
+                    {
+                        const QSignalBlocker quiet(box);
+                        for(int i=box->count()-1;i>=0;--i)if(StudioTheme::Library::own(box->itemData(i).toString()))box->removeItem(i);
+                        for(auto it=own.begin();it!=own.end();++it)box->addItem(QStringLiteral("★ ")+it.value(),it.key());
+                        box->setCurrentIndex(common&&!chosen.isEmpty()&&chosen!=had?-1:box->findData(had));
+                    }
+                    if(box->currentIndex()<0)box->setCurrentIndex(qMax(0,box->findData(common&&!chosen.isEmpty()?chosen:had)));   // the page hears about a change
+                }
+            };
+            editor->listed=[relist]{relist({});};
+            editor->inUse=[]{return StudioEngine::automation().alerts.look();};
+            editor->use=[relist,text=QPointer<QLabel>(status)](QString id){
+                if(!StudioEngine::automation().alerts.wear(id)){if(text)text->setText(QStringLiteral("Не удалось сохранить уведомления"));return;}
+                relist(id);
+            };
+            const auto now=editor->inUse();if(StudioAlertTheme::library().find(now))editor->load(now);
+            {std::lock_guard<std::mutex> lock(StudioAlerts::Source::listGuard());
+                for(auto *one:StudioAlerts::Source::list())if(one->areaWidth>0&&one->areaHeight>0){static_cast<StudioAlertTheme::AlertPreview *>(editor->view)->area=QSize(int(one->areaWidth),int(one->areaHeight));break;}}
+            editor->show();return;
+        }
         if(key=="glass"&&op=="themes"){
-            for(auto *open:QApplication::topLevelWidgets())if(open->objectName()=="StudioThemes"&&open->isVisible()){open->raise();open->activateWindow();return;}
+            for(auto *open:QApplication::topLevelWidgets())if(open->objectName()=="StudioThemes"&&open->property("desk")=="chat"&&open->isVisible()){open->raise();open->activateWindow();return;}
             auto *editor=new StudioTheme::Editor(scroll->window());editor->setAttribute(Qt::WA_DeleteOnClose);
             const auto file=QCoreApplication::applicationDirPath()+"/../../config/studio-glass.ini";
             const auto chat=[file]{return QJsonDocument::fromJson(QSettings(file,QSettings::IniFormat).value("chat").toByteArray()).object();};

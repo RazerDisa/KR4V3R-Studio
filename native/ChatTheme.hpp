@@ -187,6 +187,44 @@ static double light(const QColor &c){
 }
 static double contrast(const QColor &a,const QColor &b){const double x=light(a),y=light(b);return (qMax(x,y)+.05)/(qMin(x,y)+.05);}
 using Theme=std::shared_ptr<Spec>;
+// The decorations of a theme: the same for messages and alerts.
+inline QJsonArray ornaments(const QJsonObject &raw,QList<Decor> &out,const QStringList &places,QStringList *notes){
+    QJsonArray decor;int images=0;qsizetype weight=0;
+    const auto list=raw.value("decor").toArray();
+    if(list.size()>decorLimit&&notes)notes->append(QStringLiteral("decor: не больше %1 украшений, остальные пропущены").arg(decorLimit));
+    for(int i=0;i<qMin<int>(decorLimit,int(list.size()));++i){
+        Reader d{list.at(i).toObject(),{},QStringLiteral("decor[%1]").arg(i),notes,{"path","image","text"}};
+        Decor one;
+        one.type=d.word("type","sparkle",decorTypes());
+        one.anchor=d.word("anchor","top-right",places);one.layer=d.word("layer","front",{"back","inside","front"});
+        one.x=d.num("x",0,-12,12);one.y=d.num("y",0,-4,4);
+        one.w=d.num("width",1,.05,24);one.h=d.num("height",1,.05,10);
+        one.turn=d.num("rotate",0,-360,360);one.alpha=d.num("opacity",1,0,1);one.mirror=d.flag("mirror");one.stretch=d.flag("stretch");
+        one.count=int(d.num("count",1,1,24));one.stepX=d.num("stepX",0,-6,6);one.stepY=d.num("stepY",0,-6,6);
+        one.fill=d.colors("fill","#ffffff");one.line=d.color("border",{});one.lineWidth=d.num("borderWidth",.06,0,.6);
+        if(one.type=="path"){
+            const auto text=d.from.value("path").toString().trimmed();
+            if(!vectorPath(text,one.path)){d.note("path",QStringLiteral("это не похоже на контур SVG (M, L, C, Q, Z), украшение пропущено"));continue;}
+            d.to["path"]=text;
+        }else if(one.type=="text"){
+            one.text=d.text("text",QStringLiteral("★"),12);if(one.text.trimmed().isEmpty())continue;
+        }else if(one.type=="image"){
+            auto data=d.from.value("image").toString().trimmed();
+            if(data.startsWith("data:"))data=data.section(',',1);
+            if(++images>imageLimit){d.note("image",QStringLiteral("не больше %1 картинок, остальные пропущены").arg(imageLimit));continue;}
+            if(data.size()>pictureLimit*2){d.note("image",QStringLiteral("картинка слишком большая, пропущена"));continue;}
+            QString why;const auto raw64=QByteArray::fromBase64(data.toLatin1());
+            one.image=picture(raw64,&why);
+            if(one.image.isNull()){d.note("image",(data.isEmpty()?QStringLiteral("нет данных картинки"):why)+QStringLiteral(", украшение пропущено"));continue;}
+            // Packed again: nothing but the pixels of the picture gets into the stored file.
+            const auto clean=packed(one.image);weight+=clean.size();
+            if(weight>fileLimit*2/3){d.note("image",QStringLiteral("картинки вместе слишком большие, эта пропущена"));continue;}
+            d.to["image"]=clean;
+        }
+        d.rest();decor.append(d.to);out.append(one);
+    }
+    return decor;
+}
 inline Theme build(const QJsonObject &raw,QStringList *notes=nullptr){
     auto s=std::make_shared<Spec>();
     const auto part=[&](const QString &key){
@@ -218,40 +256,7 @@ inline Theme build(const QJsonObject &raw,QStringList *notes=nullptr){
     s->ring=a.color("ring",hex(s->nameColor));s->ringWidth=a.num("ringWidth",.1,0,.4);s->faceFill=a.colors("fill","#26304a");a.rest();
     auto m=part("margin");
     s->top=m.num("top",.3,0,2);s->bottom=m.num("bottom",.3,0,2);m.rest();
-    QJsonArray decor;int images=0;qsizetype weight=0;
-    const auto list=raw.value("decor").toArray();
-    if(list.size()>decorLimit&&notes)notes->append(QStringLiteral("decor: не больше %1 украшений, остальные пропущены").arg(decorLimit));
-    for(int i=0;i<qMin<int>(decorLimit,int(list.size()));++i){
-        Reader d{list.at(i).toObject(),{},QStringLiteral("decor[%1]").arg(i),notes,{"path","image","text"}};
-        Decor one;
-        one.type=d.word("type","sparkle",decorTypes());
-        one.anchor=d.word("anchor","top-right",anchors());one.layer=d.word("layer","front",{"back","inside","front"});
-        one.x=d.num("x",0,-12,12);one.y=d.num("y",0,-4,4);
-        one.w=d.num("width",1,.05,24);one.h=d.num("height",1,.05,10);
-        one.turn=d.num("rotate",0,-360,360);one.alpha=d.num("opacity",1,0,1);one.mirror=d.flag("mirror");one.stretch=d.flag("stretch");
-        one.count=int(d.num("count",1,1,24));one.stepX=d.num("stepX",0,-6,6);one.stepY=d.num("stepY",0,-6,6);
-        one.fill=d.colors("fill","#ffffff");one.line=d.color("border",{});one.lineWidth=d.num("borderWidth",.06,0,.6);
-        if(one.type=="path"){
-            const auto text=d.from.value("path").toString().trimmed();
-            if(!vectorPath(text,one.path)){d.note("path",QStringLiteral("это не похоже на контур SVG (M, L, C, Q, Z), украшение пропущено"));continue;}
-            d.to["path"]=text;
-        }else if(one.type=="text"){
-            one.text=d.text("text",QStringLiteral("★"),12);if(one.text.trimmed().isEmpty())continue;
-        }else if(one.type=="image"){
-            auto data=d.from.value("image").toString().trimmed();
-            if(data.startsWith("data:"))data=data.section(',',1);
-            if(++images>imageLimit){d.note("image",QStringLiteral("не больше %1 картинок, остальные пропущены").arg(imageLimit));continue;}
-            if(data.size()>pictureLimit*2){d.note("image",QStringLiteral("картинка слишком большая, пропущена"));continue;}
-            QString why;const auto raw64=QByteArray::fromBase64(data.toLatin1());
-            one.image=picture(raw64,&why);
-            if(one.image.isNull()){d.note("image",(data.isEmpty()?QStringLiteral("нет данных картинки"):why)+QStringLiteral(", украшение пропущено"));continue;}
-            // Packed again: nothing but the pixels of the picture gets into the stored file.
-            const auto clean=packed(one.image);weight+=clean.size();
-            if(weight>fileLimit*2/3){d.note("image",QStringLiteral("картинки вместе слишком большие, эта пропущена"));continue;}
-            d.to["image"]=clean;
-        }
-        d.rest();decor.append(d.to);s->decor.append(one);
-    }
+    const auto decor=ornaments(raw,s->decor,anchors(),notes);
     // Can the text be read? The darkest and the lightest place of the bubble are checked.
     if(notes&&s->shape!="none"){
         for(const auto &c:s->fill)if(c.alpha()>120){
@@ -265,7 +270,11 @@ inline Theme build(const QJsonObject &raw,QStringList *notes=nullptr){
     return s;
 }
 // The answer of a chat bot often comes with words and ``` around the JSON.
-inline Theme read(QByteArray data,QString &error,QStringList *notes=nullptr,const Spec *old=nullptr){
+struct Kind {          // what differs between a theme of the chat and a theme of the alerts
+    const char *format="kr4v3r-chat-theme";
+    std::function<Theme(const QJsonObject &,QStringList *)> make=[](const QJsonObject &o,QStringList *notes){return build(o,notes);};
+};
+inline Theme read(QByteArray data,QString &error,QStringList *notes=nullptr,const Spec *old=nullptr,const Kind &kind={}){
     error.clear();
     if(data.size()>fileLimit){error=QStringLiteral("Файл больше 3 МБ. Уменьшите картинки.");return {};}
     const auto from=data.indexOf('{');const auto till=data.lastIndexOf('}');
@@ -276,7 +285,13 @@ inline Theme read(QByteArray data,QString &error,QStringList *notes=nullptr,cons
         const auto line=data.mid(from,wrong.offset).count('\n')+1;
         error=QStringLiteral("В теме ошибка записи, строка %1. Попросите GPT прислать правильный JSON целиком.").arg(line);return {};
     }
-    if(obj.value("format").toString()!="kr4v3r-chat-theme"){error=QStringLiteral("Это не тема чата KR4V3R Studio: нет строки \"format\": \"kr4v3r-chat-theme\".");return {};}
+    const auto format=obj.value("format").toString();
+    if(format!=QLatin1String(kind.format)){
+        error=format=="kr4v3r-alert-theme"?QStringLiteral("Это тема алертов. Загрузите её в разделе «Уведомления» → «Своя тема…»."):
+            format=="kr4v3r-chat-theme"?QStringLiteral("Это тема чата. Загрузите её в разделе «Чат OBS» → «Своя тема»."):
+            QStringLiteral("Это не тема KR4V3R Studio: нет строки \"format\": \"%1\".").arg(QLatin1String(kind.format));
+        return {};
+    }
     if(obj.value("version").toDouble(1)>1){error=QStringLiteral("Тема сделана для более новой Studio. Обновите программу.");return {};}
     // "keep-2" stands for a picture of the theme that was given to the bot for changes.
     auto decor=obj.value("decor").toArray();
@@ -288,7 +303,7 @@ inline Theme read(QByteArray data,QString &error,QStringList *notes=nullptr,cons
         one["image"]=n>=0&&n<have.size()?have.at(n).toObject().value("image"):QJsonValue(QString());decor[i]=one;
     }
     if(!decor.isEmpty())obj["decor"]=decor;
-    return build(obj,notes);
+    return kind.make(obj,notes);
 }
 inline QByteArray forBot(const Spec &s){
     auto obj=s.json;auto decor=obj.value("decor").toArray();
@@ -449,9 +464,25 @@ class Art {
         for(int i=1;i<=6;++i){c.setAlpha(qMax(2,alpha/9));p.setPen(QPen(c,2*size*i/6,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));p.drawPath(shape);}
     }
 public:
+    void fit(const Spec &s,double em){if(size!=em||edition!=s.edition){ready.clear();size=em;edition=s.edition;}}
+    void over(QPainter &p,const Spec &s,double em,const QRectF &box){decor(p,s,em,box,{},false,"front",{});}
+    void card(QPainter &p,const Spec &s,double em,const QRectF &box,const QPainterPath &shape,const QPointF &mid={},bool face=false){
+        decor(p,s,em,box,mid,face,"back",{});
+        halo(p,shape,s.glow,s.glowSize*em);
+        if(!shape.isEmpty()&&!s.fill.isEmpty())p.fillPath(shape,brush(s.fill,box,s.angle));
+        decor(p,s,em,box,mid,face,"inside",shape);
+        p.setBrush(Qt::NoBrush);
+        if(s.border.isValid()&&s.borderWidth>0&&!shape.isEmpty()){p.setPen(QPen(s.border,s.borderWidth*em,Qt::SolidLine,Qt::FlatCap,Qt::MiterJoin));p.drawPath(shape);}
+        if(s.inner.isValid()&&!shape.isEmpty()){
+            const double d=(s.borderWidth/2+.2)*em;double less[4];for(int i=0;i<4;++i)less[i]=s.shape=="rect"?0:qMax(0.,s.radius[i]-d/em);
+            const auto b=box.adjusted(d,d,-d,-d);
+            p.setPen(QPen(s.inner,qMax(1.,.05*em)));
+            p.drawPath(s.shape=="hexagon"?hexagon(b,qMin(b.height()/2,qMin(s.pad[1],s.pad[3])*em)):corners(b,less,em,s.shape=="cut"));
+        }
+    }
     static QColor roleColor(const QString &role){const QColor c(role.section('|',1));return c.isValid()?c:QColor("#c8d6e6");}
     QImage draw(const Spec &s,const Line &m,QTextDocument &doc,double body,double em,int wide){
-        if(size!=em||edition!=s.edition){ready.clear();size=em;edition=s.edition;}
+        fit(s,em);
         const auto f=frame(s,em,m.face,wide);
         const bool face=m.face&&s.faceShape!="none";
         // Name, role and time: when there is little room, the time goes first, then the role.
@@ -477,19 +508,7 @@ public:
         const int high=int(std::ceil(qMax(box.bottom(),face?mid.y()+r+ring/2:0)+f.bottom));
         QImage page(wide,qMax(1,high),QImage::Format_ARGB32_Premultiplied);page.fill(Qt::transparent);
         QPainter p(&page);p.setRenderHints(QPainter::Antialiasing|QPainter::SmoothPixmapTransform);
-        const auto shape=outline(s,box,em,face,mid.y());
-        decor(p,s,em,box,mid,face,"back",{});
-        halo(p,shape,s.glow,s.glowSize*em);
-        if(!shape.isEmpty()&&!s.fill.isEmpty())p.fillPath(shape,brush(s.fill,box,s.angle));
-        decor(p,s,em,box,mid,face,"inside",shape);
-        p.setBrush(Qt::NoBrush);
-        if(s.border.isValid()&&s.borderWidth>0&&!shape.isEmpty()){p.setPen(QPen(s.border,s.borderWidth*em,Qt::SolidLine,Qt::FlatCap,Qt::MiterJoin));p.drawPath(shape);}
-        if(s.inner.isValid()&&!shape.isEmpty()){
-            const double d=(s.borderWidth/2+.2)*em;double less[4];for(int i=0;i<4;++i)less[i]=s.shape=="rect"?0:qMax(0.,s.radius[i]-d/em);
-            const auto b=box.adjusted(d,d,-d,-d);
-            p.setPen(QPen(s.inner,qMax(1.,.05*em)));
-            p.drawPath(s.shape=="hexagon"?hexagon(b,qMin(b.height()/2,qMin(s.pad[1],s.pad[3])*em)):corners(b,less,em,s.shape=="cut"));
-        }
+        card(p,s,em,box,outline(s,box,em,face,mid.y()),mid,face);
         if(face){
             const QRectF at(mid.x()-r,mid.y()-r,2*r,2*r);QPainterPath mask;
             const double soft[4]={.6,.6,.6,.6};
@@ -534,6 +553,7 @@ public:
 };
 // ---- the user's themes ---------------------------------------------------------------------------------------
 struct Library {
+    Kind kind;
     mutable QMutex guard;
     QMap<QString,Theme> items;
     QString folder;
@@ -546,14 +566,14 @@ struct Library {
             const auto id=info.completeBaseName();
             if(!own(id)||info.size()>fileLimit||items.size()>=100)continue;
             QFile f(info.filePath());if(!f.open(QIODevice::ReadOnly))continue;
-            QString error;if(auto t=read(f.readAll(),error)){t->id=id;t->edition=++edition;items.insert(id,t);}
+            QString error;if(auto t=read(f.readAll(),error,nullptr,nullptr,kind)){t->id=id;t->edition=++edition;items.insert(id,t);}
         }
     }
     Theme find(const QString &id) const {QMutexLocker lock(&guard);return items.value(id);}
     QMap<QString,QString> names() const {QMutexLocker lock(&guard);QMap<QString,QString> out;for(auto it=items.begin();it!=items.end();++it)out.insert(it.key(),it.value()->name);return out;}
     // A stored theme is never changed: the video thread may be drawing with it.
     QString save(const QJsonObject &json,QString id,QString &error){
-        auto t=build(json);
+        auto t=kind.make(json,nullptr);
         QMutexLocker lock(&guard);
         if(id.isEmpty()&&items.size()>=100){error=QStringLiteral("Тем уже 100. Удалите ненужные.");return {};}
         if(!own(id))id="my-"+QUuid::createUuid().toString(QUuid::WithoutBraces).left(8);

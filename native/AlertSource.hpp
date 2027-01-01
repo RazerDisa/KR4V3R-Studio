@@ -30,6 +30,25 @@ static void paintCue(QPainter &p,const QSize &size,const Cue &cue,const QImage &
     font.setPixelSize(px);p.setFont(font);p.setPen(Qt::white);
     p.drawText(body,Qt::AlignCenter|Qt::TextWordWrap,cue.text);
 }
+// Ready looks and those of the streamer. Nothing found: the plain look above.
+inline QJsonArray lookFiles(){
+    static const auto list=QJsonDocument::fromJson(qUncompress(StudioAlertTheme::starterData,int(sizeof(StudioAlertTheme::starterData)))).array();return list;
+}
+inline StudioTheme::Theme lookOf(const QString &id){
+    if(StudioTheme::Library::own(id))return StudioAlertTheme::library().find(id);
+    static const auto ready=[]{
+        QHash<QString,StudioTheme::Theme> all;int n=-2;      // own themes count up, these down
+        for(const auto v:lookFiles()){const auto o=v.toObject();auto t=StudioAlertTheme::build(o);t->id=o.value("key").toString();t->edition=n--;all.insert(t->id,t);}
+        return all;
+    }();
+    return ready.value(id);
+}
+inline QList<QPair<QString,QString>> lookNames(bool clover){
+    QList<QPair<QString,QString>> out{{"classic",QStringLiteral("Обычный")}};
+    for(const auto v:lookFiles()){const auto o=v.toObject();if(clover||!o.contains("only"))out.append({o.value("key").toString(),o.value("title").toString()});}
+    const auto own=StudioAlertTheme::library().names();for(auto it=own.begin();it!=own.end();++it)out.append({it.key(),QStringLiteral("★ ")+it.value()});
+    return out;
+}
 // Two sound streams played at once. Pure arithmetic, checked in tests/alerts.cpp.
 struct Mixer {
     static constexpr int channels=2;
@@ -65,8 +84,11 @@ class Source final:public StudioNative::Sizable {
     std::thread worker;
     bool stop=false,fresh=false,shown=false,dirty=false;
     Cue cue;
+    StudioTheme::Theme look;
     qint64 opened=0,closing=0;
     QImage front;
+    StudioAlertTheme::Pose pose;           // of the picture in front, the video follows it
+    int painted=0;
     gs_texture_t *texture=nullptr;
     Mixer mixer;
     uint64_t firstData=0,begin=0,sent=0;
@@ -103,24 +125,25 @@ class Source final:public StudioNative::Sizable {
     }
     void run(){
         std::unique_ptr<QImageReader> reader;
-        QImage picture;int serial=0;qint64 nextFrame=0;bool idle=true;
+        StudioAlertTheme::Painter painter_;QImage layer;QRectF layerArea;StudioTheme::Theme dressed;
+        QImage picture;int serial=0,layerSerial=0;qint64 nextFrame=0;bool idle=true;
         for(;;){
-            Cue c;QSize size;qint64 start=0,end=0;bool on=false,force=false;
+            Cue c;StudioTheme::Theme theme;QSize size;qint64 start=0,end=0;bool on=false,force=false;
             {
                 std::unique_lock<std::mutex> lock(guard);
                 wake.wait_for(lock,std::chrono::milliseconds(shown?16:60),[this]{return stop;});
                 if(stop)return;
-                if(shown&&closing&&now()-closing>300)shown=false;
-                c=cue;size=QSize(int(areaWidth),int(areaHeight));start=opened;end=closing;on=shown;force=dirty;dirty=false;
+                if(shown&&closing&&now()-closing>leaving())shown=false;
+                c=cue;theme=look;size=QSize(int(areaWidth),int(areaHeight));start=opened;end=closing;on=shown;force=dirty;dirty=false;
             }
             pump();
             if(!on){
-                if(!idle){std::lock_guard<std::mutex> lock(guard);front=QImage();fresh=true;idle=true;reader.reset();picture=QImage();serial=0;}
+                if(!idle){std::lock_guard<std::mutex> lock(guard);front=QImage();fresh=true;idle=true;reader.reset();picture=layer=QImage();dressed.reset();serial=0;}
                 continue;
             }
             idle=false;
             const auto t=now();
-            bool repaint=force||t-start<450||end;
+            bool repaint=force||t-start<(theme?StudioAlertTheme::as(theme).inTime+120:450)||end;
             if(serial!=c.serial){
                 serial=c.serial;picture=QImage();reader.reset();nextFrame=0;repaint=true;
                 if(isPicture(c.media)){
@@ -143,11 +166,25 @@ class Source final:public StudioNative::Sizable {
             QImage canvas(size,QImage::Format_ARGB32_Premultiplied);
             if(canvas.isNull())continue;
             canvas.fill(Qt::transparent);
-            {QPainter painter(&canvas);paintCue(painter,size,c,picture,end?1-double(t-end)/300:double(t-start)/350);}
+            StudioAlertTheme::Pose at;
+            {
+                QPainter painter(&canvas);
+                if(theme){
+                    const auto &s=StudioAlertTheme::as(theme);const bool media=!c.media.isEmpty();
+                    // The words are laid out once, then the finished card only moves.
+                    if(layer.size()!=size||dressed!=theme||layerSerial!=c.serial){
+                        layer=painter_.card(s,{c.title,c.text,c.strong},size,media);layerArea=StudioAlertTheme::mediaArea(s,size,!c.text.isEmpty());dressed=theme;layerSerial=c.serial;
+                    }
+                    at=end?StudioAlertTheme::pose(s.out,1-double(t-end)/s.outTime):StudioAlertTheme::pose(s.in,double(t-start)/s.inTime);
+                    StudioAlertTheme::Painter::stage(painter,size,layer,picture,layerArea,at);
+                }else paintCue(painter,size,c,picture,end?1-double(t-end)/300:double(t-start)/350);
+            }
             std::lock_guard<std::mutex> lock(guard);
-            front.swap(canvas);fresh=true;
+            if(cue.serial!=c.serial)continue;           // the next alert is already here
+            front.swap(canvas);pose=at;painted=c.serial;fresh=true;
         }
     }
+    int leaving() const {return look?StudioAlertTheme::as(look).outTime:300;}
     void replace(OBSSource first,OBSSource second){
         OBSSource old[2];
         {
@@ -189,6 +226,8 @@ public:
         if(texture){obs_enter_graphics();gs_texture_destroy(texture);obs_leave_graphics();}
     }
     bool active() const {return obs_source_active(source);}
+    QImage picture(){std::lock_guard<std::mutex> lock(guard);return front;}         // for the check of the build
+    QString wears(){std::lock_guard<std::mutex> lock(guard);return look?look->id:QString();}
     void update(obs_data_t *cfg){
         load(cfg);
         std::lock_guard<std::mutex> lock(guard);dirty=true;
@@ -196,7 +235,8 @@ public:
     void play(const Cue &next){
         replace(nullptr,nullptr);
         {std::lock_guard<std::mutex> lock(sound);mixer.clear();firstData=begin=0;}
-        {std::lock_guard<std::mutex> lock(guard);cue=next;opened=now();closing=0;shown=true;}
+        auto dress=lookOf(next.theme);
+        {std::lock_guard<std::mutex> lock(guard);cue=next;look=std::move(dress);opened=now();closing=0;shown=true;}
         replace(open(0,next.media,next.volume),open(1,next.sound,next.volume));
         wake.notify_all();
     }
@@ -217,7 +257,7 @@ public:
         return true;
     }
     void render(){
-        OBSSource video;bool text=false;
+        OBSSource video;bool text=false;StudioTheme::Theme theme;StudioAlertTheme::Pose at;
         {
             std::lock_guard<std::mutex> lock(guard);
             if(fresh){
@@ -229,15 +269,22 @@ public:
                     if(texture)gs_texture_set_image(texture,front.constBits(),uint32_t(front.bytesPerLine()),false);
                 }
             }
-            if(shown&&!closing){video=child[0];text=!cue.text.isEmpty();}
+            if(shown&&!closing&&(!look||painted==cue.serial)){video=child[0];text=!cue.text.isEmpty();theme=look;at=pose;}
         }
         if(video){
             const float vw=float(obs_source_get_width(video)),vh=float(obs_source_get_height(video));
-            const float areaW=float(areaWidth),areaH=float(areaHeight)*(text?.68f:1.f);
+            const float fullW=float(areaWidth),fullH=float(areaHeight);
+            const auto place=theme?StudioAlertTheme::mediaArea(StudioAlertTheme::as(theme),{fullW,fullH},text):QRectF(0,0,fullW,fullH*(text?.68f:1.f));
+            const float areaW=float(place.width()),areaH=float(place.height());
             if(vw>0&&vh>0){
                 const float scale=qMin(areaW/vw,areaH/vh);
                 gs_matrix_push();
-                gs_matrix_translate3f((areaW-vw*scale)/2,(areaH-vh*scale)/2,0);
+                if(theme){
+                    gs_matrix_translate3f(fullW*float(.5+at.x),fullH*float(.5+at.y),0);
+                    gs_matrix_scale3f(float(at.scale),float(at.scale),1);
+                    gs_matrix_translate3f(-fullW/2,-fullH/2,0);
+                }
+                gs_matrix_translate3f(float(place.left())+(areaW-vw*scale)/2,float(place.top())+(areaH-vh*scale)/2,0);
                 gs_matrix_scale3f(scale,scale,1);
                 obs_source_video_render(video);
                 gs_matrix_pop();
@@ -252,6 +299,7 @@ public:
     }
 };
 static void install(){
+    StudioAlertTheme::library().open(QCoreApplication::applicationDirPath()+"/../../config/studio-alert-themes");
     obs_source_info info{};
     info.id="kr4v3r_alerts";
     info.type=OBS_SOURCE_TYPE_INPUT;

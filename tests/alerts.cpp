@@ -5,6 +5,9 @@
 #include <functional>
 #include <memory>
 #include "../native/ChatBot.hpp"
+#include "../native/ChatTheme.hpp"
+#include "../native/AlertTheme.hpp"
+namespace StudioAlertTheme {static const unsigned char starterData[]={0,0,0,0};}
 #include "../native/Alerts.hpp"
 #include "../native/AlertSource.hpp"
 #include "../native/Channel.hpp"
@@ -86,6 +89,22 @@ int main(int argc,char **argv){
         }
     }
     {
+        {
+            // The look: of the event, of everything, of a big donation. A removed one gives way. Names and sums are marked.
+            const QString f2=dir.filePath("looks.json");QFile out(f2);(void)out.open(QIODevice::WriteOnly);
+            out.write(R"({"studioAlertTheme":"glass","alerts":{"donation":{"enabled":true,"bigSum":1000,"bigTheme":"ember"},"raid":{"theme":"manga"},"sub":{"theme":"my-12345678"}}})");out.close();
+            StudioAlerts::Alerts l(f2);QList<StudioAlerts::Cue> got;l.show=[&](StudioAlerts::Cue c){got<<c;};
+            QList<QPair<QString,QString>> known{{"classic","a"},{"glass","b"},{"ember","c"},{"manga","d"}};l.looks=[&]{return known;};
+            const auto theme=[&](const char *kind,QJsonObject m){got.clear();m["by"]="Петя";l.raise(kind,m);return got.isEmpty()?QString("-"):got.last().theme;};
+            OK(theme("donation",{{"sum",100},{"rub",100}})=="glass");
+            const auto c=got.last();OK(c.text==QStringLiteral("Петя донатит 100 рублей!")&&c.strong.size()==2&&c.text.mid(c.strong[0].first,c.strong[0].second)=="Петя"&&c.text.mid(c.strong[1].first,c.strong[1].second)==QStringLiteral("100 рублей"));
+            OK(theme("donation",{{"sum",5000},{"rub",5000}})=="ember");OK(theme("raid",{{"viewers",5}})=="manga");OK(theme("sub",{})=="glass");
+            known.removeAt(1);OK(theme("sub",{})=="classic");
+            OK(l.wear("manga")&&l.look()=="manga"&&StudioAlerts::Alerts(f2).look()=="manga");
+            got.clear();l.section("test","look",{{"studioAlertTheme","ember"}},{},{});OK(got.size()==1&&got[0].theme=="ember"&&!got[0].speak&&l.look()=="manga");
+            l.section("save","look",{{"studioAlertTheme","ember"}},{},{});OK(l.look()=="ember");
+            StudioAlerts::Alerts plain(dir.filePath("none.json"));got.clear();plain.show=l.show;plain.raise("sub",{{"by",QString("x")+QChar(0xE000)}},true);OK(got.size()==1&&got[0].theme=="classic"&&!got[0].text.contains(QChar(0xE000)));
+        }
         StudioAlerts::Director d;QStringList log;bool media=false,talk=true;
         d.stage.play=[&](const StudioAlerts::Cue &c){log<<"play "+c.text;media=false;return true;};
         d.stage.close=[&]{log<<"close";};d.stage.mediaOver=[&]{return media;};

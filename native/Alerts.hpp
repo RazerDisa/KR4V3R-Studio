@@ -1,7 +1,10 @@
 // Alerts for follows, subscriptions, gifts, raids, cheers and channel point rewards.
 // Settings live in the file of Stream Panel, so both programs show the same alerts.
 namespace StudioAlerts {
-struct Cue {QString kind,title,text,media,sound;int volume=80,duration=8;bool speak=true;int serial=0;};
+struct Cue {QString kind,title,text,media,sound;int volume=80,duration=8;bool speak=true;int serial=0;
+    QString theme;QList<QPair<int,int>> strong;};      // the look and the places of names and sums in the text
+// Names and sums are put between two marks, so that a theme can give them a colour of their own.
+static const QChar strongFrom(0xE000),strongTill(0xE001);
 static QString plural(int n,const QString &one,const QString &few,const QString &many){
     const int a=std::abs(n)%100,b=a%10;
     return QString::number(n)+" "+(a>10&&a<20?many:b==1?one:b>=2&&b<=4?few:many);
@@ -14,7 +17,10 @@ static QString fill(const QString &text,const QHash<QString,QString> &vars){
     QString result;qsizetype at=0;
     for(auto it=mark.globalMatch(text);it.hasNext();){
         const auto m=it.next();
-        result+=text.mid(at,m.capturedStart()-at)+vars.value(m.captured(1),m.captured());at=m.capturedEnd();
+        static const QSet<QString> strong{"user","recipient","reward","sum","sumText","countText","monthsText","viewersText","bitsText"};
+        auto value=vars.value(m.captured(1),m.captured());value.remove(strongFrom).remove(strongTill);
+        if(strong.contains(m.captured(1))&&!value.trimmed().isEmpty())value=strongFrom+value.trimmed()+strongTill;
+        result+=text.mid(at,m.capturedStart()-at)+value;at=m.capturedEnd();
     }
     return (result+text.mid(at)).simplified();
 }
@@ -56,15 +62,15 @@ class Alerts {
     QString giftedTo;qint64 giftedAt=0;
     QJsonObject waitingGift;qint64 giftDue=0;
     static QJsonObject fallback(const Kind &k){
-        QJsonObject c{{"enabled",k.on},{"text",k.text},{"speak",true},{"media",""},{"sound",""},{"volume",80},{"duration",8}};
+        QJsonObject c{{"enabled",k.on},{"text",k.text},{"speak",true},{"media",""},{"sound",""},{"volume",80},{"duration",8},{"theme",""}};
         const QString key=k.key;
         if(key=="resub"||key=="cheer"||key=="donation")c["readMessage"]=true;
-        if(key=="donation"){c["minSum"]=0;c["speakSum"]=0;c["bigSum"]=0;c["bigMedia"]="";c["bigSound"]="";}
+        if(key=="donation"){c["minSum"]=0;c["speakSum"]=0;c["bigSum"]=0;c["bigMedia"]="";c["bigSound"]="";c["bigTheme"]="";}
         if(key=="cheer")c["minBits"]=1;
-        if(key=="raid"){c["minViewers"]=1;c["bigViewers"]=0;c["bigMedia"]="";c["bigSound"]="";}
+        if(key=="raid"){c["minViewers"]=1;c["bigViewers"]=0;c["bigMedia"]="";c["bigSound"]="";c["bigTheme"]="";}
         return c;
     }
-    static QJsonObject rewardDefault(){return {{"enabled",true},{"text",QStringLiteral("{user} активирует «{reward}»! {input}")},{"speak",true},{"media",""},{"sound",""},{"volume",80},{"duration",6},{"readInput",true}};}
+    static QJsonObject rewardDefault(){return {{"enabled",true},{"text",QStringLiteral("{user} активирует «{reward}»! {input}")},{"speak",true},{"media",""},{"sound",""},{"volume",80},{"duration",6},{"theme",""},{"readInput",true}};}
     static QJsonObject over(QJsonObject base,const QJsonObject &saved){
         for(auto it=saved.begin();it!=saved.end();++it)
             if(!base.contains(it.key())||base.value(it.key()).type()==it.value().type())base[it.key()]=QJsonValue(it.value());
@@ -85,9 +91,21 @@ class Alerts {
             if(!word.trimmed().isEmpty()&&text.contains(word.trimmed(),Qt::CaseInsensitive))return {};
         return text.simplified().left(200);
     }
+    QString common() const {const auto all=file.value("studioAlertTheme").toString();return all.isEmpty()?QStringLiteral("classic"):all;}
     Cue cue(const QString &kind,const QJsonObject &conf,const QString &title,const QString &text) const {
         Cue c;
-        c.kind=kind;c.title=title;c.text=text.left(400);
+        c.kind=kind;c.title=title;
+        for(const auto ch:text){
+            if(ch==strongFrom)c.strong.append({int(c.text.size()),0});
+            else if(ch==strongTill){if(!c.strong.isEmpty())c.strong.last().second=int(c.text.size())-c.strong.last().first;}
+            else if(c.text.size()<400)c.text+=ch;
+        }
+        c.theme=conf.value("theme").toString();
+        // A look that was removed, or is not for this channel, gives way to the common one.
+        const auto all=looks?looks():QList<QPair<QString,QString>>();
+        const auto known=[&](const QString &key){return !looks||std::any_of(all.begin(),all.end(),[&](const auto &one){return one.first==key;});};
+        if(c.theme.isEmpty()||!known(c.theme))c.theme=common();
+        if(!known(c.theme))c.theme="classic";
         c.media=locate(conf.value("media").toString());c.sound=locate(conf.value("sound").toString());
         c.volume=qBound(0,conf.value("volume").toInt(80),100);c.duration=qBound(1,conf.value("duration").toInt(8),60);c.speak=conf.value("speak").toBool(true);
         return c;
@@ -98,6 +116,9 @@ public:
     QStringList blocked,ignored;           // phrases and logins from the speech settings
     QJsonArray twitchRewards;
     std::function<void(Cue)> show;
+    std::function<QList<QPair<QString,QString>>()> looks;   // key and name of every theme, the first is the plain one
+    QString look() const {return common();}
+    bool wear(const QString &id){const auto before=file;file["studioAlertTheme"]=id;if(store())return true;file=before;return false;}
     std::function<void()> askRewards;      // refresh the list of rewards from Twitch
     explicit Alerts(QString target):path(std::move(target)){
         QFile input(path);
@@ -130,6 +151,7 @@ public:
         if((kind=="raid"&&c.value("bigViewers").toInt()>0&&viewers>=c.value("bigViewers").toInt())||(kind=="donation"&&c.value("bigSum").toInt()>0&&rub>=c.value("bigSum").toInt())){
             if(!c.value("bigMedia").toString().isEmpty())c["media"]=c.value("bigMedia");
             if(!c.value("bigSound").toString().isEmpty())c["sound"]=c.value("bigSound");
+            if(!c.value("bigTheme").toString().isEmpty())c["theme"]=c.value("bigTheme");
         }
         QString message;
         if(c.value("readMessage").toBool()&&!ignored.contains(login,Qt::CaseInsensitive)){
@@ -191,8 +213,8 @@ public:
             for(auto it=f.begin();it!=f.end();++it)if(it.key()!="viewersTest")row[it.key()]=QJsonValue(it.value());
             return row;
         };
-        if(op=="save"&&id=="common"){
-            for(const auto key:{"alertChime","alertsFirst","alertSpeakMode","studioAlertVoice"})if(f.contains(QLatin1String(key)))file[QLatin1String(key)]=f.value(QLatin1String(key));
+        if(op=="save"&&(id=="common"||id=="look")){
+            for(const auto key:{"alertChime","alertsFirst","alertSpeakMode","studioAlertVoice","studioAlertTheme"})if(f.contains(QLatin1String(key)))file[QLatin1String(key)]=f.value(QLatin1String(key));
         }else if(op=="rewardAdd"){
             const auto title=f.value("title").toString().trimmed().left(100),own=f.value("rewardId").toString();
             QJsonObject row=rewardDefault();
@@ -212,7 +234,12 @@ public:
         }else if(op=="load"&&askRewards){askRewards();notice=QStringLiteral("Загружаю награды с Twitch…");}
         if(file!=before&&!store()){file=before;return failure(QStringLiteral("Не удалось сохранить уведомления"));}
         if(op=="test"||op=="testBig"){
-            if(index>=0){
+            if(id=="look"){
+                // The chosen look is shown before it is saved.
+                auto one=cue("donation",{{"theme",f.value("studioAlertTheme").toString(common())},{"speak",false},{"volume",60}},titleOf("donation"),
+                    fill(QStringLiteral("{user} донатит {sumText}! {message}"),{{"user",QStringLiteral("Зритель")},{"sumText",money(500,"RUB",true)},{"message",QStringLiteral("Классный стрим, удачи!")}}));
+                show(one);
+            }else if(index>=0){
                 const auto row=list.at(index).toObject();
                 redeem({{"redemption",row.value("title")},{"by",QStringLiteral("Зритель")},{"input",QStringLiteral("Текст зрителя")},{"cost",100}},row);
             }else if(!conf(id).isEmpty()){
@@ -225,11 +252,17 @@ public:
         }
         auto media=[](QString key,QString label,QJsonValue value){auto row=field(key,label,value);row["file"]="media";return row;};
         auto sound=[](QString key,QString label,QJsonValue value){auto row=field(key,label,value);row["file"]="audio";return row;};
-        auto common=[&](const QJsonObject &c,const QString &vars){
+        auto themes=looks?looks():QList<QPair<QString,QString>>{{"classic",QStringLiteral("Обычный")}};
+        const auto known_=[&](const QString &key,const QString &def){for(const auto &one:themes)if(one.first==key)return key;return def;};
+        auto wears=[&](const char *key,const QString &label,const QString &same,const QJsonValue &now){
+            auto all=themes;all.prepend({QString(),same});return choice(key,label,known_(now.toString(),{}),all);
+        };
+        auto usual=[&](const QJsonObject &c,const QString &vars){
             return QJsonArray{field("enabled",QStringLiteral("Включено"),c.value("enabled")),field("text",QStringLiteral("Текст • ")+vars,c.value("text")),
                 media("media",QStringLiteral("Видео или картинка"),c.value("media")),sound("sound",QStringLiteral("Звук"),c.value("sound")),
                 number("volume",QStringLiteral("Громкость, %"),c.value("volume"),0,100),number("duration",QStringLiteral("Показ, с"),c.value("duration"),1,60),
-                field("speak",QStringLiteral("Озвучивать текст"),c.value("speak"))};
+                field("speak",QStringLiteral("Озвучивать текст"),c.value("speak")),
+                wears("theme",QStringLiteral("Оформление"),QStringLiteral("Как у всех"),c.value("theme"))};
         };
         QList<QPair<QString,QString>> speakers{{"",QStringLiteral("Как в озвучке чата")}};
         for(const auto &name:voices)speakers.append({name,name});
@@ -238,12 +271,14 @@ public:
             field("alertsFirst",QStringLiteral("Раньше сообщений чата"),option("alertsFirst")),field("alertChime",QStringLiteral("Фанфара, если нет звука и видео"),option("alertChime"))},
             {action("save",QStringLiteral("Сохранить"))},"common");
         general["link"]="http://127.0.0.1:3000/player";
-        QJsonArray cards{general};
+        auto look_=card(QStringLiteral("Оформление алертов"),{choice("studioAlertTheme",QStringLiteral("Тема"),known_(common(),QStringLiteral("classic")),themes)},
+            {action("save",QStringLiteral("Сохранить")),action("test",QStringLiteral("Проверить")),action("themes",QStringLiteral("Своя тема…"))},"look");
+        QJsonArray cards{general,look_};
         const auto save=action("save",QStringLiteral("Сохранить")),test=action("test",QStringLiteral("Проверить"));
         for(const auto &k:kinds()){
             const QString key=k.key;
             const auto c=conf(key);
-            auto rows=common(c,k.vars);
+            auto rows=usual(c,k.vars);
             QJsonArray buttons{save,test};
             if(c.contains("readMessage"))rows.append(field("readMessage",QStringLiteral("Читать сообщение зрителя"),c.value("readMessage")));
             if(key=="cheer")rows.append(number("minBits",QStringLiteral("Объявлять от, битс"),c.value("minBits"),1,1000000));
@@ -253,6 +288,7 @@ public:
                 rows.append(number("bigSum",QStringLiteral("Большой донат от, ₽ (0 — нет)"),c.value("bigSum"),0,10000000));
                 rows.append(media("bigMedia",QStringLiteral("Видео большого доната"),c.value("bigMedia")));
                 rows.append(sound("bigSound",QStringLiteral("Звук большого доната"),c.value("bigSound")));
+                rows.append(wears("bigTheme",QStringLiteral("Оформление большого доната"),QStringLiteral("Как у обычного"),c.value("bigTheme")));
                 if(c.value("bigSum").toInt()>0)buttons.append(action("testBig",QStringLiteral("Проверить большой")));
             }
             if(key=="raid"){
@@ -260,13 +296,14 @@ public:
                 rows.append(number("bigViewers",QStringLiteral("Большой рейд от (0 — нет)"),c.value("bigViewers"),0,1000000));
                 rows.append(media("bigMedia",QStringLiteral("Видео большого рейда"),c.value("bigMedia")));
                 rows.append(sound("bigSound",QStringLiteral("Звук большого рейда"),c.value("bigSound")));
+                rows.append(wears("bigTheme",QStringLiteral("Оформление большого рейда"),QStringLiteral("Как у обычного"),c.value("bigTheme")));
                 if(c.value("bigViewers").toInt()>0)buttons.append(action("testBig",QStringLiteral("Проверить большой")));
             }
             cards.append(card(k.title+(c.value("enabled").toBool()?QString():QStringLiteral("   ·   выключено")),rows,buttons,key));
         }
         for(const auto value:list){
             const auto row=over(rewardDefault(),value.toObject());
-            auto rows=common(row,"{user} {reward} {input} {cost}");
+            auto rows=usual(row,"{user} {reward} {input} {cost}");
             rows.prepend(field("title",QStringLiteral("Название награды на Twitch"),row.value("title")));
             rows.append(field("readInput",QStringLiteral("Читать текст зрителя"),row.value("readInput")));
             cards.append(card(QStringLiteral("Награда   ·   ")+row.value("title").toString(),rows,{save,test,action("delete",QStringLiteral("Удалить"))},"r:"+row.value("id").toString()));

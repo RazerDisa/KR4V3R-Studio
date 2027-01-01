@@ -1,4 +1,4 @@
-// "My theme": the editor of chat looks, files to share and the task for ChatGPT.
+// "My theme": the editor of looks for the chat and for alerts, files to share and the task for ChatGPT.
 namespace StudioTheme {
 inline QJsonArray starters(){
     static const auto list=QJsonDocument::fromJson(qUncompress(starterData,int(sizeof(starterData)))).array();return list;
@@ -26,34 +26,41 @@ QDialog#StudioThemes QSlider::handle:horizontal{background:#4cecc8;width:14px;he
 }
 // The same drawing as on the scene. An element of the theme can be moved with the mouse.
 struct Preview:QWidget {
-    StudioChat::Paper paper;
     Theme theme;
-    QList<StudioChat::Message> rows;
     int ground=0;
     double em=16;
     QPointF last;bool moving=false;
     std::function<void(double,double)> moved;
-    explicit Preview(QWidget *parent):QWidget(parent){
-        setMinimumSize(270,200);
-        const char *who[][3]={{"live_viewer","Можно длинное сообщение? Хочу проверить, как рамка переносит строки, когда текста становится действительно много","Зритель|#c8d6e6"},
-            {"Модератор","Не спамим, ребята 🙂","Модератор|#2ee59d"},{"Анна","Всем привет!","Подписчик|#8c7bff"},{"VIP_гость","Какая это игра и сколько уже идёт стрим?","VIP|#e05dff"},{"Стример","Спасибо за фоллоу ❤","Стример|#ff4d6d"}};
-        for(const auto &r:who){StudioChat::Message m;m.id=QString::number(rows.size());m.login=m.name=QString::fromUtf8(r[0]);m.text=QString::fromUtf8(r[1]);m.role=QString::fromUtf8(r[2]);m.at=QDateTime::currentMSecsSinceEpoch();rows<<m;}
-    }
+    explicit Preview(QWidget *parent):QWidget(parent){setMinimumSize(270,200);}
+    virtual void content(QPainter &p)=0;
+    virtual void tools(QWidget *,QLayout *){}            // more controls under the preview
     void paintEvent(QPaintEvent *) override {
         QPainter p(this);const QRectF box=rect();
         if(ground==0){QLinearGradient g(box.topLeft(),box.bottomRight());g.setColorAt(0,"#31506e");g.setColorAt(.45,"#5d7f62");g.setColorAt(.75,"#a88a55");g.setColorAt(1,"#3b2f4d");p.fillRect(box,g);}
         else p.fillRect(box,ground==1?QColor("#0c0e14"):ground==2?QColor("#f1f3f7"):QColor("#00b140"));
         if(!theme)return;
-        const auto ratio=devicePixelRatioF();
-        QJsonObject cfg{{"theme",theme->id},{"lifetime",0},{"showTime",true},{"fontSize",qRound(em/16*100*ratio)}};
-        auto pic=paper.compose(rows,cfg,{},theme,qRound(width()*ratio),qRound(height()*ratio),QDateTime::currentMSecsSinceEpoch());
-        pic.setDevicePixelRatio(ratio);p.drawImage(0,0,pic);
+        content(p);
     }
     void mousePressEvent(QMouseEvent *e) override {last=e->position();moving=e->button()==Qt::LeftButton;}
     void mouseReleaseEvent(QMouseEvent *) override {moving=false;}
     void mouseMoveEvent(QMouseEvent *e) override {
         if(!moving||!moved)return;
         const auto to=e->position()-last;last=e->position();moved(to.x()/em,to.y()/em);
+    }
+};
+struct ChatPreview final:Preview {
+    StudioChat::Paper paper;
+    QList<StudioChat::Message> rows;
+    explicit ChatPreview(QWidget *parent):Preview(parent){
+        const char *who[][3]={{"live_viewer","Можно длинное сообщение? Хочу проверить, как рамка переносит строки, когда текста становится действительно много","Зритель|#c8d6e6"},
+            {"Модератор","Не спамим, ребята 🙂","Модератор|#2ee59d"},{"Анна","Всем привет!","Подписчик|#8c7bff"},{"VIP_гость","Какая это игра и сколько уже идёт стрим?","VIP|#e05dff"},{"Стример","Спасибо за фоллоу ❤","Стример|#ff4d6d"}};
+        for(const auto &r:who){StudioChat::Message m;m.id=QString::number(rows.size());m.login=m.name=QString::fromUtf8(r[0]);m.text=QString::fromUtf8(r[1]);m.role=QString::fromUtf8(r[2]);m.at=QDateTime::currentMSecsSinceEpoch();rows<<m;}
+    }
+    void content(QPainter &p) override {
+        const auto ratio=devicePixelRatioF();
+        QJsonObject cfg{{"theme",theme->id},{"lifetime",0},{"showTime",true},{"fontSize",qRound(em/16*100*ratio)}};
+        auto pic=paper.compose(rows,cfg,{},theme,qRound(width()*ratio),qRound(height()*ratio),QDateTime::currentMSecsSinceEpoch());
+        pic.setDevicePixelRatio(ratio);p.drawImage(0,0,pic);
     }
 };
 struct Swatch:QPushButton {
@@ -71,7 +78,21 @@ struct Swatch:QPushButton {
 // A slider does not catch the wheel while the page is scrolled.
 struct Slide:QSlider {using QSlider::QSlider;void wheelEvent(QWheelEvent *e) override {e->ignore();}};
 struct Pick:QComboBox {using QComboBox::QComboBox;void wheelEvent(QWheelEvent *e) override {e->ignore();}};
+struct Editor;
+// What the editor works on. The chat and the alerts differ only in this.
+struct Desk {
+    QString key,window,file,older,listText,useText,usedText,onText,lostText,hint,intro,fallback;
+    Library *shelf=nullptr;
+    QJsonArray starters;
+    QString task,idea;                                  // the instruction for a bot and the request when nothing is written
+    QStringList places;
+    std::function<Preview *(QWidget *)> view;
+    std::function<void(Editor *)> pages;
+};
+inline Desk chatDesk();
 struct Editor:QDialog {
+    Desk desk;
+    int decorTab=3;
     QJsonObject json,stored;            // on screen and on disk
     QString id;
     QStringList notes;
@@ -112,9 +133,10 @@ struct Editor:QDialog {
         if(what!=touched||!pause.isValid()||pause.elapsed()>1200){undo<<QString::fromUtf8(QJsonDocument(json).toJson(QJsonDocument::Compact));qsizetype all=0;for(const auto &u:undo)all+=u.size();while(undo.size()>1&&(undo.size()>60||all>40*1024*1024)){all-=undo.first().size();undo.removeFirst();}}
         touched=what;pause.restart();
     }
+    Theme make(const QJsonObject &o,QStringList *list=nullptr) const {return desk.shelf->kind.make(o,list);}
     bool dirty() const {return json!=stored;}
     void redraw(){
-        view->theme=build(json);view->theme->id=id.isEmpty()?"my-00000000":id;view->theme->edition=++edition;view->update();
+        view->theme=make(json);view->theme->id=id.isEmpty()?"my-00000000":id;view->theme->edition=++edition;view->update();
         keep->setEnabled(dirty()||id.isEmpty());back->setEnabled(!undo.isEmpty());
         keep->setText(id.isEmpty()||dirty()?QStringLiteral("Сохранить"):QStringLiteral("Сохранено"));
     }
@@ -216,6 +238,11 @@ struct Editor:QDialog {
         form->setFieldGrowthPolicy(QFormLayout::ExpandingFieldsGrow);form->setRowWrapPolicy(QFormLayout::WrapLongRows);form->setLabelAlignment(Qt::AlignLeft|Qt::AlignVCenter);
         stack->addWidget(holder);into_->addWidget(box);return form;
     }
+    QFormLayout *named(QVBoxLayout *p){
+        auto *f=card(p,QStringLiteral("Название"));title=new QLineEdit(f->parentWidget());title->setObjectName("ThemeTitle");title->setMaxLength(40);f->addRow(title);
+        QObject::connect(title,&QLineEdit::textEdited,this,[this](const QString &t){if(filling)return;remember("title");json["title"]=t;redraw();});
+        return f;
+    }
     static QList<QPair<QString,QString>> fonts(){
         QList<QPair<QString,QString>> out;for(const char *f:{"Segoe UI","Arial","Verdana","Trebuchet MS","Georgia","Times New Roman","Consolas","Courier New","Comic Sans MS","Impact","Franklin Gothic Medium"})out<<qMakePair(QString(f),QString(f));return out;
     }
@@ -229,7 +256,7 @@ struct Editor:QDialog {
     }
     void fillThemes(){
         const bool was=filling;filling=true;themes->clear();
-        const auto all=library().names();for(auto it=all.begin();it!=all.end();++it)themes->addItem(it.value(),it.key());
+        const auto all=desk.shelf->names();for(auto it=all.begin();it!=all.end();++it)themes->addItem(it.value(),it.key());
         if(id.isEmpty())themes->insertItem(0,QStringLiteral("Новая, не сохранена"),QString());
         themes->setCurrentIndex(themes->findData(id));filling=was;
     }
@@ -240,15 +267,15 @@ struct Editor:QDialog {
         const int a=ask.exec();return a==QMessageBox::Save?save():a==QMessageBox::Discard;
     }
     bool save(){
-        QString error;const auto done=library().save(json,id,error);
+        QString error;const auto done=desk.shelf->save(json,id,error);
         if(done.isEmpty()){say(error);return false;}
-        id=done;json=stored=library().find(id)->json;touched.clear();fillThemes();redraw();drop->setEnabled(true);
+        id=done;json=stored=desk.shelf->find(id)->json;touched.clear();fillThemes();redraw();drop->setEnabled(true);
         // The chat on the scenes is drawn again at once.
         if(use&&inUse&&inUse()==id)use(id);else if(listed)listed();
         return true;
     }
     void load(const QString &which){
-        const auto t=library().find(which);if(!t)return;
+        const auto t=desk.shelf->find(which);if(!t)return;
         id=which;json=stored=t->json;undo.clear();touched.clear();fillThemes();fill();
     }
     // Something new on screen: a template, a file or an answer of a bot. It is stored only by the button.
@@ -256,8 +283,8 @@ struct Editor:QDialog {
         json=what;stored={};id.clear();undo.clear();touched.clear();fillThemes();fill();say(text);
     }
     void begin(int n){
-        auto o=starters().at(qBound(0,n,int(starters().size())-1)).toObject();o.remove("key");
-        o["title"]=QStringLiteral("Моя тема: ")+o.value("title").toString();start(build(o)->json,{});
+        auto o=desk.starters.at(qBound(0,n,int(desk.starters.size())-1)).toObject();o.remove("key");
+        o["title"]=QStringLiteral("Моя тема: ")+o.value("title").toString();start(make(o)->json,{});
     }
     static QString remarks(const QStringList &list){
         QString out;for(int i=0;i<qMin<int>(6,int(list.size()));++i)out+="\n• "+list[i];
@@ -265,7 +292,7 @@ struct Editor:QDialog {
     }
     bool accept_(const QByteArray &data,bool same){
         QString error;QStringList list;Spec now;now.json=json;
-        const auto t=read(data,error,&list,same?&now:nullptr);notes=list;
+        const auto t=read(data,error,&list,same?&now:nullptr,desk.shelf->kind);notes=list;
         if(!t){say(error);return false;}
         const auto text=QStringLiteral("Тема «%1» загружена. Проверьте её в предпросмотре и сохраните.").arg(t->name)+(list.isEmpty()?QString():QStringLiteral("\nStudio поправила:")+remarks(list));
         if(same&&!id.isEmpty()){remember("answer");json=t->json;fill();say(text+QStringLiteral("\n«Шаг назад» вернёт прежний вид."));}
@@ -273,7 +300,7 @@ struct Editor:QDialog {
         return true;
     }
     void fromFile(){
-        const auto name=QFileDialog::getOpenFileName(this,QStringLiteral("Добавить тему чата"),{},QStringLiteral("Тема чата (*.json *.txt)"));if(name.isEmpty())return;
+        const auto name=QFileDialog::getOpenFileName(this,QStringLiteral("Добавить тему"),{},QStringLiteral("Тема KR4V3R Studio (*.json *.txt)"));if(name.isEmpty())return;
         fileIn(name);
     }
     bool fileIn(const QString &name){
@@ -285,14 +312,14 @@ struct Editor:QDialog {
     }
     void toFile(){
         auto name=json.value("title").toString().remove(QRegularExpression("[\\\\/:*?\"<>|.]")).trimmed();if(name.isEmpty())name="theme";
-        name=QFileDialog::getSaveFileName(this,QStringLiteral("Сохранить тему в файл"),QStringLiteral("Чат KR4V3R - ")+name+".json",QStringLiteral("Тема чата (*.json)"));if(name.isEmpty())return;
-        say(fileOut(name)?QStringLiteral("Файл готов. Другому стримеру нужна Studio 0.8.23 или новее: «Чат OBS» → «Своя тема» → «Из файла»."):QStringLiteral("Не удалось записать файл."));
+        name=QFileDialog::getSaveFileName(this,QStringLiteral("Сохранить тему в файл"),desk.file+name+".json",QStringLiteral("Тема KR4V3R Studio (*.json)"));if(name.isEmpty())return;
+        say(fileOut(name)?desk.older:QStringLiteral("Не удалось записать файл."));
     }
-    bool fileOut(const QString &name){QSaveFile f(name);return f.open(QIODevice::WriteOnly)&&f.write(QJsonDocument(build(json)->json).toJson())>0&&f.commit();}
+    bool fileOut(const QString &name){QSaveFile f(name);return f.open(QIODevice::WriteOnly)&&f.write(QJsonDocument(make(json)->json).toJson())>0&&f.commit();}
     void task(bool change){
-        auto text=instruction();const auto ask=wish->text().trimmed();
+        auto text=desk.task;const auto ask=wish->text().trimmed();
         if(change)text+=QStringLiteral("Измени готовую тему ниже: %1. Верни её целиком готовым файлом .json, остальное оставь как есть.\n\n```json\n").arg(ask.isEmpty()?QStringLiteral("сделай аккуратнее и интереснее"):ask)+QString::fromUtf8(forBot(*build(json)))+"\n```\n";
-        else text+=ask.isEmpty()?QStringLiteral("Придумай сам яркую и читаемую тему для игрового стрима.\n"):ask+"\n";
+        else text+=ask.isEmpty()?desk.idea:ask+"\n";
         QGuiApplication::clipboard()->setText(text);
         say(QStringLiteral("Задание скопировано. Вставьте его в ChatGPT (Ctrl+V), скачайте файл из ответа и нажмите «Загрузить файл от GPT»."));
     }
@@ -315,19 +342,19 @@ struct Editor:QDialog {
         one["width"]=std::round(qMin(3.,3*part)*100)/100;one["height"]=std::round(qMin(3.,3/part)*100)/100;return true;
     }
     void append(const QJsonObject &one){
-        auto all=json.value("decor").toArray();all.append(one);auto next=json;next["decor"]=all;QStringList list;const auto t=build(next,&list);
+        auto all=json.value("decor").toArray();all.append(one);auto next=json;next["decor"]=all;QStringList list;const auto t=make(next,&list);
         if(t->decor.size()!=all.size()){say(QStringLiteral("Не получилось добавить:")+remarks(list));return;}
         remember("add");json=t->json;fillParts(int(all.size())-1);redraw();
     }
     void reject() override {if(leave()){undo.clear();json=stored;QDialog::reject();}}
-    explicit Editor(QWidget *parent):QDialog(parent){
-        setObjectName("StudioThemes");setWindowTitle(QStringLiteral("Своя тема чата"));setWindowFlag(Qt::WindowMaximizeButtonHint);
+    explicit Editor(QWidget *parent,const Desk &what=chatDesk()):QDialog(parent),desk(what){
+        setObjectName("StudioThemes");setProperty("desk",desk.key);setWindowTitle(desk.window);setWindowFlag(Qt::WindowMaximizeButtonHint);
         StudioLook::style(this,sheet());resize(1080,760);setMinimumSize(680,560);
         auto *all=new QVBoxLayout(this);all->setContentsMargins(18,16,18,16);all->setSpacing(12);
         auto *bar=new StudioMusic::Flow;all->addLayout(bar);
         themes=new Pick(this);themes->setObjectName("ThemeList");themes->setMinimumWidth(220);themes->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);themes->setMinimumContentsLength(18);bar->addWidget(themes);
         auto *fresh=key(QStringLiteral("＋ Новая на основе…"),"plain",this);fresh->setObjectName("ThemeNew");bar->addWidget(fresh);
-        auto *menu=new QMenu(fresh);for(int i=0;i<starters().size();++i)QObject::connect(menu->addAction(starters().at(i).toObject().value("title").toString()),&QAction::triggered,this,[this,i]{if(leave())begin(i);});
+        auto *menu=new QMenu(fresh);for(int i=0;i<desk.starters.size();++i)QObject::connect(menu->addAction(desk.starters.at(i).toObject().value("title").toString()),&QAction::triggered,this,[this,i]{if(leave())begin(i);});
         QObject::connect(fresh,&QPushButton::clicked,this,[=]{menu->popup(fresh->mapToGlobal(QPoint(0,fresh->height())));});
         auto *in=key(QStringLiteral("Из файла…"),"plain",this),*out=key(QStringLiteral("В файл…"),"plain",this);bar->addWidget(in);bar->addWidget(out);
         drop=key(QStringLiteral("Удалить"),"danger",this);bar->addWidget(drop);
@@ -335,41 +362,20 @@ struct Editor:QDialog {
         said=label({},"LoadTip",this);said->setObjectName("ThemeSaid");said->setTextInteractionFlags(Qt::TextSelectableByMouse);said->hide();all->addWidget(said);
         auto *middle=new QHBoxLayout;middle->setSpacing(16);all->addLayout(middle,1);
         tabs=new QTabWidget(this);tabs->tabBar()->setUsesScrollButtons(true);tabs->tabBar()->setDrawBase(false);middle->addWidget(tabs,5);
-        auto *side=new QVBoxLayout;middle->addLayout(side,4);view=new Preview(this);side->addWidget(view,1);
+        auto *side=new QVBoxLayout;middle->addLayout(side,4);view=desk.view(this);side->addWidget(view,1);
         auto *look=new StudioMusic::Flow;side->addLayout(look);
         auto *ground=new Pick(this);for(const auto &t:{QStringLiteral("Фон: игра"),QStringLiteral("Фон: тёмный"),QStringLiteral("Фон: светлый"),QStringLiteral("Фон: зелёный")})ground->addItem(t);look->addWidget(ground);
         QObject::connect(ground,&QComboBox::currentIndexChanged,this,[this](int n){view->ground=n;view->update();});
+        view->tools(this,look);
         look->addWidget(label(QStringLiteral("Украшение можно двигать мышкой прямо здесь"),"LoadMuted",this));
         view->moved=[this](double x,double y){
-            if(parts->currentRow()<0||tabs->currentIndex()!=3)return;
+            if(parts->currentRow()<0||tabs->currentIndex()!=decorTab)return;
             const auto cut=[](double v,double most){return std::round(qBound(-most,v,most)*1000)/1000;};
             put("decor","x",cut(get("decor","x").toDouble()+x,12));put("decor","y",cut(get("decor","y").toDouble()+y,4));fillPart();
         };
-        // 1. Bubble
-        auto *p=page(QStringLiteral("Рамка"));
-        auto *f=card(p,QStringLiteral("Название"));title=new QLineEdit(f->parentWidget());title->setObjectName("ThemeTitle");title->setMaxLength(40);f->addRow(title);
-        QObject::connect(title,&QLineEdit::textEdited,this,[this](const QString &t){if(filling)return;remember("title");json["title"]=t;redraw();});
-        f=card(p,QStringLiteral("Фон"));color(f,QStringLiteral("Цвет"),"bubble","fill",true,0);color(f,QStringLiteral("Переход во второй"),"bubble","fill",true,1);color(f,QStringLiteral("Переход в третий"),"bubble","fill",true,2);
-        slide(f,QStringLiteral("Направление"),"bubble","angle",0,360,15,QStringLiteral("°"));
-        f=card(p,QStringLiteral("Форма"));choice(f,QStringLiteral("Рамка"),"bubble","shape",{{"rounded",QStringLiteral("Скруглённая")},{"rect",QStringLiteral("Прямая")},{"cut",QStringLiteral("Срезанные углы")},{"hexagon",QStringLiteral("Острые бока")},{"speech",QStringLiteral("С хвостиком")},{"none",QStringLiteral("Без рамки")}});
-        slide(f,QStringLiteral("Все углы"),"bubble","radius",0,3,.05,{},100);
-        const QString corner[]={QStringLiteral("Угол слева сверху"),QStringLiteral("Угол справа сверху"),QStringLiteral("Угол справа снизу"),QStringLiteral("Угол слева снизу")};
-        for(int i=0;i<4;++i)slide(f,corner[i],"bubble","radius",0,3,.05,{},i);
-        choice(f,QStringLiteral("Ширина"),"bubble","width",{{"fit",QStringLiteral("По тексту")},{"full",QStringLiteral("Во всю ширину чата")}});
-        f=card(p,QStringLiteral("Линия и свечение"));color(f,QStringLiteral("Цвет линии"),"bubble","border",true);slide(f,QStringLiteral("Толщина"),"bubble","borderWidth",0,.6,.01);
-        color(f,QStringLiteral("Вторая линия внутри"),"bubble","innerBorder",true);color(f,QStringLiteral("Свечение"),"bubble","glow",true);slide(f,QStringLiteral("Размер свечения"),"bubble","glowSize",0,1.2,.05);
-        f=card(p,QStringLiteral("Отступы"));slide(f,QStringLiteral("Сверху и снизу"),"bubble","padding",.2,2.5,.05,{},101);slide(f,QStringLiteral("По бокам"),"bubble","padding",.2,2.5,.05,{},102);slide(f,QStringLiteral("Между сообщениями"),"margin","bottom",0,2,.05);p->addStretch();
-        // 2. Words
-        p=page(QStringLiteral("Ник и текст"));
-        f=card(p,QStringLiteral("Ник"));color(f,QStringLiteral("Цвет"),"name","color",false);choice(f,QStringLiteral("Шрифт"),"name","font",fonts());slide(f,QStringLiteral("Размер"),"name","size",.6,1.4,.05);slide(f,QStringLiteral("Разрядка букв"),"name","spacing",0,.4,.01);line(f,QStringLiteral("Знак перед ником"),"name","prefix",6);flag(f,QStringLiteral("БОЛЬШИМИ БУКВАМИ"),"name","uppercase");
-        f=card(p,QStringLiteral("Текст"));color(f,QStringLiteral("Цвет"),"text","color",false);choice(f,QStringLiteral("Шрифт"),"text","font",fonts());color(f,QStringLiteral("Тень"),"text","shadow",true);
-        f=card(p,QStringLiteral("Роль рядом с ником"));choice(f,QStringLiteral("Вид"),"role","style",{{"outline",QStringLiteral("Контур")},{"solid",QStringLiteral("Заливка")},{"text",QStringLiteral("Только слово")},{"none",QStringLiteral("Не показывать")}});slide(f,QStringLiteral("Скругление"),"role","radius",0,1,.05);p->addStretch();
-        // 3. Avatar
-        p=page(QStringLiteral("Аватарка"));
-        f=card(p,QStringLiteral("Аватарка"));choice(f,QStringLiteral("Форма"),"avatar","shape",{{"circle",QStringLiteral("Круг")},{"rounded",QStringLiteral("Скруглённый квадрат")},{"square",QStringLiteral("Квадрат")},{"hexagon",QStringLiteral("Шестиугольник")},{"none",QStringLiteral("Не показывать")}});
-        slide(f,QStringLiteral("Размер"),"avatar","size",1.4,4,.05);color(f,QStringLiteral("Обводка"),"avatar","ring",true);slide(f,QStringLiteral("Толщина обводки"),"avatar","ringWidth",0,.4,.01);color(f,QStringLiteral("Фон под буквой"),"avatar","fill",true,0);p->addStretch();
-        // 4. Decorations
-        p=page(QStringLiteral("Украшения"));
+        desk.pages(this);decorTab=tabs->count();
+        // The last two pages are the same for the chat and for alerts
+        auto *p=page(QStringLiteral("Украшения"));QFormLayout *f=nullptr;
         f=card(p,QStringLiteral("Украшения"),QStringLiteral("Картинки PNG с прозрачностью, фигуры и символы. Они всегда под словами и текст не закроют."));
         parts=new QListWidget(f->parentWidget());parts->setObjectName("ThemeParts");parts->setFixedHeight(132);f->addRow(parts);
         auto *holder=new QWidget(f->parentWidget());auto *keys=new StudioMusic::Flow;holder->setLayout(keys);f->addRow(holder);
@@ -379,7 +385,9 @@ struct Editor:QDialog {
         QObject::connect(gone,&QPushButton::clicked,this,[this]{auto a=json.value("decor").toArray();const int row=parts->currentRow();if(row<0||row>=a.size())return;remember("remove");a.removeAt(row);json["decor"]=a;fillParts(row);redraw();});
         QObject::connect(parts,&QListWidget::currentRowChanged,this,[this](int){if(!filling)fillPart();});
         f=card(p,QStringLiteral("Выбранное украшение"));partBox=f->parentWidget()->parentWidget();
-        choice(f,QStringLiteral("Где"),"decor","anchor",{{"top-left",QStringLiteral("Слева сверху")},{"top",QStringLiteral("Сверху")},{"top-right",QStringLiteral("Справа сверху")},{"left",QStringLiteral("Слева")},{"center",QStringLiteral("По центру")},{"right",QStringLiteral("Справа")},{"bottom-left",QStringLiteral("Слева снизу")},{"bottom",QStringLiteral("Снизу")},{"bottom-right",QStringLiteral("Справа снизу")},{"avatar",QStringLiteral("На аватарке")}});
+        QList<QPair<QString,QString>> spots{{"top-left",QStringLiteral("Слева сверху")},{"top",QStringLiteral("Сверху")},{"top-right",QStringLiteral("Справа сверху")},{"left",QStringLiteral("Слева")},{"center",QStringLiteral("По центру")},{"right",QStringLiteral("Справа")},{"bottom-left",QStringLiteral("Слева снизу")},{"bottom",QStringLiteral("Снизу")},{"bottom-right",QStringLiteral("Справа снизу")},{"avatar",QStringLiteral("На аватарке")}};
+        for(int i=int(spots.size())-1;i>=0;--i)if(!desk.places.contains(spots[i].first))spots.removeAt(i);
+        choice(f,QStringLiteral("Где"),"decor","anchor",spots);
         slide(f,QStringLiteral("Вправо / влево"),"decor","x",-12,12,.05);slide(f,QStringLiteral("Вниз / вверх"),"decor","y",-4,4,.05);slide(f,QStringLiteral("Ширина"),"decor","width",.05,12,.05);slide(f,QStringLiteral("Высота"),"decor","height",.05,10,.05);
         slide(f,QStringLiteral("Поворот"),"decor","rotate",-180,180,5,QStringLiteral("°"));slide(f,QStringLiteral("Непрозрачность"),"decor","opacity",0,1,.05);
         choice(f,QStringLiteral("Слой"),"decor","layer",{{"front",QStringLiteral("Поверх рамки")},{"back",QStringLiteral("Позади рамки")},{"inside",QStringLiteral("Внутри, по краю рамки")}});
@@ -398,8 +406,8 @@ struct Editor:QDialog {
         };
         // 5. ChatGPT
         p=page(QStringLiteral("ChatGPT"));
-        f=card(p,QStringLiteral("Тема от ChatGPT"),QStringLiteral("Подойдёт любой чат-бот, доступ к проекту Studio ему не нужен.\n1. Опишите, какой чат хотите, и нажмите «Скопировать задание».\n2. Вставьте задание в ChatGPT и отправьте. Он пришлёт готовый файл темы.\n3. Скачайте файл и нажмите «Загрузить файл от GPT».\nЕсли вместо файла пришёл текст, скопируйте его целиком и нажмите «Вставить текстом»."));
-        wish=new QLineEdit(f->parentWidget());wish->setObjectName("ThemeWish");wish->setMaxLength(1500);wish->setPlaceholderText(QStringLiteral("Например: космос, фиолетовый неон, справа сверху планета"));f->addRow(wish);
+        f=card(p,QStringLiteral("Тема от ChatGPT"),desk.intro);
+        wish=new QLineEdit(f->parentWidget());wish->setObjectName("ThemeWish");wish->setMaxLength(1500);wish->setPlaceholderText(desk.hint);f->addRow(wish);
         auto *gpt=new QWidget(f->parentWidget());auto *flow=new StudioMusic::Flow;gpt->setLayout(flow);f->addRow(gpt);
         auto *copy=key(QStringLiteral("Скопировать задание"),"main",gpt),*got=key(QStringLiteral("Загрузить файл от GPT…"),"plain",gpt),*paste=key(QStringLiteral("Вставить текстом"),"quiet",gpt),*fix=key(QStringLiteral("Доработать эту тему"),"plain",gpt);
         copy->setObjectName("ThemeTask");paste->setObjectName("ThemePaste");fix->setObjectName("ThemeFix");got->setObjectName("ThemeGot");flow->addWidget(copy);flow->addWidget(got);flow->addWidget(fix);flow->addWidget(paste);
@@ -409,21 +417,56 @@ struct Editor:QDialog {
         QObject::connect(copy,&QPushButton::clicked,this,[this]{asked=false;task(false);});QObject::connect(fix,&QPushButton::clicked,this,[this]{asked=true;task(true);});
         QObject::connect(paste,&QPushButton::clicked,this,[this]{accept_(QGuiApplication::clipboard()->text().toUtf8(),asked);});
         auto *foot=new StudioMusic::Flow;all->addLayout(foot);
-        keep=key(QStringLiteral("Сохранить"),"plain",this);apply=key(QStringLiteral("Сохранить и включить в чате"),"main",this);back=key(QStringLiteral("↶ Шаг назад"),"quiet",this);keep->setObjectName("ThemeSave");apply->setObjectName("ThemeUse");back->setObjectName("ThemeBack");
+        keep=key(QStringLiteral("Сохранить"),"plain",this);apply=key(desk.useText,"main",this);back=key(QStringLiteral("↶ Шаг назад"),"quiet",this);keep->setObjectName("ThemeSave");apply->setObjectName("ThemeUse");back->setObjectName("ThemeBack");
         foot->addWidget(apply);foot->addWidget(keep);foot->addWidget(back);
-        QObject::connect(keep,&QPushButton::clicked,this,[this]{if(save())say(inUse&&inUse()==id?QStringLiteral("Сохранено. Чат на сцене уже выглядит так."):QStringLiteral("Сохранено. Тема появилась в списке «Тема» на странице чата."));});
-        QObject::connect(apply,&QPushButton::clicked,this,[this]{if(!save())return;if(use)use(id);say(QStringLiteral("Тема включена. Если чата ещё нет на сцене, нажмите «На сцены • нативный чат…» на странице чата."));});
+        QObject::connect(keep,&QPushButton::clicked,this,[this]{if(save())say(inUse&&inUse()==id?desk.onText:desk.listText);});
+        QObject::connect(apply,&QPushButton::clicked,this,[this]{if(!save())return;if(use)use(id);say(desk.usedText);});
         QObject::connect(back,&QPushButton::clicked,this,[this]{if(undo.isEmpty())return;json=QJsonDocument::fromJson(undo.takeLast().toUtf8()).object();touched.clear();fill();});
         QObject::connect(themes,&QComboBox::activated,this,[this](int n){const auto to=themes->itemData(n).toString();if(filling||to==id)return;if(leave()){say({});load(to);}else fillThemes();});
         QObject::connect(drop,&QPushButton::clicked,this,[this]{
-            QMessageBox ask(QMessageBox::Question,QStringLiteral("Своя тема"),QStringLiteral("Удалить тему «%1»? Вернуть её нельзя.").arg(json.value("title").toString())+(inUse&&inUse()==id?QStringLiteral(" Чат перейдёт на «Стекло»."):QString()),QMessageBox::Yes|QMessageBox::No,this);
+            QMessageBox ask(QMessageBox::Question,QStringLiteral("Своя тема"),QStringLiteral("Удалить тему «%1»? Вернуть её нельзя.").arg(json.value("title").toString())+(inUse&&inUse()==id?desk.lostText:QString()),QMessageBox::Yes|QMessageBox::No,this);
             ask.setTextFormat(Qt::PlainText);ask.setDefaultButton(QMessageBox::No);if(ask.exec()!=QMessageBox::Yes)return;
-            const bool on=inUse&&inUse()==id;library().remove(id);if(on&&use)use("glass");stored=json;if(listed)listed();
-            const auto left=library().names();if(left.isEmpty())begin(0);else load(left.firstKey());
+            const bool on=inUse&&inUse()==id;desk.shelf->remove(id);if(on&&use)use(desk.fallback);stored=json;if(listed)listed();
+            const auto left=desk.shelf->names();if(left.isEmpty())begin(0);else load(left.firstKey());
         });
         align();
-        const auto have=library().names();if(have.isEmpty())begin(0);else load(have.firstKey());
+        const auto have=desk.shelf->names();if(have.isEmpty())begin(0);else load(have.firstKey());
     }
     bool asked=false;
 };
+inline void chatPages(Editor *e){
+        // 1. Bubble
+        auto *p=e->page(QStringLiteral("Рамка"));
+        auto *f=e->named(p);
+        f=e->card(p,QStringLiteral("Фон"));e->color(f,QStringLiteral("Цвет"),"bubble","fill",true,0);e->color(f,QStringLiteral("Переход во второй"),"bubble","fill",true,1);e->color(f,QStringLiteral("Переход в третий"),"bubble","fill",true,2);
+        e->slide(f,QStringLiteral("Направление"),"bubble","angle",0,360,15,QStringLiteral("°"));
+        f=e->card(p,QStringLiteral("Форма"));e->choice(f,QStringLiteral("Рамка"),"bubble","shape",{{"rounded",QStringLiteral("Скруглённая")},{"rect",QStringLiteral("Прямая")},{"cut",QStringLiteral("Срезанные углы")},{"hexagon",QStringLiteral("Острые бока")},{"speech",QStringLiteral("С хвостиком")},{"none",QStringLiteral("Без рамки")}});
+        e->slide(f,QStringLiteral("Все углы"),"bubble","radius",0,3,.05,{},100);
+        const QString corner[]={QStringLiteral("Угол слева сверху"),QStringLiteral("Угол справа сверху"),QStringLiteral("Угол справа снизу"),QStringLiteral("Угол слева снизу")};
+        for(int i=0;i<4;++i)e->slide(f,corner[i],"bubble","radius",0,3,.05,{},i);
+        e->choice(f,QStringLiteral("Ширина"),"bubble","width",{{"fit",QStringLiteral("По тексту")},{"full",QStringLiteral("Во всю ширину чата")}});
+        f=e->card(p,QStringLiteral("Линия и свечение"));e->color(f,QStringLiteral("Цвет линии"),"bubble","border",true);e->slide(f,QStringLiteral("Толщина"),"bubble","borderWidth",0,.6,.01);
+        e->color(f,QStringLiteral("Вторая линия внутри"),"bubble","innerBorder",true);e->color(f,QStringLiteral("Свечение"),"bubble","glow",true);e->slide(f,QStringLiteral("Размер свечения"),"bubble","glowSize",0,1.2,.05);
+        f=e->card(p,QStringLiteral("Отступы"));e->slide(f,QStringLiteral("Сверху и снизу"),"bubble","padding",.2,2.5,.05,{},101);e->slide(f,QStringLiteral("По бокам"),"bubble","padding",.2,2.5,.05,{},102);e->slide(f,QStringLiteral("Между сообщениями"),"margin","bottom",0,2,.05);p->addStretch();
+        // 2. Words
+        p=e->page(QStringLiteral("Ник и текст"));
+        f=e->card(p,QStringLiteral("Ник"));e->color(f,QStringLiteral("Цвет"),"name","color",false);e->choice(f,QStringLiteral("Шрифт"),"name","font",Editor::fonts());e->slide(f,QStringLiteral("Размер"),"name","size",.6,1.4,.05);e->slide(f,QStringLiteral("Разрядка букв"),"name","spacing",0,.4,.01);e->line(f,QStringLiteral("Знак перед ником"),"name","prefix",6);e->flag(f,QStringLiteral("БОЛЬШИМИ БУКВАМИ"),"name","uppercase");
+        f=e->card(p,QStringLiteral("Текст"));e->color(f,QStringLiteral("Цвет"),"text","color",false);e->choice(f,QStringLiteral("Шрифт"),"text","font",Editor::fonts());e->color(f,QStringLiteral("Тень"),"text","shadow",true);
+        f=e->card(p,QStringLiteral("Роль рядом с ником"));e->choice(f,QStringLiteral("Вид"),"role","style",{{"outline",QStringLiteral("Контур")},{"solid",QStringLiteral("Заливка")},{"text",QStringLiteral("Только слово")},{"none",QStringLiteral("Не показывать")}});e->slide(f,QStringLiteral("Скругление"),"role","radius",0,1,.05);p->addStretch();
+        // 3. Avatar
+        p=e->page(QStringLiteral("Аватарка"));
+        f=e->card(p,QStringLiteral("Аватарка"));e->choice(f,QStringLiteral("Форма"),"avatar","shape",{{"circle",QStringLiteral("Круг")},{"rounded",QStringLiteral("Скруглённый квадрат")},{"square",QStringLiteral("Квадрат")},{"hexagon",QStringLiteral("Шестиугольник")},{"none",QStringLiteral("Не показывать")}});
+        e->slide(f,QStringLiteral("Размер"),"avatar","size",1.4,4,.05);e->color(f,QStringLiteral("Обводка"),"avatar","ring",true);e->slide(f,QStringLiteral("Толщина обводки"),"avatar","ringWidth",0,.4,.01);e->color(f,QStringLiteral("Фон под буквой"),"avatar","fill",true,0);p->addStretch();
+}
+inline Desk chatDesk(){
+    Desk d;d.key="chat";d.window=QStringLiteral("Своя тема чата");d.file=QStringLiteral("Чат KR4V3R - ");
+    d.older=QStringLiteral("Файл готов. Другому стримеру нужна Studio 0.8.23 или новее: «Чат OBS» → «Своя тема» → «Из файла».");
+    d.listText=QStringLiteral("Сохранено. Тема появилась в списке «Тема» на странице чата.");d.onText=QStringLiteral("Сохранено. Чат на сцене уже выглядит так.");
+    d.useText=QStringLiteral("Сохранить и включить в чате");d.usedText=QStringLiteral("Тема включена. Если чата ещё нет на сцене, нажмите «На сцены • нативный чат…» на странице чата.");
+    d.lostText=QStringLiteral(" Чат перейдёт на «Стекло».");d.fallback="glass";
+    d.hint=QStringLiteral("Например: космос, фиолетовый неон, справа сверху планета");d.idea=QStringLiteral("Придумай сам яркую и читаемую тему для игрового стрима.\n");
+    d.intro=QStringLiteral("Подойдёт любой чат-бот, доступ к проекту Studio ему не нужен.\n1. Опишите, какой чат хотите, и нажмите «Скопировать задание».\n2. Вставьте задание в ChatGPT и отправьте. Он пришлёт готовый файл темы.\n3. Скачайте файл и нажмите «Загрузить файл от GPT».\nЕсли вместо файла пришёл текст, скопируйте его целиком и нажмите «Вставить текстом».");
+    d.shelf=&library();d.starters=starters();d.task=instruction();d.places=anchors();
+    d.view=[](QWidget *w){return new ChatPreview(w);};d.pages=chatPages;return d;
+}
 }

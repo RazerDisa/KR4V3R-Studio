@@ -4,7 +4,7 @@ from pathlib import Path
 from urllib.request import build_opener,Request,HTTPRedirectHandler
 from urllib.error import HTTPError,URLError
 from urllib.parse import urlsplit
-CURRENT='0.8.26'
+CURRENT='0.8.27'
 API='https://api.github.com/repos/RazerDisa/KR4V3R-Studio/releases'
 NAME='KR4V3R-Studio-Setup-x64.exe'
 
