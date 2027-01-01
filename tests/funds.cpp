@@ -9,6 +9,7 @@
 namespace StudioNative{struct Feed{QJsonArray rows;void publish(const QString&,const QJsonObject&m){rows=m.value("rows").toArray();}};static Feed&feed(){static Feed f;return f;}}
 namespace StudioDonate{static const QList<QPair<QString,QString>>&catalog(){static QList<QPair<QString,QString>> l;return l;}}
 #include "../native/Realtime.hpp"
+#include "../native/Centrifugo.hpp"
 #include "../native/Funds.hpp"
 static int bad=0;
 #define OK(x) do{if(!(x)){++bad;qWarning("FAIL %d: %s",__LINE__,#x);}}while(0)
@@ -65,7 +66,7 @@ int main(int c,char**v){QCoreApplication a(c,v);qputenv("no_proxy","*");QNetwork
   QUrl opened;f.open=[&](QUrl u){opened=u;};
   OK(f.section("connect","donationalerts",{}).contains("error"));
   auto r=f.section("connect","donationalerts",{{"clientId","42"},{"clientSecret","SECRETDA"}});OK(!r.contains("error"));
-  QUrlQuery q(opened);OK(opened.host()=="www.donationalerts.com");OK(q.queryItemValue("redirect_uri",QUrl::FullyDecoded)=="http://localhost:3777/auth/donationalerts/callback");OK(q.queryItemValue("scope",QUrl::FullyDecoded)=="oauth-user-show oauth-donation-index");
+  QUrlQuery q(opened);OK(opened.host()=="www.donationalerts.com");OK(q.queryItemValue("redirect_uri",QUrl::FullyDecoded)=="http://localhost:3777/auth/donationalerts/callback");OK(q.queryItemValue("scope",QUrl::FullyDecoded)=="oauth-user-show oauth-donation-index oauth-donation-subscribe");
   m.replies["/www.donationalerts.com/oauth/token"]={200,"{\"access_token\":\"AT\",\"refresh_token\":\"RT\",\"expires_in\":7200}"};
   m.replies["/www.donationalerts.com/api/v1/user/oauth"]={200,"{\"data\":{\"name\":\"DAname\"}}"};
   m.replies["/www.donationalerts.com/api/v1/alerts/donations"]={200,("{\"data\":[{\"id\":9,\"username\":\"Оля\",\"amount\":2,\"currency\":\"USD\",\"created_at\":\""+QDateTime::currentDateTimeUtc().toString("yyyy-MM-dd HH:mm:ss")+"\"}],\"links\":{\"next\":null}}").toUtf8()};

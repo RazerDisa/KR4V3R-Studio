@@ -51,7 +51,7 @@ jobs:
         run: |
           cd "$env:RUNNER_TEMP/Studio/services"
           $check = ./node.exe app-update.mjs ../config/studio-updates | ConvertFrom-Json
-          if ($check.current -ne '0.8.25' -or $check.error -or $check.tag) { throw "GitHub release check: $($check.error)" }
+          if ($check.current -ne '0.8.26' -or $check.error -or $check.tag) { throw "GitHub release check: $($check.error)" }
       - name: Verify installed offline speech runtime
         shell: pwsh
         run: |
@@ -259,7 +259,7 @@ jobs:
           }
       - uses: actions/upload-artifact@v4
         with:
-          name: Studio-0.8.25-Workspace
+          name: Studio-0.8.26-Workspace
           path: studio-*.png
 
       - name: Verify native startup after import and rollback
@@ -308,9 +308,9 @@ jobs:
         run: |
           $app = "$env:RUNNER_TEMP\PreviousStudio"
           $svc = "$env:RUNNER_TEMP/Studio/services"
-          (Get-Content "$svc/app-update.mjs" -Raw).Replace("current='0.8.25'","current='0.8.10'") | Set-Content "$svc/probe.mjs" -Encoding utf8
+          (Get-Content "$svc/app-update.mjs" -Raw).Replace("current='0.8.26'","current='0.8.10'") | Set-Content "$svc/probe.mjs" -Encoding utf8
           $asset = & "$svc/node.exe" "$svc/probe.mjs" "$pwd/previous" | ConvertFrom-Json
-          if ($asset.tag -ne 'v0.8.24' -or !$asset.digest) {throw "Anonymous discovery failed $($asset.error)"}
+          if ($asset.tag -ne 'v0.8.25' -or !$asset.digest) {throw "Anonymous discovery failed $($asset.error)"}
           $download = & "$svc/node.exe" "$svc/probe.mjs" "$pwd/previous" $asset.tag $asset.digest | Select-Object -Last 1 | ConvertFrom-Json
           if (!$download.name) {throw "Anonymous download failed $($download.error)"}
           $exe = Get-Item (Join-Path "$pwd/previous" $download.name)
@@ -321,7 +321,7 @@ jobs:
           if ('sha256:'+(Get-FileHash $exe).Hash.ToLowerInvariant() -ne 'sha256:a5f74aa5fa9cc2b4f5fe1b35fba46523f97421a191859375033510aa2303224b') {throw 'Baseline digest mismatch'}
           $p = Start-Process $exe -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=$app" -Wait -PassThru
           if ($p.ExitCode -ne 0 -or !(Select-String -Path "$app\services\app-update.mjs" -SimpleMatch "current='0.8.11'")) {throw 'Previous installation failed'}
-      - name: Exercise 0.8.11 to 0.8.25 update handoff, config preservation and restart
+      - name: Exercise 0.8.11 to 0.8.26 update handoff, config preservation and restart
         shell: pwsh
         run: |
           $app = "$env:RUNNER_TEMP\PreviousStudio"

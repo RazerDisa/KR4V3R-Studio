@@ -156,6 +156,9 @@ class Funds final:public QObject {
     QHash<QString,QJsonObject> events;
     qint64 serial=0,imageStamp=0;
     Realtime live;
+    Centrifugo alertsLine{network,false},payLine{network,true};
+    qint64 paidAsk=0;                      // the last request to DonatePay
+    int awaited=0;                         // DonatePay told about a donation that the history does not show yet
     QString backlog;
     bool valid=false;
 
@@ -164,7 +167,7 @@ class Funds final:public QObject {
                 {"design","jug"},{"showTitle",true},{"showAmount",true},{"showPercent",true},{"showBreakdown",false},{"showLastDonation",true},
                 {"textColor","#ffffff"},{"showTop",true},{"topInterval",60},{"topScope","goal"}}},
             {"services",QJsonObject{
-                {"donationalerts",QJsonObject{{"enabled",false},{"clientId",""},{"clientSecret",""},{"accessToken",""},{"refreshToken",""},{"expiresAt",0},{"userName",""}}},
+                {"donationalerts",QJsonObject{{"enabled",false},{"clientId",""},{"clientSecret",""},{"accessToken",""},{"refreshToken",""},{"expiresAt",0},{"userName",""},{"channel",false}}},
                 {"donatepay",QJsonObject{{"enabled",false},{"apiKey",""},{"host","donatepay.ru"}}},
                 {"donatex",QJsonObject{{"enabled",false},{"token",""},{"countMode","donations"},{"userName",""},{"lastGoal",QJsonValue::Null}}}}},
             {"baselines",QJsonObject{{"donationalerts",0},{"donatepay",0},{"donatex",0}}},
@@ -226,6 +229,7 @@ class Funds final:public QObject {
     void celebrate(const QString &goal,const QString &name,double amount,bool test=false){
         events[goal]=QJsonObject{{"seq",++serial},{"name",name},{"amount",amount},{"test",test}};
     }
+    static inline const QString wideScope=QStringLiteral("oauth-user-show oauth-donation-index oauth-donation-subscribe");
     QNetworkRequest request(const QUrl &url,const QString &token={}) const {
         QNetworkRequest req(url);
         req.setAttribute(QNetworkRequest::RedirectPolicyAttribute,QNetworkRequest::ManualRedirectPolicy);
@@ -288,7 +292,7 @@ class Funds final:public QObject {
             }
             QJsonObject patch{{"accessToken",access},{"expiresAt",QDateTime::currentMSecsSinceEpoch()+qint64(body.value("expires_in").toInt(3600))*1000}};
             if(!body.value("refresh_token").toString().isEmpty())patch["refreshToken"]=body.value("refresh_token");
-            if(connecting)patch["enabled"]=true;
+            if(connecting){patch["enabled"]=true;patch["channel"]=true;}   // signed in with the right for instant donations
             if(!patchService("donationalerts",patch)){problems["donationalerts"]=QStringLiteral("не удалось сохранить доступ на диск");return;}
             problems.remove("donationalerts");
             if(connecting)fetchUser("donationalerts");
@@ -309,7 +313,7 @@ class Funds final:public QObject {
         loginState=QUuid::createUuid().toString(QUuid::WithoutBraces);
         loginLimit.start(300000);
         QUrl url("https://www.donationalerts.com/oauth/authorize");
-        url.setQuery(QString::fromLatin1(form({{"client_id",cfg.value("clientId").toString()},{"redirect_uri",loginAddress()},{"response_type","code"},{"scope","oauth-user-show oauth-donation-index"},{"state",loginState}})),QUrl::StrictMode);
+        url.setQuery(QString::fromLatin1(form({{"client_id",cfg.value("clientId").toString()},{"redirect_uri",loginAddress()},{"response_type","code"},{"scope",wideScope},{"state",loginState}})),QUrl::StrictMode);
         if(open)open(url);
         return {};
     }
@@ -379,6 +383,10 @@ class Funds final:public QObject {
             celebrate(goal,d.value("name").toString(),convert(state,d.value("amount").toDouble(),d.value("currency").toString(),state.value("goal").toObject().value("currency").toString("RUB")));
         }
         if(!save(next)){problems[id]=QStringLiteral("не удалось записать донаты на диск");return false;}
+        for(const auto &d:fresh)if(onDonation){
+            auto told=d;told["rub"]=convert(state,d.value("amount").toDouble(),d.value("currency").toString(),"RUB");
+            told["serviceName"]=serviceTitle(id);onDonation(told);
+        }
     }
         return true;
     }
@@ -389,7 +397,7 @@ class Funds final:public QObject {
         const auto token=cfg.value(secretKey(id)).toString();
         if(token.isEmpty())return;
         if(da&&!cfg.value("refreshToken").toString().isEmpty()&&cfg.value("expiresAt").toInteger()<QDateTime::currentMSecsSinceEpoch()+300000){
-            tokens(form({{"grant_type","refresh_token"},{"refresh_token",cfg.value("refreshToken").toString()},{"client_id",cfg.value("clientId").toString()},{"client_secret",cfg.value("clientSecret").toString()},{"scope","oauth-user-show oauth-donation-index"}}),false);
+            tokens(form({{"grant_type","refresh_token"},{"refresh_token",cfg.value("refreshToken").toString()},{"client_id",cfg.value("clientId").toString()},{"client_secret",cfg.value("clientSecret").toString()},{"scope",cfg.value("channel").toBool()?wideScope:QStringLiteral("oauth-user-show oauth-donation-index")}}),false);
             return;
         }
         QUrl url;
@@ -403,7 +411,7 @@ class Funds final:public QObject {
             url.setQuery(q);
         }else if(da)url=QUrl(QStringLiteral("https://www.donationalerts.com/api/v1/alerts/donations?page=%1").arg(page+1));
         else url=QUrl(QStringLiteral("https://donatex.gg/api/v1/donations?take=100&hideTest=true&sortOrder=NewestFirst&skip=%1").arg(page*100));
-        busy.insert(id);
+        busy.insert(id);if(pay)paidAsk=QDateTime::currentMSecsSinceEpoch();
         auto *reply=network.get(request(url,pay?QString():token));
         connect(reply,&QNetworkReply::finished,this,[this,reply,id,pay,da,page,cursor,token](){
             busy.remove(id);reply->deleteLater();
@@ -415,11 +423,16 @@ class Funds final:public QObject {
                 problems[id]=trouble(id,reply,body);
                 if(page)backfill[id]=page;
                 if(!cursor.isEmpty())backlog=cursor;
+                if(pay&&awaited>0)due[id]=paidAsk+payGap;
                 return;
             }
             const auto records=doc.isArray()?doc.array():body.value("data").toArray();
             int known=0;
+            const auto before=state.value("donations").toObject().size();
             if(!record(id,records,known))return;
+            if(pay&&cursor.isEmpty()&&awaited>0){
+                if(state.value("donations").toObject().size()>before)awaited=0;else{--awaited;due[id]=paidAsk+payGap;}
+            }
             problems.remove(id);synced[id]=QDateTime::currentMSecsSinceEpoch();
             const bool more=page?known<records.size():known==0;
             if(!more||records.isEmpty()||page>=19)return;
@@ -436,13 +449,21 @@ class Funds final:public QObject {
         const auto dx=service("donatex");
         const bool wanted=dx.value("enabled").toBool()&&!hub.isEmpty();
         live.use(wanted?hub:QUrl(),wanted?dx.value("token").toString():QString());
-        // DonateX tells about a donation at once, the poll is a safety net then.
-        const QList<QPair<QString,int>> plan{{"donationalerts",15000},{"donatepay",25000},{"donatex",live.ready()?120000:10000}};
+        const auto da=service("donationalerts"),dp=service("donatepay");
+        // An expired key is renewed by the poll first.
+        const bool daOn=da.value("enabled").toBool()&&!alertsHub.isEmpty()&&(da.value("refreshToken").toString().isEmpty()||da.value("expiresAt").toInteger()>now);
+        alertsLine.use(QUrl("https://www.donationalerts.com"),daOn?alertsHub:QUrl(),daOn?da.value("accessToken").toString():QString());
+        const auto payHost=dp.value("host").toString()=="donatepay.eu"?QStringLiteral("donatepay.eu"):QStringLiteral("donatepay.ru");
+        const bool dpOn=dp.value("enabled").toBool()&&!payHub.isEmpty();
+        payLine.use(QUrl("https://"+payHost),dpOn?QUrl(QString(payHub).replace("%1",payHost)):QUrl(),dpOn?dp.value("apiKey").toString():QString());
+        // A service that tells about a donation at once is polled only as a safety net.
+        const QList<QPair<QString,int>> plan{{"donationalerts",alertsLine.ready()?60000:15000},{"donatepay",payLine.ready()&&backlog.isEmpty()?120000:25000},{"donatex",live.ready()?120000:10000}};
         for(const auto &entry:plan){
             const auto &id=entry.first;
             if(due.value(id)>now||!service(id).value("enabled").toBool())continue;
             due[id]=now+entry.second;
-            if(id=="donatepay"){const auto cursor=backlog;backlog.clear();poll(id,0,cursor);}
+            if(id=="donatepay"&&!awaited){const auto cursor=backlog;backlog.clear();poll(id,0,cursor);}
+            else if(id=="donatepay")poll(id);
             else poll(id,backfill.take(id));
         }
         if(due.value("goal")<=now){due["goal"]=now+(live.ready()?120000:30000);if(service("donatex").value("enabled").toBool())fetchGoal();}
@@ -733,11 +754,13 @@ class Funds final:public QObject {
             const bool linked=!cfg.value(secretKey(id)).toString().isEmpty();
             const auto user=cfg.value("userName").toString();
             QString status=!linked?QStringLiteral("не подключён"):!cfg.value("enabled").toBool()?QStringLiteral("выключен"):problems.contains(id)?QStringLiteral("ошибка: ")+problems.value(id):
-                id=="donatex"&&live.ready()?QStringLiteral("донаты приходят мгновенно"):synced.contains(id)?QStringLiteral("работает, проверка в ")+QDateTime::fromMSecsSinceEpoch(synced.value(id)).toString("HH:mm:ss"):QStringLiteral("подключение…");
+                instant(id)?QStringLiteral("донаты приходят мгновенно"):synced.contains(id)?QStringLiteral("работает, проверка в ")+QDateTime::fromMSecsSinceEpoch(synced.value(id)).toString("HH:mm:ss"):QStringLiteral("подключение…");
             if(!linked&&problems.contains(id))status=QStringLiteral("ошибка: ")+problems.value(id);
             if(linked&&!user.isEmpty())status=user+QStringLiteral(" • ")+status;
             auto secret=[&](const QString &key,const QString &label){return field(key,label,"",QJsonObject{{"secret",true},{"hint",cfg.value(key).toString().isEmpty()?QString():QStringLiteral("сохранён")}});};
             QJsonArray fields{field("enabled",QStringLiteral("Учитывать донаты"),cfg.value("enabled").toBool())},actions{action("service",QStringLiteral("Сохранить"))};
+            if(id=="donationalerts"&&linked&&cfg.value("enabled").toBool()&&alertsLine.refused()&&!problems.contains(id))
+                status=(user.isEmpty()?QString():user+QStringLiteral(" • "))+QStringLiteral("проверка каждые 15 с. Для мгновенных донатов нажмите «Подключить заново»");
             if(id=="donationalerts"){
                 fields.append(field("clientId",QStringLiteral("ID приложения"),cfg.value("clientId").toVariant().toString()));
                 fields.append(secret("clientSecret",QStringLiteral("Секрет приложения (API key)")));
@@ -801,7 +824,11 @@ public:
     std::function<void()> onChange;
     std::function<void(QUrl)> open;
     QUrl hub;                              // instant donations of DonateX, empty: only the poll
-    bool instant() const {return live.ready();}
+    QUrl alertsHub;                        // the same of DonationAlerts
+    int payGap=21000;                      // DonatePay accepts one request in 20 seconds
+    QString payHub;                        // and of DonatePay, %1 is its site
+    std::function<void(QJsonObject)> onDonation;       // every new donation, for the alert
+    bool instant(const QString &id="donatex") const {return id=="donationalerts"?alertsLine.ready():id=="donatepay"?payLine.ready():live.ready();}
     QList<QPair<QString,QString>> builtIn{{"jug",QStringLiteral("Кувшин с водой")},{"ring",QStringLiteral("Неоновое кольцо")}};
     explicit Funds(QString path,QObject *parent=nullptr,QNetworkAccessManager *manager=nullptr)
         :QObject(parent),owned(manager?nullptr:new QNetworkAccessManager),network(manager?*manager:*owned),file(path){
@@ -813,7 +840,27 @@ public:
         }
         state=merge(defaults(),state);
         valid=true;publish();
-        if(!manager)hub=QUrl("https://donatex.gg/api/public-donations-hub?affectsOnline=false");
+        if(!manager){
+            hub=QUrl("https://donatex.gg/api/public-donations-hub?affectsOnline=false");
+            alertsHub=QUrl("wss://centrifugo.donationalerts.com/connection/websocket");
+            payHub="wss://centrifugo.%1/connection/websocket";
+        }
+        alertsLine.onState=[this](bool on){due["donationalerts"]=0;if(on)problems.remove("donationalerts");if(onChange)onChange();};
+        payLine.onState=[this](bool){due["donatepay"]=qMax(paidAsk+payGap,QDateTime::currentMSecsSinceEpoch());if(onChange)onChange();};
+        alertsLine.onPush=[this](QJsonObject row){
+            if(!service("donationalerts").value("enabled").toBool())return;
+            int known=0;
+            if(row.value("id").toVariant().toString().isEmpty()){due["donationalerts"]=0;tick();return;}
+            // It has come this very moment, whatever time zone the message has.
+            row["created_at"]=QDateTime::currentDateTimeUtc().toString("yyyy-MM-dd HH:mm:ss");
+            if(record("donationalerts",{row},known))synced["donationalerts"]=QDateTime::currentMSecsSinceEpoch();
+        };
+        // The number in the channel may not be the one of the history, so a donation is taken only from there.
+        payLine.onPush=[this](QJsonObject row){
+            const auto inner=row.value("data").toObject().value("notification").toObject(),note=row.contains("notification")?row.value("notification").toObject():inner.isEmpty()?row:inner;
+            if(!note.value("type").toString("donation").startsWith("donation"))return;
+            awaited=3;due["donatepay"]=qMax(paidAsk+payGap,QDateTime::currentMSecsSinceEpoch());tick();
+        };
         live.onState=[this](bool on){
             // Whatever came during the break is read from the history at once.
             due["donatex"]=0;due["goal"]=0;

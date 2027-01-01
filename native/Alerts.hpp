@@ -18,6 +18,20 @@ static QString fill(const QString &text,const QHash<QString,QString> &vars){
     }
     return (result+text.mid(at)).simplified();
 }
+// 100 RUB: "100 рублей" for the voice, "100 ₽" for the screen
+static QString money(double sum,const QString &currency,bool words){
+    const double cents=std::round(sum*100)/100;
+    const bool whole=cents==std::floor(cents);
+    const auto number=whole?QString::number(cents,'f',0):QString::number(cents,'f',2).replace('.',',');
+    static const QHash<QString,QStringList> names{{"RUB",{QStringLiteral("₽"),QStringLiteral("рубль"),QStringLiteral("рубля"),QStringLiteral("рублей")}},
+        {"USD",{"$",QStringLiteral("доллар"),QStringLiteral("доллара"),QStringLiteral("долларов")}},{"EUR",{"€",QStringLiteral("евро"),QStringLiteral("евро"),QStringLiteral("евро")}},
+        {"UAH",{"₴",QStringLiteral("гривна"),QStringLiteral("гривны"),QStringLiteral("гривен")}},{"KZT",{"₸",QStringLiteral("тенге"),QStringLiteral("тенге"),QStringLiteral("тенге")}},
+        {"BYN",{"Br",QStringLiteral("белорусский рубль"),QStringLiteral("белорусских рубля"),QStringLiteral("белорусских рублей")}}};
+    const auto name=names.value(currency.toUpper());
+    if(name.isEmpty())return number+" "+currency;
+    if(!words)return number+" "+name.at(0);
+    return whole&&cents<1e9?plural(int(cents),name.at(1),name.at(2),name.at(3)):number+" "+name.at(2);
+}
 struct Kind {const char *key;QString title,vars,text;bool on;};
 static const QList<Kind> &kinds(){
     static const QList<Kind> list{
@@ -27,7 +41,8 @@ static const QList<Kind> &kinds(){
         {"subgift",QStringLiteral("Подарочная подписка"),"{user} {recipient} {tierName}",QStringLiteral("{user} дарит подписку {tierName} зрителю {recipient}!"),true},
         {"submysterygift",QStringLiteral("Пачка подарков"),"{user} {countText} {count} {tierName}",QStringLiteral("{user} дарит {countText} {tierName} чату! Вот это щедрость!"),true},
         {"raid",QStringLiteral("Рейд"),"{user} {viewersText} {viewers}",QStringLiteral("Рейд с канала {user}! К нам пришли {viewersText}! Добро пожаловать!"),true},
-        {"cheer",QStringLiteral("Битсы"),"{user} {bitsText} {amount} {message}",QStringLiteral("{user} отправляет {bitsText}! {message}"),true}};
+        {"cheer",QStringLiteral("Битсы"),"{user} {bitsText} {amount} {message}",QStringLiteral("{user} отправляет {bitsText}! {message}"),true},
+        {"donation",QStringLiteral("Донат"),"{user} {sumText} {sum} {service} {message}",QStringLiteral("{user} донатит {sumText}! {message}"),false}};
     return list;
 }
 static QString titleOf(const QString &kind){
@@ -43,7 +58,8 @@ class Alerts {
     static QJsonObject fallback(const Kind &k){
         QJsonObject c{{"enabled",k.on},{"text",k.text},{"speak",true},{"media",""},{"sound",""},{"volume",80},{"duration",8}};
         const QString key=k.key;
-        if(key=="resub"||key=="cheer")c["readMessage"]=true;
+        if(key=="resub"||key=="cheer"||key=="donation")c["readMessage"]=true;
+        if(key=="donation"){c["minSum"]=0;c["speakSum"]=0;c["bigSum"]=0;c["bigMedia"]="";c["bigSound"]="";}
         if(key=="cheer")c["minBits"]=1;
         if(key=="raid"){c["minViewers"]=1;c["bigViewers"]=0;c["bigMedia"]="";c["bigSound"]="";}
         return c;
@@ -99,16 +115,19 @@ public:
         auto c=conf(kind);
         const int viewers=m.value("viewers").toInt(),amount=qMax(1,m.value("amount").toInt(1)),months=qMax(1,m.value("months").toInt());
         const auto login=m.value("login").toString();
+        const double rub=m.value("rub").toDouble();
         if(!test){
             if(!c.value("enabled").toBool())return;
             if(kind=="raid"&&viewers<c.value("minViewers").toInt())return;
             if(kind=="cheer"&&amount<c.value("minBits").toInt(1))return;
+            if(kind=="donation"&&rub<c.value("minSum").toInt())return;
             if(kind=="follow"){
                 if(ignored.contains(login,Qt::CaseInsensitive)||followed.contains(login))return;
                 followed.insert(login);
             }
         }
-        if(kind=="raid"&&c.value("bigViewers").toInt()>0&&viewers>=c.value("bigViewers").toInt()){
+        if(kind=="donation"&&rub<c.value("speakSum").toInt())c["speak"]=false;
+        if((kind=="raid"&&c.value("bigViewers").toInt()>0&&viewers>=c.value("bigViewers").toInt())||(kind=="donation"&&c.value("bigSum").toInt()>0&&rub>=c.value("bigSum").toInt())){
             if(!c.value("bigMedia").toString().isEmpty())c["media"]=c.value("bigMedia");
             if(!c.value("bigSound").toString().isEmpty())c["sound"]=c.value("bigSound");
         }
@@ -116,6 +135,7 @@ public:
         if(c.value("readMessage").toBool()&&!ignored.contains(login,Qt::CaseInsensitive)){
             message=m.value("message").toString();
             if(kind=="cheer")message.replace(QRegularExpression("(^|\\s)[A-Za-z]+[0-9]+(?=\\s|$)")," ");
+            if(kind=="donation")message.replace(QRegularExpression("https?://static\\.donationalerts\\.\\S+")," ");   // a recorded voice
             message=words(message);
         }
         const auto by=m.value("by").toString(),tier=m.value("tier").toString("1"),to=m.value("recipient").toString();
@@ -124,7 +144,8 @@ public:
             {"streak",QString::number(m.value("streak").toInt()?m.value("streak").toInt():months)},{"recipient",to.isEmpty()?QStringLiteral("чата"):to},
             {"count",QString::number(amount)},{"countText",plural(amount,QStringLiteral("подписку"),QStringLiteral("подписки"),QStringLiteral("подписок"))},
             {"amount",QString::number(amount)},{"bitsText",plural(amount,QStringLiteral("битс"),QStringLiteral("битса"),QStringLiteral("битс"))},
-            {"viewers",QString::number(viewers)},{"viewersText",plural(viewers,QStringLiteral("зритель"),QStringLiteral("зрителя"),QStringLiteral("зрителей"))},{"message",message}})));
+            {"viewers",QString::number(viewers)},{"viewersText",plural(viewers,QStringLiteral("зритель"),QStringLiteral("зрителя"),QStringLiteral("зрителей"))},{"message",message},
+            {"sum",money(m.value("sum").toDouble(),m.value("currency").toString("RUB"),false)},{"sumText",money(m.value("sum").toDouble(),m.value("currency").toString("RUB"),true)},{"service",m.value("service").toString()}})));
     }
     void redeem(const QJsonObject &m,const QJsonObject &only={}){
         QJsonObject c=only;
@@ -197,7 +218,8 @@ public:
             }else if(!conf(id).isEmpty()){
                 const auto c=conf(id);
                 const int viewers=op=="testBig"?c.value("bigViewers").toInt():qMax(42,c.value("minViewers").toInt());
-                raise(id,{{"by",QStringLiteral("Зритель")},{"amount",id=="cheer"?qMax(500,c.value("minBits").toInt()):5},{"months",7},{"streak",3},{"viewers",viewers},{"recipient",QStringLiteral("Друг")},{"message",QStringLiteral("Привет, стример!")}},true);
+                const int rub=op=="testBig"?c.value("bigSum").toInt():qMax(100,qMax(c.value("minSum").toInt(),c.value("speakSum").toInt()));
+                raise(id,{{"by",QStringLiteral("Зритель")},{"sum",rub},{"rub",rub},{"service","DonationAlerts"},{"amount",id=="cheer"?qMax(500,c.value("minBits").toInt()):5},{"months",7},{"streak",3},{"viewers",viewers},{"recipient",QStringLiteral("Друг")},{"message",QStringLiteral("Привет, стример!")}},true);
             }
             notice=QStringLiteral("Проверка отправлена на стрим");
         }
@@ -225,6 +247,14 @@ public:
             QJsonArray buttons{save,test};
             if(c.contains("readMessage"))rows.append(field("readMessage",QStringLiteral("Читать сообщение зрителя"),c.value("readMessage")));
             if(key=="cheer")rows.append(number("minBits",QStringLiteral("Объявлять от, битс"),c.value("minBits"),1,1000000));
+            if(key=="donation"){
+                rows.append(number("minSum",QStringLiteral("Показывать от, ₽"),c.value("minSum"),0,10000000));
+                rows.append(number("speakSum",QStringLiteral("Озвучивать от, ₽"),c.value("speakSum"),0,10000000));
+                rows.append(number("bigSum",QStringLiteral("Большой донат от, ₽ (0 — нет)"),c.value("bigSum"),0,10000000));
+                rows.append(media("bigMedia",QStringLiteral("Видео большого доната"),c.value("bigMedia")));
+                rows.append(sound("bigSound",QStringLiteral("Звук большого доната"),c.value("bigSound")));
+                if(c.value("bigSum").toInt()>0)buttons.append(action("testBig",QStringLiteral("Проверить большой")));
+            }
             if(key=="raid"){
                 rows.append(number("minViewers",QStringLiteral("Объявлять от, зрителей"),c.value("minViewers"),0,1000000));
                 rows.append(number("bigViewers",QStringLiteral("Большой рейд от (0 — нет)"),c.value("bigViewers"),0,1000000));

@@ -1,0 +1,2 @@
+{"v3_use_offset": false, "token_hmac_secret_key": "secret", "api_key": "api", "admin": false,
+ "namespaces": [{"name": "public"}, {"name": "alerts"}]}

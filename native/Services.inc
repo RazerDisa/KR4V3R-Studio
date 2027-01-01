@@ -8,6 +8,9 @@ if(StudioEngine::standalone()){
     authHint->setWordWrap(true);authHint->setTextFormat(Qt::PlainText);
     layoutStudio->addWidget(authButton);layoutStudio->addWidget(authHint);
     StudioEngine::automation();studio_mark("automation");
+    StudioFunds::funds().onDonation=[](QJsonObject d){
+        StudioEngine::automation().alerts.raise("donation",{{"by",d.value("name")},{"login",d.value("name")},{"sum",d.value("amount")},{"currency",d.value("currency")},{"rub",d.value("rub")},{"service",d.value("serviceName")},{"message",d.value("message")}});
+    };
     StudioEngine::automation().bind(authButton,authHint);studio_mark("automation bound");
     StudioEngine::bindSavedKeys(authHint);studio_mark("saved keys");
 }

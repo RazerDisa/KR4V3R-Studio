@@ -392,7 +392,7 @@ nav(17,QStringLiteral("Цели и счётчики"),QStringLiteral("Цели �
 nav(18,QStringLiteral("Автокатегория"),QStringLiteral("Автосмена категории Twitch"),[localPanel](){localPanel(false,true);});
 nav(11,QStringLiteral("TTS и алерты"),QStringLiteral("Озвучка, алерты и награды"),[localPanel](){localPanel(false);});
 if(StudioEngine::standalone()){
-    nav(21,QStringLiteral("Уведомления"),QStringLiteral("Фолловы, подписки, рейды, битсы и награды на стриме"),[localPanel](){localPanel(false,false,"alerts",QStringLiteral("Уведомления"));});
+    nav(21,QStringLiteral("Уведомления"),QStringLiteral("Фолловы, подписки, рейды, битсы, донаты и награды на стриме"),[localPanel](){localPanel(false,false,"alerts",QStringLiteral("Уведомления"));});
     nav(22,QStringLiteral("Бот чата"),QStringLiteral("Команды чата и сообщения по таймеру"),[localPanel](){localPanel(false,false,"bot",QStringLiteral("Бот чата"));});
     nav(23,QStringLiteral("Канал"),QStringLiteral("Название, категория, опросы, прогнозы, баны и награды"),[localPanel](){localPanel(false,false,"channel",QStringLiteral("Канал Twitch"));});
     nav(26,QStringLiteral("События"),QStringLiteral("Фолловы, подписки, рейды и награды • подтвердить или вернуть баллы"),[localPanel](){localPanel(false,false,"events",QStringLiteral("События"));});

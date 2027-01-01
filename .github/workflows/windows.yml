@@ -32,6 +32,15 @@ jobs:
           ASPNETCORE_URLS=http://127.0.0.1:5057 ./hub-server/hub & server=$!
           sleep 3; timeout 60 ./realtime-test http://127.0.0.1:5057; code=$?
           kill $server; exit $code
+      # DonationAlerts and DonatePay use Centrifugo 2
+      - run: |
+          curl -sSLf -o centrifugo.tgz https://github.com/centrifugal/centrifugo/releases/download/v2.8.6/centrifugo_2.8.6_linux_amd64.tar.gz
+          echo '12471dbb07be642c326912a09c2920c7fabeb3f04ecaeb8b2190938f170379a6  centrifugo.tgz' | sha256sum -c -
+          mkdir centrifugo-server && tar xzf centrifugo.tgz -C centrifugo-server
+          g++ -O1 -std=c++17 -Wall -Wextra -fPIC tests/channels.cpp -o channels-test $(pkg-config --cflags --libs Qt6Gui Qt6Network)
+          ./centrifugo-server/centrifugo -c tests/centrifugo/config.json --port 8123 > centrifugo.log 2>&1 & server=$!
+          sleep 2; timeout 90 ./channels-test 127.0.0.1:8123; code=$?
+          kill $server; exit $code
       - run: |
           g++ -O1 -std=c++17 -Wall -Wextra -fPIC tests/alerts.cpp -o alerts-test $(pkg-config --cflags --libs Qt6Gui)
           QT_QPA_PLATFORM=offscreen ./alerts-test tests/alerts-cases.json
@@ -133,7 +142,7 @@ jobs:
       - run: node tests/category.mjs package/services/panel
       - uses: actions/upload-artifact@v4
         with:
-          name: KR4V3R-Studio-0.8.25-windows-x64
+          name: KR4V3R-Studio-0.8.26-windows-x64
           path: |
             package/
             !package/**/*.pdb

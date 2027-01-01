@@ -69,6 +69,21 @@ int main(int argc,char **argv){
         const int count=int(a.rewards().size());a.section("delete",rid,{},{},"");OK(a.rewards().size()==count-1);
         a.blocked={"спойлер"};shown.clear();
         a.event({{"kind","cheer"},{"amount",100},{"by","A"},{"message","Cheer100 тут СПОЙЛЕР"}},1);OK(shown.size()==1&&!shown[0].text.contains(QStringLiteral("СПОЙЛЕР")));
+        // Donations: off until the streamer turns them on, then sums, words and a big one
+        {
+            auto give=[&](double sum,QString cur,double rub,QString text=QString()){shown.clear();a.raise("donation",{{"by","Петя"},{"login","Петя"},{"sum",sum},{"currency",cur},{"rub",rub},{"service","DonatePay"},{"message",text}});return shown.isEmpty()?StudioAlerts::Cue{}:shown[0];};
+            give(500,"RUB",500);OK(shown.isEmpty());
+            auto c=a.conf("donation");c["enabled"]=true;c["minSum"]=50;c["speakSum"]=100;c["bigSum"]=1000;c["bigMedia"]="big.webm";c["media"]="a.png";a.section("save","donation",c,{},"");
+            give(49,"RUB",49);OK(shown.isEmpty());
+            auto x=give(50,"RUB",50,"привет");OK(x.text==QStringLiteral("Петя донатит 50 рублей! привет")&&!x.speak&&x.kind=="donation"&&x.media.endsWith("a.png"));
+            x=give(101,"RUB",101);OK(x.speak&&x.text==QStringLiteral("Петя донатит 101 рубль!"));
+            OK(give(2,"USD",190).text.contains(QStringLiteral("2 доллара")));OK(give(99.5,"RUB",99.5).text.contains(QStringLiteral("99,50 рубля")));OK(give(7,"XXX",70).text.contains("7 XXX"));
+            x=give(1000,"RUB",1000);OK(x.media.endsWith("big.webm"));
+            OK(give(200,"RUB",200,"смотри https://evil.example/x СПОЙЛЕР").text==QStringLiteral("Петя донатит 200 рублей!"));
+            OK(give(200,"RUB",200,"https://static.donationalerts.ru/audiodonations/1.wav").text==QStringLiteral("Петя донатит 200 рублей!"));
+            OK(StudioAlerts::money(100,"RUB",false)==QStringLiteral("100 ₽"));
+            shown.clear();a.section("test","donation",{},{},"");OK(shown.size()==1&&shown[0].speak);shown.clear();a.section("testBig","donation",{},{},"");OK(shown.size()==1&&shown[0].media.endsWith("big.webm"));
+        }
     }
     {
         StudioAlerts::Director d;QStringList log;bool media=false,talk=true;
