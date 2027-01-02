@@ -109,7 +109,8 @@ public:
     static double shift(bool face){return face?0:45;}
     static double textRoom(double k,bool face,double wide){return wide/k-186+shift(face);}
     double height(double body) const {return 39+63+body+37;}
-    void draw(const Line &m,QTextDocument &doc,double body,int lines){
+    template<class Document>
+    void draw(const Line &m,Document &doc,double body,int lines){
         const double X=119,T=39,W=wide/k+shift(m.face);
         const QColor accent(QString::fromLatin1(look(key)->accent));
         const auto a=col(accent),white=QBrush(Qt::white),gold=col("#ffd890"),ink=col("#161328");
