@@ -146,8 +146,10 @@ public:
         look["fontSize"]=qRound(qBound(40,cfg.value("fontSize").toInt(100),175)*scale);
         look["lifetime"]=editing||samples?0:qBound(0,cfg.value("lifetime").toInt(30),3600);
         look["maxMessages"]=qBound(0,cfg.value("maxMessages").toInt(8),100);
+        if(!cfg.value("flow").toBool(true))look["flowMode"]="classic";
         auto next=paper.compose(rows,look,pictures,StudioTheme::library().find(look.value("theme").toString()),area.width(),area.height(),now);
         if(next.isNull()&&frame.isNull()&&!editing){present(false);return;}
+        tick.setInterval(paper.step?qMax(33,paper.step):120);
         frame=next;present(true);
     }
     void paintEvent(QPaintEvent *) override {

@@ -93,6 +93,11 @@
       id: 'anim',
       title: 'Анимации',
       items: [
+        { key: 'flowMode', type: 'select', label: 'ChatFlow', options: [['classic','Classic · без движения'],['smart','Smart Flow · длинные'],['type','Typewriter · печать'],['cinema','Cinematic · титры'],['spot','Spotlight · акцент']] },
+        { key: 'flowLines', type: 'range', label: 'Видимых строк', min: 2, max: 5, step: 1 },
+        { key: 'flowSpeed', type: 'range', label: 'Скорость (пикс/с или знаков/с)', min: 10, max: 80, step: 1 },
+        { key: 'flowFade', type: 'toggle', label: 'Затухание краёв' },
+        { key: 'flowAdaptive', type: 'toggle', label: 'Дополнительное время на чтение' },
         { key: 'animations', type: 'toggle', label: 'Анимации' },
         {
           key: 'animStyle', type: 'select', label: 'Стиль',

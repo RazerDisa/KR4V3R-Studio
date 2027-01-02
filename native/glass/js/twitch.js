@@ -82,6 +82,7 @@
       login,
       name: m.tags['display-name'] || login,
       color: m.tags.color || '',
+      highlighted: m.tags['msg-id'] === 'highlighted-message',
       badges: parseBadges(m.tags.badges),
       emotes: parseEmotes(m.tags.emotes),
       firstMessage: m.tags['first-msg'] === '1',

@@ -26,6 +26,7 @@
     textShadow: true,
 
     // Сообщения
+    flowMode: 'classic', flowLines: 3, flowSpeed: 30, flowFade: true, flowAdaptive: true,
     lifetime: 30,           // секунд, 0 = не исчезают
     maxMessages: 0,         // 0 = авто (сколько влезает по высоте)
     direction: 'up',        // up — новые снизу, down — новые сверху

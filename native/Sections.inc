@@ -224,6 +224,7 @@ QWidget#ControlSurface QCheckBox::indicator:checked{border-color:#4cecc8;backgro
         if(key=="glass"){
             QSettings prefs(QCoreApplication::applicationDirPath()+"/../../config/studio-glass.ini",QSettings::IniFormat);
             QJsonObject themes{{"glass",QStringLiteral("Стекло")},{"aurora",QStringLiteral("Северное сияние")},{"manga",QStringLiteral("Манга")},{"console",QStringLiteral("Терминал")},{"sakura",QStringLiteral("Сакура")},{"lunar",QStringLiteral("Лунное золото")},{"arcade",QStringLiteral("Аркада")},{"paper",QStringLiteral("Блокнот")},{"ember",QStringLiteral("Пламя")},{"ocean",QStringLiteral("Океан")},{"minimal",QStringLiteral("Минимализм")},{"berry",QStringLiteral("Ягодный джем")},{"cyber",QStringLiteral("Киберпанк")},{"broadcast",QStringLiteral("Спорт")}};
+            const QJsonObject modes{{"classic",QStringLiteral("Classic · без движения")},{"smart",QStringLiteral("Smart Flow · прокрутка длинных")},{"type",QStringLiteral("Typewriter · печать по буквам")},{"cinema",QStringLiteral("Cinematic · титры")},{"spot",QStringLiteral("Spotlight · крупный текст")}};
             const auto ownThemes=StudioTheme::library().names();
             for(auto it=ownThemes.begin();it!=ownThemes.end();++it)themes.insert(it.key(),QStringLiteral("★ ")+it.value());
             auto saved=QJsonDocument::fromJson(prefs.value("chat").toByteArray()).object();
@@ -235,11 +236,12 @@ QWidget#ControlSurface QCheckBox::indicator:checked{border-color:#4cecc8;backgro
                 auto val=op.isEmpty()?saved.value(k):fields.value(k);
                 if(val.type()!=def.type())val=def;
                 if(val.isDouble())val=qBound(low,val.toInt(),high);
+if(k=="flowMode"&&!modes.contains(val.toString()))val=def;
                 if(k=="theme")val=StudioTheme::library().current(val.toString());
                 if(k=="theme"&&!themes.contains(val.toString()))val=def;
                 if(k=="channel")val=val.toString().trimmed().toLower().remove(QRegularExpression("^#"));
                 saved.insert(k,val);
-                rows.append(QJsonObject{{"key",k},{"label",label},{"value",val},{"min",low},{"max",high},{"options",k=="theme"?themes:QJsonObject{}}});
+                rows.append(QJsonObject{{"key",k},{"label",label},{"value",val},{"min",low},{"max",high},{"options",k=="theme"?themes:k=="flowMode"?modes:QJsonObject{}}});
                 query.addQueryItem(k,k=="theme"&&(ownThemes.contains(val.toString())||val.toString()=="tavern")?QStringLiteral("glass"):val.toVariant().toString());
             };
             field("channel",QStringLiteral("Канал Twitch без ссылки"),QString());
@@ -272,6 +274,11 @@ QWidget#ControlSurface QCheckBox::indicator:checked{border-color:#4cecc8;backgro
             rows.append(QJsonObject{{"key","chatHeight"},{"label",QStringLiteral("Высота чата, пикселей")},{"value",area.height()},{"min",100},{"max",2160}});
             field("maxMessages",QStringLiteral("Сообщений (0 — авто)"),0,0,100);
             field("lifetime",QStringLiteral("Время показа, с (0 — постоянно)"),30,0,3600);
+            field("flowMode",QStringLiteral("ChatFlow: движение текста"),QStringLiteral("classic"));
+            field("flowLines",QStringLiteral("ChatFlow: видимых строк"),3,2,5);
+            field("flowSpeed",QStringLiteral("ChatFlow: скорость, знаков или пикселей в секунду"),30,10,80);
+            field("flowFade",QStringLiteral("ChatFlow: затухание краёв"),true);
+            field("flowAdaptive",QStringLiteral("ChatFlow: больше времени на длинные"),true);
             field("showAvatars",QStringLiteral("Аватарки Twitch через IVR"),true);
             field("showEmotes",QStringLiteral("Эмоуты Twitch, 7TV, BTTV и FFZ"),true);
             field("showTime",QStringLiteral("Время сообщения"),false);
@@ -316,7 +323,7 @@ QWidget#ControlSurface QCheckBox::indicator:checked{border-color:#4cecc8;backgro
             };
             QJsonObject game{{"id","screen"},{"title",QStringLiteral("Чат поверх игры")},{"text",QStringLiteral("Чат виден на вашем экране поверх игры и других программ, клики проходят сквозь него. Тема и фильтры те же, что у чата на стриме. Прозрачность, размер и время показа здесь только для вас, зрители их не видят. Чем меньше фон темы, тем заметнее подложка. Игра должна работать в режиме «Без рамки» или «В окне», поверх полного экрана Windows его не покажет.")},
                 {"fields",QJsonArray{row("on",QStringLiteral("Включить"),false),row("private",QStringLiteral("Скрыть от записи и трансляции экрана"),true),row("fill",QStringLiteral("Фон сообщений, % (0 — только рамка и текст)"),100,0,100),row("shade",QStringLiteral("Тёмная подложка под текстом, %"),60,0,100),row("opacity",QStringLiteral("Видимость всего чата вместе с текстом, %"),90,20,100),row("fontSize",QStringLiteral("Размер шрифта, %"),100,40,175),
-                    row("lifetime",QStringLiteral("Время показа, с (0 — постоянно)"),30,0,3600),row("maxMessages",QStringLiteral("Сообщений (0 — авто)"),8,0,100),row("key",QStringLiteral("Клавиша показа, например Ctrl+Alt+C"),QString())}},
+                    row("flow",QStringLiteral("Движение текста ChatFlow, как у зрителей"),true),row("lifetime",QStringLiteral("Время показа, с (0 — постоянно)"),30,0,3600),row("maxMessages",QStringLiteral("Сообщений (0 — авто)"),8,0,100),row("key",QStringLiteral("Клавиша показа, например Ctrl+Alt+C"),QString())}},
                 {"actions",QJsonArray{QJsonObject{{"key","screenSave"},{"label",QStringLiteral("Сохранить")}},QJsonObject{{"key","screenPlace"},{"label",QStringLiteral("Настроить место мышкой…")}}}}};
             receive->setData(QJsonDocument(QJsonObject{{"cards",QJsonArray{card,game,own}}}).toJson(QJsonDocument::Compact));
             QTimer::singleShot(0,receive,[receive](){receive->trigger();});

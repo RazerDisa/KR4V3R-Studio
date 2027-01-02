@@ -171,6 +171,7 @@
 
     // Подписи ролей могли поменяться — обновляем уже показанные сообщения
     messages.forEach((m) => {
+      setFlow(m);
       const chip = m.el.querySelector('.role');
       if (chip && chip.dataset.label) chip.textContent = S[chip.dataset.label] || chip.textContent;
     });
@@ -528,6 +529,7 @@
     opts = opts || {};
     if (item.removing) return;
     item.removing = true;
+    item.stopFlow?.(true);
     clearTimeout(item.timer);
 
     const finish = () => {
@@ -613,6 +615,97 @@
     return false;
   }
 
+  function setFlow(item) {
+    if (item.removing) return;
+    item.stopFlow?.();
+    const box = item.el.querySelector('.text');
+    const mode = S.animations && box.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches
+      ? S.flowMode : 'classic';
+    const speed = Math.max(10, Math.min(80, S.flowSpeed));
+    const age = () => performance.now() - item.created;
+    function expire(duration) {
+      clearTimeout(item.timer);
+      if (S.lifetime <= 0) return;
+      const bonus = S.flowAdaptive && mode !== 'classic'
+        ? Math.min(30000, Math.max(item.priority ? 4000 : 0, duration + 2500 - S.lifetime * 1000)) : 0;
+      item.timer = setTimeout(() => removeItem(item), Math.max(0, S.lifetime * 1000 + bonus - age()));
+    }
+    if (mode === 'classic') { expire(0); return; }
+    const inner = document.createElement('div');
+    inner.style.overflowWrap = 'anywhere';
+    inner.append(...box.childNodes);
+    box.append(inner);
+    const original = box.style.cssText;
+    if (mode === 'spot') box.style.fontSize = parseFloat(getComputedStyle(box).fontSize) * 1.15 + 'px';
+    const css = getComputedStyle(box);
+    const line = parseFloat(css.lineHeight) || parseFloat(css.fontSize) * 1.3;
+    const limit = Math.ceil(line * Math.max(2, Math.min(5, S.flowLines)));
+    let motion, previous = '', typing = 0;
+    let typeTimer;
+    const letters = [];
+    if (mode === 'type' && !item.priority && inner.textContent.length <= 280 && Intl.Segmenter) {
+      const split = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+      const walker = document.createTreeWalker(inner, NodeFilter.SHOW_TEXT);
+      const nodes = [];
+      while (walker.nextNode()) nodes.push(walker.currentNode);
+      for (const node of nodes) {
+        const parts = Array.from(split.segment(node.data), ({segment}) => {
+          const part = document.createElement('span');
+          part.textContent = segment;
+          part.style.visibility = 'hidden';
+          letters.push(part);
+          return part;
+        });
+        node.replaceWith(...parts);
+      }
+      typing = letters.length * 1000 / speed;
+      // One clock per message, even when several characters arrive in one frame.
+      let cursor = 0;
+      function reveal() {
+        const end = Math.min(letters.length, Math.floor(age() * speed / 1000) + 1);
+        while (cursor < end) letters[cursor++].style.visibility = '';
+        if (cursor < letters.length) typeTimer = setTimeout(reveal, Math.max(25, cursor * 1000 / speed - age()));
+      }
+      reveal();
+    }
+    function measure() {
+      if (item.removing) return;
+      const distance = Math.max(0, inner.offsetHeight - limit);
+      const cinema = mode === 'cinema' && !item.priority;
+      const key = [inner.offsetHeight,inner.offsetWidth].join('/');
+      if (key === previous) return;
+      previous = key;
+      motion?.cancel();
+      box.style.overflow = 'hidden';
+      box.style.maxHeight = limit + 'px';
+      box.style.maskImage = distance && S.flowFade ? 'linear-gradient(#000a,#000 9%,#000 91%,#000a)' : '';
+      const start = cinema ? Math.min(limit,inner.offsetHeight) : 0;
+      const delay = cinema ? 0 : Math.max(1500,typing * limit / Math.max(limit,inner.offsetHeight));
+      const duration = Math.min(30000, Math.max(typing-delay, (distance+start)*1000/speed));
+      if (distance || start) {
+        motion = inner.animate([{transform:'translateY('+start+'px)'},{transform:'translateY(-'+distance+'px)'}],
+          {duration,delay,fill:'both'});
+        motion.currentTime = age();
+      }
+      expire(Math.max(typing,distance || start ? delay+duration : 0));
+      scheduleTrim(30);
+    }
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(inner);
+    item.stopFlow = (leaving = false) => {
+      observer.disconnect();
+      clearTimeout(typeTimer);
+      if (leaving) { motion?.pause(); return; }
+      motion?.cancel();
+      for (const part of letters) part.replaceWith(part.textContent);
+      inner.normalize();
+      inner.replaceWith(...inner.childNodes);
+      box.style.cssText = original;
+      item.stopFlow = null;
+    };
+  }
+
   function addMessage(msg) {
     if (shouldSkip(msg)) return;
     const wrap = buildMessage(msg);
@@ -621,9 +714,10 @@
 
     const item = { id: msg.id, userId: msg.userId, login: msg.login, el: wrap, removing: false, timer: null };
     messages.push(item);
-    animateIn(item);
-
-    if (S.lifetime > 0) item.timer = setTimeout(() => removeItem(item), S.lifetime * 1000);
+    item.created = performance.now();
+    item.priority = !!msg.highlighted || wrap.matches(".role-moderator,.role-broadcaster");
+    setFlow(item);
+    animateIn(item); // после ChatFlow: рамка вырастает сразу до нужной высоты
     trimOverflow();
     scheduleTrim(S.animations ? dur(460) : 30);
   }

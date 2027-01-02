@@ -217,6 +217,27 @@ if(qEnvironmentVariable("KR4V3R_UI_CHECK")=="1"){
             both.save(QStringLiteral("studio-tavern.png"));
             const bool good=!own.isNull()&&own==again&&own!=glass&&other==glass&&guest!=own&&clover!=glass&&clover!=own;
             blog(good?LOG_INFO:LOG_WARNING,good?"Studio channel chat themes verified":"Studio channel chat themes differ");
+            // ChatFlow: every mode moves, keeps the frame in its place and comes to rest.
+            auto text=rows.last();text.role=QStringLiteral("Зритель|#c8d6e6");text.text=QStringLiteral("Длинное сообщение едет внутри рамки, сама рамка стоит на месте. Строк больше трёх, поэтому зритель дочитывает до конца: вот и последняя строка 🙂");
+            QImage flow(860,420,QImage::Format_RGB32);flow.fill(QColor("#6f9a86"));
+            const auto top=[](const QImage &pic){for(int y=0;y<pic.height();++y)for(int x=0;x<pic.width();++x)if(qAlpha(pic.pixel(x,y))>20)return y;return -1;};
+            bool moves=true;int frames=0,at=0;double spent=0;
+            for(const char *mode:{"smart","type","cinema","spot"}){
+                for(const auto &look:{qMakePair("88_khronos_88","tavern"),qMakePair("live_el","clover"),qMakePair("somebody","manga"),qMakePair("somebody","glass")}){
+                    const QJsonObject cfg{{"channel",look.first},{"theme",look.second},{"lifetime",0},{"flowMode",mode}};
+                    StudioChat::Paper page;QElapsedTimer clock;clock.start();
+                    const auto first=page.compose({text},cfg,{},{},420,200,text.at+200);
+                    QImage later;for(int i=0;i<10;++i)later=page.compose({text},cfg,{},{},420,200,text.at+2000+i*33);
+                    spent+=clock.nsecsElapsed()/1e6;frames+=11;
+                    const bool going=page.step>0;const auto last=page.compose({text},cfg,{},{},420,200,text.at+60000);
+                    const bool fine=going&&!page.step&&first!=later&&later!=last&&top(first)==top(later)&&top(later)==top(last);
+                    if(!fine)blog(LOG_WARNING,"Studio ChatFlow differs: %s %s",mode,look.second);
+                    moves&=fine;
+                    if(QByteArray(look.second)=="tavern"){QPainter p(&flow);p.drawImage((at%2)*430,(at/2)*210,later);++at;}
+                }
+            }
+            flow.save(QStringLiteral("studio-flow.png"));
+            blog(moves?LOG_INFO:LOG_WARNING,"Studio ChatFlow %s: %.2f ms per picture",moves?"verified":"differs",spent/frames);
         });
         // The whole way on real sources: the hotkey of OBS, mute, the flag in the settings, lowering by a real sound, the VOD track.
         QTimer::singleShot(16000,this,[](){

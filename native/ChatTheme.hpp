@@ -500,9 +500,9 @@ class Art {
         for(int i=1;i<=6;++i){c.setAlpha(qMax(2,alpha/9));p.setPen(QPen(c,2*size*i/6,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));p.drawPath(shape);}
     }
 public:
-    // The chat above the game can be see-through, then its parts are drawn apart (Paper::veiled):
-    // 0 everything, 1 the card with its pictures, 2 the words, 3 a plain dark card with a frame.
-    int part=0;
+    // What to draw: 1 the card with its pictures, 2 the name, the role and the time, 4 the text, 8 a plain dark card
+    // with a frame. Paper puts them together for the see-through chat above the game and for the moving text.
+    int part=7;
     double shade=0;
     QColor title;                      // of the name instead of the usual one
     void fit(const Spec &s,double em){if(size!=em||edition!=s.edition){ready.clear();size=em;edition=s.edition;}}
@@ -522,7 +522,8 @@ public:
         }
     }
     static QColor roleColor(const QString &role){const QColor c(role.section('|',1));return c.isValid()?c:QColor("#c8d6e6");}
-    QImage draw(const Spec &s,const Line &m,QTextDocument &doc,double body,double em,int wide){
+    template<class Document>
+    QImage draw(const Spec &s,const Line &m,Document &doc,double body,double em,int wide){
         fit(s,em);
         const auto f=frame(s,em,m.face,wide);
         const bool face=m.face&&s.faceShape!="none";
@@ -550,15 +551,15 @@ public:
         QImage page(wide,qMax(1,high),QImage::Format_ARGB32_Premultiplied);page.fill(Qt::transparent);
         QPainter p(&page);p.setRenderHints(QPainter::Antialiasing|QPainter::SmoothPixmapTransform);
         const auto nameColor=title.isValid()?title:s.nameColor;
-        if(part==3){
+        if(part==8){
             auto shape=outline(s,box,em,face,mid.y());const double soft[4]={.5,.5,.5,.5};
             if(shape.isEmpty())shape=corners(box,soft,em,false);
             p.fillPath(shape,QColor(8,11,16,qRound(255*shade)));p.setBrush(Qt::NoBrush);
             const bool own=s.border.isValid()&&s.borderWidth>0;
             p.setPen(QPen(own?s.border:nameColor,qMax(1.,(own?s.borderWidth:.08)*em),Qt::SolidLine,Qt::FlatCap,Qt::MiterJoin));p.drawPath(shape);return page;
         }
-        if(part!=2)card(p,s,em,box,outline(s,box,em,face,mid.y()),mid,face);
-        if(face&&part!=2){
+        if(part&1)card(p,s,em,box,outline(s,box,em,face,mid.y()),mid,face);
+        if(face&&part&1){
             const QRectF at(mid.x()-r,mid.y()-r,2*r,2*r);QPainterPath mask;
             const double soft[4]={.6,.6,.6,.6};
             if(s.faceShape=="circle")mask.addEllipse(at);
@@ -573,9 +574,9 @@ public:
             if(ring>0){p.setBrush(Qt::NoBrush);p.setPen(QPen(s.ring,ring));p.drawPath(mask);}
         }
         // Decorations stay under the words, so no theme can hide what is written.
-        if(part!=2)decor(p,s,em,box,mid,face,"front",{});
-        if(part==1)return page;
+        if(part&1)decor(p,s,em,box,mid,face,"front",{});
         const double x=box.left()+f.pad[3],y=box.top()+f.pad[0],base=y+(f.head+nm.ascent()-nm.descent())/2;
+        if(part&2){
         p.setFont(nameFont);
         if(s.shadow.isValid()){p.setPen(s.shadow);p.drawText(QPointF(x+.06*em,base+.06*em),name);}
         p.setPen(nameColor);p.drawText(QPointF(x,base),name);
@@ -590,6 +591,8 @@ public:
             p.setPen(s.roleStyle=="solid"?QColor("#14161c"):c);p.drawText(QPointF(to+pad,chipBase),role);to+=chip;
         }
         if(clock>0){auto c=nameColor;if(!title.isValid())c.setAlpha(170);p.setPen(c);p.drawText(QPointF(to,chipBase),m.time);}
+        }
+        if(!(part&4))return page;
         const QPointF start(x,y+f.head+.15*em);const QRectF area(0,0,f.room+2,body);
         if(s.shadow.isValid()){
             QImage words(qMax(1,int(std::ceil(area.width()))),qMax(1,int(std::ceil(body))),QImage::Format_ARGB32_Premultiplied);words.fill(Qt::transparent);

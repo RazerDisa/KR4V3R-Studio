@@ -4,7 +4,10 @@
 #include <QNetworkReply>
 #include <QTextDocument>
 #include <QTextBlock>
+#include <QTextBoundaryFinder>
+#include <QLinearGradient>
 #include <QTextLayout>
+#include <QAbstractTextDocumentLayout>
 #include <QTextCursor>
 #include <QTextImageFormat>
 #include <QPainterPath>
@@ -47,11 +50,60 @@ static QHash<QString,QString> twitchCodes(const QString &body,const QByteArray &
     }
     return out;
 }
+// The whole text is laid out as usual, so the frame does not change; only a part of it is seen.
+struct FlowDocument : QTextDocument {
+    int offset=0;               // whole pixels: otherwise every line jumps in its own moment
+    int reveal=-1;              // letters which are already typed, -1 is all of them
+    bool fade=false;
+    void drawContents(QPainter *target,const QRectF &area){
+        if(!fade&&!offset&&reveal<0){QTextDocument::drawContents(target,area);return;}
+        if(!reveal)return;
+        // The strip lies on the pixels of the page, the letters in it have the same fraction of a pixel as the still text.
+        const auto corner=target->transform().map(area.topLeft());
+        const QPoint at(int(std::floor(corner.x())),int(std::floor(corner.y())));
+        QImage strip(int(std::ceil(area.width()))+2,int(std::ceil(area.height()))+2,QImage::Format_ARGB32_Premultiplied);
+        strip.fill(Qt::transparent);
+        QPainter ink(&strip);ink.setRenderHints(target->renderHints());
+        ink.translate(corner-at-area.topLeft()-QPointF(0,offset));
+        if(reveal>0){
+            QPainterPath clip;
+            for(auto block=begin();block.isValid();block=block.next()){
+                const auto *layout=block.layout();
+                const int end=reveal-block.position();
+                for(int i=0;i<layout->lineCount();++i){
+                    const auto line=layout->lineAt(i);
+                    if(end<=line.textStart())break;
+                    auto rect=line.rect().translated(layout->position()).adjusted(-2,0,2,0);
+                    if(end<line.textStart()+line.textLength()){
+                        const double x=layout->position().x()+line.cursorToX(end);
+                        if(block.textDirection()==Qt::RightToLeft)rect.setLeft(x);else rect.setRight(x);
+                    }
+                    clip.addRect(rect);
+                }
+            }
+            ink.setClipPath(clip);
+        }
+        QAbstractTextDocumentLayout::PaintContext what;      // QTextDocument::drawContents would replace the clip of the typing
+        what.clip=area.translated(0,offset);
+        documentLayout()->draw(&ink,what);
+        if(fade){
+            ink.resetTransform();ink.setClipping(false);
+            QLinearGradient mask(0,0,0,strip.height());
+            mask.setColorAt(0,QColor(0,0,0,155));mask.setColorAt(.09,Qt::black);
+            mask.setColorAt(.91,Qt::black);mask.setColorAt(1,QColor(0,0,0,155));
+            ink.setCompositionMode(QPainter::CompositionMode_DestinationIn);
+            ink.fillRect(strip.rect(),QBrush(mask));
+        }
+        ink.end();
+        target->save();target->resetTransform();target->drawImage(at,strip);target->restore();
+    }
+};
 struct Message {
     QString id,user,login,name,text;
     qint64 at;
     QHash<QString,QString> icons;
     QString role; // "label|color"
+    bool highlighted=false;
 };
 struct Buffer {
     QMutex guard;
@@ -95,7 +147,7 @@ struct Buffer {
         const auto id=QString::fromUtf8(tags.value("id"));
         if(!id.isEmpty())for(const auto &m:messages)if(m.id==id)return;
         roomId=QString::fromLatin1(tags.value("room-id"));
-        messages.append(Message{id,QString::fromUtf8(tags.value("user-id")),login,name.isEmpty()?login:name.left(40),body,QDateTime::currentMSecsSinceEpoch(),twitchCodes(body,tags.value("emotes")),roleOf(tags.value("badges"))});
+        messages.append(Message{id,QString::fromUtf8(tags.value("user-id")),login,name.isEmpty()?login:name.left(40),body,QDateTime::currentMSecsSinceEpoch(),twitchCodes(body,tags.value("emotes")),roleOf(tags.value("badges")),tags.value("msg-id")=="highlighted-message"});
         while(messages.size()>100)messages.removeFirst();
         ++revision;
     }
@@ -295,28 +347,48 @@ struct Paper {
         return c;
     }
     // The card fades into a dark one with a frame, the words on it stay as they are.
-    QImage veiled(const std::function<QImage(int)> &draw,double em,bool pale,bool edged,bool bare) const {
-        const auto words=draw(2);
-        if(words.isNull())return {};
-        QImage page(words.size(),QImage::Format_ARGB32_Premultiplied);page.fill(Qt::transparent);
-        QImage dark=words;{QPainter p(&dark);p.setCompositionMode(QPainter::CompositionMode_SourceIn);p.fillRect(dark.rect(),QColor(4,6,10,qRound((edged?130:0)*(pale||bare?1.:qMin(1.,2*(1-fill))))));}
-        QPainter p(&page);
-        p.setOpacity(bare?1:1-fill);p.drawImage(0,0,draw(3));      // a theme without a card has nothing else under the words
+    QImage backing(const std::function<QImage(int)> &draw,bool pale,bool bare) const {
+        auto page=draw(8);
+        if(page.isNull())return page;
+        if(!bare)dissolve(page,1-fill);                 // a theme without a card has nothing else under the words
         if(fill>0){
             auto card=draw(1);
             if(pale){QPainter q(&card);q.setCompositionMode(QPainter::CompositionMode_SourceAtop);q.fillRect(card.rect(),QColor(8,11,16,160));}   // light letters on a light card
-            p.setOpacity(fill);p.drawImage(0,0,card);
+            QPainter p(&page);p.setOpacity(fill);p.drawImage(0,0,card);
         }
-        // A dark edge around every letter: it is read on snow as well as in a cave.
-        p.setOpacity(1);const int by=qMax(1,qRound(.07*em));
-        for(int y=-1;y<=1;++y)for(int x=-1;x<=1;++x)if(x||y)p.drawImage(x*by,y*by,dark);
-        p.drawImage(0,0,words);
         return page;
     }
+    static void dissolve(QImage &page,double rest){
+        QPainter p(&page);p.setCompositionMode(QPainter::CompositionMode_DestinationIn);p.fillRect(page.rect(),QColor(0,0,0,qRound(255*rest)));
+    }
+    // A dark edge around every letter: it is read on snow as well as in a cave.
+    void edged(QImage &page,const QImage &words,double em,int edge) const {
+        if(page.isNull()||words.isNull())return;
+        // Only the rows with letters: a moving text is drawn many times a second.
+        const auto empty=[&](int y){const auto *row=reinterpret_cast<const QRgb *>(words.constScanLine(y));for(int x=0;x<words.width();++x)if(row[x])return false;return true;};
+        int top=0,end=words.height();
+        while(top<end&&empty(top))++top;
+        while(end>top&&empty(end-1))--end;
+        if(top==end)return;
+        auto dark=words.copy(0,top,words.width(),end-top);
+        {QPainter p(&dark);p.setCompositionMode(QPainter::CompositionMode_SourceIn);p.fillRect(dark.rect(),QColor(4,6,10,edge));}
+        QPainter p(&page);const int by=qMax(1,qRound(.07*em));
+        for(int y=-1;y<=1;++y)for(int x=-1;x<=1;++x)if(x||y)p.drawImage(x*by,top+y*by,dark);
+        p.drawImage(0,0,words);
+    }
+    QHash<QString,int> spans;           // how long the text of a message moves, ms
+    int step=0;                         // ms to the next picture of a moving text, 0: nothing moves
     // A null picture means an empty chat. `theme` is a look made by the streamer, or null.
     QImage compose(const QList<Message> &messages,const QJsonObject &cfg,const QHash<QString,QImage> &pictures,StudioTheme::Theme theme,int wide,int tall,qint64 now){
-        expiry=0;
-        if(messages.isEmpty())return {};
+        expiry=0;step=0;
+        if(messages.isEmpty()){spans.clear();return {};}
+        const auto mode=cfg.value("flowMode").toString("classic");
+        const bool flow=mode!="classic";
+        const int speed=qBound(10,cfg.value("flowSpeed").toInt(30),80);
+        const int cap=flow?qBound(2,cfg.value("flowLines").toInt(3),5):5;
+        const bool adaptive=flow&&cfg.value("flowAdaptive").toBool(true);
+        const bool fade=flow&&cfg.value("flowFade").toBool(true);
+        auto wake=[&](qint64 when){if(!expiry||when<expiry)expiry=when;};
         const int life=qBound(0,cfg.value("lifetime").toInt(30),3600);
         const int count=cfg.value("maxMessages").toInt();
         auto key=StudioClover::theme(StudioTheme::library().current(cfg.value("theme").toString()),cfg.value("channel").toString());
@@ -344,24 +416,31 @@ struct Paper {
         font.setFamilies(clover?QStringList{QStringLiteral("Manrope"),QStringLiteral("Segoe UI")}:StudioChatArt::family(key));
         if(theme)font=StudioTheme::textFont(*theme,em);
         font.setPixelSize(qRound(em));p.setFont(font);
+        if(mode=="spot"){font.setPixelSize(qRound(em*1.15));p.setFont(font);}
         int bottom=clover?tall-qRound(.35*em):tall,shown=0;
         art.used.clear();
         for(auto it=messages.crbegin();it!=messages.crend()&&(bottom>50||!shown);++it){
             if(count>0&&shown>=count)break;
+            const qint64 age=qMax<qint64>(0,now-it->at);
+            const bool priority=it->highlighted||it->role.startsWith(QStringLiteral("Модератор|"))||it->role.startsWith(QStringLiteral("Стример|"));
+            // Enough time to read a text to its end, the same as in the browser chat.
+            const auto name=it->id+"/"+it->login+"/"+QString::number(it->at);
+            const int bonus=adaptive?qMin(30000,qMax(priority?4000:0,spans.contains(name)?spans.value(name)+2500-life*1000:0)):0;
             if(life>0){
-                const auto until=it->at+life*1000;
-                if(until<=now)break;
-                expiry=until;
+                const auto until=it->at+life*1000+bonus;
+                if(until<=now)continue;
+                wake(until);
             }
             const auto face=faces?pictures.value("@"+it->login):QImage();
             auto tileKey=it->id+it->login+it->text+(face.isNull()?"-":"+")+(cfg.value("showTime").toBool()?"t":"");
             if(cfg.value("showEmotes").toBool(true))for(const auto &word:it->text.split(' '))tileKey+=pictures.contains(":"+word)?'1':'0';
+            if(flow)tileKey+=mode+QString("/%1/%2/%3/%4").arg(cap).arg(speed).arg(int(fade)).arg(it->at);
             if(const auto old=art.ready.constFind(tileKey);old!=art.ready.cend()){
                 const int top=art.place(p,*old,bottom,!shown);
                 if(top<0)break;
                 art.used.insert(tileKey,*old);bottom=top;++shown;continue;
             }
-            QTextDocument doc;
+            FlowDocument doc;
             doc.setDocumentMargin(0);doc.setDefaultFont(font);doc.setTextWidth(theme?StudioTheme::textRoom(*theme,em,faces,wide):clover?art.textWidth(wide):StudioChatArt::Pen::textRoom(unit,faces,wide)*unit);
             QTextCursor cursor(&doc);
             QTextCharFormat format;
@@ -378,33 +457,79 @@ struct Paper {
                 img.setHeight(tall);img.setWidth(qMin(120.,tall*icon.width()/icon.height()));
                 cursor.insertImage(img);
             }
-            const auto bodyHeight=qMin(5*p.fontMetrics().height(),int(std::ceil(doc.size().height())));
+            const int height=int(std::ceil(doc.size().height()));
+            int bodyHeight=qMin(cap*p.fontMetrics().height(),height);
+            bool moving=false;
+            if(flow){
+                const auto *lines=doc.begin().layout();
+                bodyHeight=lines->lineCount()>=cap?qMin(height,int(std::ceil(lines->lineAt(cap-1).rect().bottom()))):height;
+                const int travel=height-bodyHeight,start=mode=="cinema"&&!priority?bodyHeight:0;
+                int typing=0,wait=100;
+                if(mode=="type"&&!priority&&it->text.size()<=280){
+                    const auto text=doc.toPlainText();
+                    QTextBoundaryFinder finder(QTextBoundaryFinder::Grapheme,text);
+                    int n=0,pos=0,end=0;
+                    while((pos=finder.toNextBoundary())>=0)if(++n<=age*speed/1000+1)end=pos;
+                    typing=n*1000/speed;
+                    if(age<typing){moving=true;doc.reveal=end;wait=1000/speed;}
+                }
+                int span=typing;
+                if(travel||start){
+                    const int delay=start?0:qMax(1500,int(double(typing)*bodyHeight/qMax(1,height)));
+                    const int duration=qBound(1,qMax(typing-delay,int(1000.*(travel+start)/speed)),30000);
+                    const double progress=qBound(0.,double(age-delay)/duration,1.);
+                    doc.offset=qRound(-start+(travel+start)*progress);
+                    doc.fade=fade&&travel>0;
+                    span=qMax(span,delay+duration);
+                    if(progress<1){moving=true;wait=age<delay?qMin(wait,int(delay-age)+1):qMin(wait,duration/(travel+start));}
+                }
+                spans.insert(name,span);
+                if(moving){wait=qBound(15,wait,100);step=step?qMin(step,wait):wait;wake(now+wait);}
+            }
             const auto time=cfg.value("showTime").toBool()?QDateTime::fromMSecsSinceEpoch(it->at).toString("HH:mm"):QString();
             StudioClover::Art::Tile tile;
-            if(theme){
-                const auto draw=[&](int part){own.part=part;own.shade=shade;own.title=title;return own.draw(*theme,{it->name,it->role,time,face,faces},doc,bodyHeight,em,wide);};
-                const auto page=veil?veiled(draw,em,pale,dim||qGray(letters.rgb())>=120,bare):draw(0);tile={page,0,page.height()};
-            }else if(clover){
-                const auto draw=[&](int part){art.part=part;art.shade=shade;tile=art.draw({it->name,it->role,time,it->id+it->login,face},doc,bodyHeight);return tile.picture;};
-                if(veil)tile.picture=veiled(draw,em,pale,dim||qGray(letters.rgb())>=120,bare);else draw(0);
-            }
-            else{
+            std::function<QImage(int)> draw;
+            if(theme)draw=[&](int part){
+                own.part=part;own.shade=shade;own.title=title;
+                const auto page=own.draw(*theme,{it->name,it->role,time,face,faces},doc,bodyHeight,em,wide);
+                tile.above=0;tile.step=page.height();return page;
+            };
+            else if(clover)draw=[&](int part){
+                art.part=part;art.shade=shade;art.bright=veil;
+                const auto page=art.draw({it->name,it->role,time,it->id+it->login,face},doc,bodyHeight);
+                tile.above=page.above;tile.step=page.step;return page.picture;
+            };
+            else draw=[&](int part){
                 int lines=0;
                 for(auto block=doc.begin();block.isValid();block=block.next())lines+=block.layout()->lineCount();
                 StudioChatArt::Pen measure(p,unit,key,wide);
                 const int high=int(std::ceil(measure.height(bodyHeight/unit)*unit));
-                const auto draw=[&](int part){
-                    QImage page(wide,high,QImage::Format_ARGB32_Premultiplied);page.fill(Qt::transparent);
-                    QPainter ink(&page);ink.setRenderHint(QPainter::Antialiasing);
-                    StudioChatArt::Pen pen(ink,unit,key,wide);pen.part=part;pen.shade=shade;pen.title=title;
-                    pen.draw({it->name,it->role,time,face,faces},doc,bodyHeight/unit,qMin(5,lines));ink.end();return page;
-                };
-                tile={veil?veiled(draw,em,pale,dim||qGray(letters.rgb())>=120,bare):draw(0),0,high};
+                QImage page(wide,high,QImage::Format_ARGB32_Premultiplied);page.fill(Qt::transparent);
+                QPainter ink(&page);ink.setRenderHint(QPainter::Antialiasing);
+                StudioChatArt::Pen pen(ink,unit,key,wide);pen.part=part;pen.shade=shade;pen.title=title;
+                pen.draw({it->name,it->role,time,face,faces},doc,bodyHeight/unit,qMin(cap,lines));ink.end();
+                tile.above=0;tile.step=high;return page;
+            };
+            const int edge=dim||qGray(letters.rgb())>=120?qRound(130*(pale||bare?1.:qMin(1.,2*(1-fill)))):0;
+            if(!flow){
+                tile.picture=veil?backing(draw,pale,bare):draw(7);
+                if(veil)edged(tile.picture,draw(6),em,edge);
+            }else{
+                // The card is drawn once, then only the letters on it.
+                const auto cardKey="card/"+tileKey;
+                if(const auto old=art.ready.constFind(cardKey);old!=art.ready.cend())tile=*old;
+                else{tile.picture=veil?backing(draw,pale,bare):draw(3);if(veil)edged(tile.picture,draw(2),em,edge);}
+                if(moving)art.used.insert(cardKey,tile);
+                const auto text=draw(4);
+                if(veil)edged(tile.picture,text,em,edge);
+                else if(!tile.picture.isNull()&&!text.isNull()){QPainter w(&tile.picture);w.drawImage(0,0,text);}
             }
             const int top=art.place(p,tile,bottom,!shown);
             if(top<0)break;
-            art.used.insert(tileKey,tile);bottom=top;++shown;
+            if(!moving)art.used.insert(tileKey,tile);
+            bottom=top;++shown;
         }
+        if(spans.size()>300)spans.clear();
         p.end();
         art.ready.swap(art.used);
         return shown?canvas:QImage();
@@ -418,7 +543,7 @@ struct Layer final:StudioNative::Painted,StudioNative::Sizable {
     int seen=-1;
     Paper paper;
     void draw(qint64 now) override {
-        next=now+100;
+        next=now+(paper.step?paper.step:100);
         auto &data=buffer();
         QList<Message> messages;
         QJsonObject cfg;
@@ -432,6 +557,7 @@ struct Layer final:StudioNative::Painted,StudioNative::Sizable {
         drawn=QSize(wide,tall);
         visible=false;
         const auto canvas=paper.compose(messages,cfg,pictures,StudioTheme::library().find(cfg.value("theme").toString()),wide,tall,now);
+        if(paper.step)next=now+paper.step;
         if(canvas.isNull())return;
         picture=canvas;fresh=true;visible=true;
     }
