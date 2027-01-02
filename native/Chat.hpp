@@ -290,23 +290,27 @@ struct Paper {
     // Only for the chat above the game: how much of the card is left and how dark the card under it is.
     double fill=1,shade=0;
     static QColor readable(QColor c){
-        if(qGray(c.rgb())>=120)return c;
-        float h,s,l;c.getHslF(&h,&s,&l);return QColor::fromHslF(qMax(0.f,h),s,.86f);
+        if(qGray(c.rgb())<120){float h,s,l;c.getHslF(&h,&s,&l);c=QColor::fromHslF(qMax(0.f,h),s,.86f);}
+        for(int i=0;i<12&&qGray(c.rgb())<205;++i)c=QColor((c.red()*7+255)/8,(c.green()*7+255)/8,(c.blue()*7+255)/8);
+        return c;
     }
     // The card fades into a dark one with a frame, the words on it stay as they are.
-    QImage veiled(const std::function<QImage(int)> &draw,double em,bool pale) const {
+    QImage veiled(const std::function<QImage(int)> &draw,double em,bool pale,bool edged,bool bare) const {
         const auto words=draw(2);
         if(words.isNull())return {};
         QImage page(words.size(),QImage::Format_ARGB32_Premultiplied);page.fill(Qt::transparent);
-        QImage dark=words;{QPainter p(&dark);p.setCompositionMode(QPainter::CompositionMode_SourceIn);p.fillRect(dark.rect(),QColor(0,0,0,qRound(200*(1-fill))));}
+        QImage dark=words;{QPainter p(&dark);p.setCompositionMode(QPainter::CompositionMode_SourceIn);p.fillRect(dark.rect(),QColor(4,6,10,qRound((edged?130:0)*(pale||bare?1.:qMin(1.,2*(1-fill))))));}
         QPainter p(&page);
-        p.setOpacity(1-fill);p.drawImage(0,0,draw(3));
+        p.setOpacity(bare?1:1-fill);p.drawImage(0,0,draw(3));      // a theme without a card has nothing else under the words
         if(fill>0){
             auto card=draw(1);
             if(pale){QPainter q(&card);q.setCompositionMode(QPainter::CompositionMode_SourceAtop);q.fillRect(card.rect(),QColor(8,11,16,160));}   // light letters on a light card
             p.setOpacity(fill);p.drawImage(0,0,card);
         }
-        p.setOpacity(1);const int by=qMax(1,qRound(.06*em));p.drawImage(by,by,dark);p.drawImage(0,0,words);
+        // A dark edge around every letter: it is read on snow as well as in a cave.
+        p.setOpacity(1);const int by=qMax(1,qRound(.07*em));
+        for(int y=-1;y<=1;++y)for(int x=-1;x<=1;++x)if(x||y)p.drawImage(x*by,y*by,dark);
+        p.drawImage(0,0,words);
         return page;
     }
     // A null picture means an empty chat. `theme` is a look made by the streamer, or null.
@@ -328,7 +332,7 @@ struct Paper {
         else if(!clover)key=QString::fromLatin1(StudioChatArt::look(key)->key);
         const double unit=em/24;                    // of the drawing of the other looks
         const bool faces=cfg.value("showAvatars").toBool(true)&&fill>0,veil=fill<1;
-        const bool dim=fill<.8;                     // dark letters would be lost on the dark card
+        const bool bare=veil&&theme&&theme->shape=="none",dim=fill<.8||bare;                     // dark letters would be lost on the dark card
         const auto letters=theme?theme->textColor:clover?QColor("#effff0"):StudioChatArt::textColor(key);
         const bool pale=dim&&qGray(letters.rgb())<120;
         const QColor title=dim?readable(theme?theme->nameColor:clover?QColor(124,255,138):QColor(QString::fromLatin1(StudioChatArt::look(key)->accent))):QColor();
@@ -379,10 +383,10 @@ struct Paper {
             StudioClover::Art::Tile tile;
             if(theme){
                 const auto draw=[&](int part){own.part=part;own.shade=shade;own.title=title;return own.draw(*theme,{it->name,it->role,time,face,faces},doc,bodyHeight,em,wide);};
-                const auto page=veil?veiled(draw,em,pale):draw(0);tile={page,0,page.height()};
+                const auto page=veil?veiled(draw,em,pale,dim||qGray(letters.rgb())>=120,bare):draw(0);tile={page,0,page.height()};
             }else if(clover){
                 const auto draw=[&](int part){art.part=part;art.shade=shade;tile=art.draw({it->name,it->role,time,it->id+it->login,face},doc,bodyHeight);return tile.picture;};
-                if(veil)tile.picture=veiled(draw,em,pale);else draw(0);
+                if(veil)tile.picture=veiled(draw,em,pale,dim||qGray(letters.rgb())>=120,bare);else draw(0);
             }
             else{
                 int lines=0;
@@ -395,7 +399,7 @@ struct Paper {
                     StudioChatArt::Pen pen(ink,unit,key,wide);pen.part=part;pen.shade=shade;pen.title=title;
                     pen.draw({it->name,it->role,time,face,faces},doc,bodyHeight/unit,qMin(5,lines));ink.end();return page;
                 };
-                tile={veil?veiled(draw,em,pale):draw(0),0,high};
+                tile={veil?veiled(draw,em,pale,dim||qGray(letters.rgb())>=120,bare):draw(0),0,high};
             }
             const int top=art.place(p,tile,bottom,!shown);
             if(top<0)break;

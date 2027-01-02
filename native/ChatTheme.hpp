@@ -582,14 +582,14 @@ public:
         double to=x+nm.horizontalAdvance(name)+air;p.setFont(chipFont);
         const double chipBase=y+(f.head+cm.ascent()-cm.descent())/2;
         if(chip>0){
-            const auto c=roleColor(m.role);const QRectF tag(to,y+(f.head-1.02*em)/2,chip-air,1.02*em);
+            auto c=roleColor(m.role);if(title.isValid()&&s.roleStyle!="solid")c=QColor((c.red()*3+510)/5,(c.green()*3+510)/5,(c.blue()*3+510)/5);const QRectF tag(to,y+(f.head-1.02*em)/2,chip-air,1.02*em);
             if(s.roleStyle!="text"){
-                const double q=qMin(s.roleRadius*em,tag.height()/2);auto back=c;if(s.roleStyle=="outline")back.setAlpha(40);
+                const double q=qMin(s.roleRadius*em,tag.height()/2);auto back=c;if(s.roleStyle=="outline"){if(title.isValid())back=QColor(12,15,22,190);else back.setAlpha(40);}
                 p.setPen(s.roleStyle=="outline"?QPen(c,qMax(1.,.06*em)):QPen(Qt::NoPen));p.setBrush(back);p.drawRoundedRect(tag,q,q);
             }
             p.setPen(s.roleStyle=="solid"?QColor("#14161c"):c);p.drawText(QPointF(to+pad,chipBase),role);to+=chip;
         }
-        if(clock>0){auto c=nameColor;c.setAlpha(170);p.setPen(c);p.drawText(QPointF(to,chipBase),m.time);}
+        if(clock>0){auto c=nameColor;if(!title.isValid())c.setAlpha(170);p.setPen(c);p.drawText(QPointF(to,chipBase),m.time);}
         const QPointF start(x,y+f.head+.15*em);const QRectF area(0,0,f.room+2,body);
         if(s.shadow.isValid()){
             QImage words(qMax(1,int(std::ceil(area.width()))),qMax(1,int(std::ceil(body))),QImage::Format_ARGB32_Premultiplied);words.fill(Qt::transparent);

@@ -295,7 +295,7 @@ public:
             rect(at,ny-18,rw,23,monospace(key)?1:6,col("#221e35"),col(c),1);
             text(role,at+11,ny-2,c,13,true);at+=rw+10;
         }
-        if(tw>0){auto c=title.isValid()?title:key=="manga"?QColor("#161328"):accent;c.setAlpha(190);text(m.time,key=="manga"&&rw<=0?at+14:at,ny-1,c,13,true);}
+        if(tw>0){auto c=title.isValid()?title:key=="manga"?QColor("#161328"):accent;if(!title.isValid())c.setAlpha(190);text(m.time,key=="manga"&&rw<=0?at+14:at,ny-1,c,13,true);}
         const auto start=p.transform().map(QPointF(X,T+37));
         p.resetTransform();p.translate(start);
         const QRectF area(0,0,(W-186)*k+2,body*k);p.setClipRect(area);doc.drawContents(&p,area);

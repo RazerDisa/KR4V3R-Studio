@@ -85,7 +85,7 @@ public:
         nameFont.setLetterSpacing(QFont::AbsoluteSpacing,.16*.82*em);roleFont.setLetterSpacing(QFont::AbsoluteSpacing,.14*.56*em);
         const QFontMetricsF nm(nameFont),rm(roleFont);
         const double head=1.25*.95*em,room=width-(left+right+2*side)*em;
-        const auto role=m.role.section('|',0,0).toUpper();const QColor roleColor(m.role.section('|',1));
+        const auto role=m.role.section('|',0,0).toUpper();QColor roleColor(m.role.section('|',1));if(part==2)roleColor=QColor((roleColor.red()*3+510)/5,(roleColor.green()*3+510)/5,(roleColor.blue()*3+510)/5);
         const double chip=role.isEmpty()?0:rm.horizontalAdvance(role)+1.3*.56*em;
         const auto time=m.time.isEmpty()?0:rm.horizontalAdvance(m.time)+.45*em;
         const auto name=nm.elidedText(m.name.toUpper(),Qt::ElideRight,qMax(2*em,room-time-(chip?chip+.45*em:0)));
@@ -130,11 +130,11 @@ public:
         p.setFont(roleFont);
         if(chip){
             const double ch=rm.height()+.28*.56*em;const QRectF box(at,ty+(head-ch)/2,chip,ch);
-            auto edge=roleColor,back=roleColor;edge.setAlpha(204);back.setAlpha(30);
+            auto edge=roleColor,back=roleColor;edge.setAlpha(204);back.setAlpha(30);if(part==2)back=QColor(12,15,22,190);
             p.setPen(QPen(edge,1));p.setBrush(back);p.drawRoundedRect(box,.14*em,.14*em);
             p.setPen(roleColor);p.drawText(box.translated(.07*.56*em,0),Qt::AlignCenter,role);at+=chip+.45*em;
         }
-        if(time>0){p.setPen(QColor(124,255,138,160));p.drawText(QPointF(at,ty+(head+rm.ascent()-rm.descent())/2),m.time);}
+        if(time>0){p.setPen(QColor(124,255,138,part==2?255:160));p.drawText(QPointF(at,ty+(head+rm.ascent()-rm.descent())/2),m.time);}
         p.save();p.translate(tx,ty+head+.2*em);p.setClipRect(QRectF(0,0,room+1,bodyHeight));doc.drawContents(&p,QRectF(0,0,room+1,bodyHeight));p.restore();
         }
         if(part==2)return top;
