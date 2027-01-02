@@ -287,6 +287,28 @@ struct Paper {
     StudioClover::Art art;
     StudioTheme::Art own;
     qint64 expiry=0;
+    // Only for the chat above the game: how much of the card is left and how dark the card under it is.
+    double fill=1,shade=0;
+    static QColor readable(QColor c){
+        if(qGray(c.rgb())>=120)return c;
+        float h,s,l;c.getHslF(&h,&s,&l);return QColor::fromHslF(qMax(0.f,h),s,.86f);
+    }
+    // The card fades into a dark one with a frame, the words on it stay as they are.
+    QImage veiled(const std::function<QImage(int)> &draw,double em,bool pale) const {
+        const auto words=draw(2);
+        if(words.isNull())return {};
+        QImage page(words.size(),QImage::Format_ARGB32_Premultiplied);page.fill(Qt::transparent);
+        QImage dark=words;{QPainter p(&dark);p.setCompositionMode(QPainter::CompositionMode_SourceIn);p.fillRect(dark.rect(),QColor(0,0,0,qRound(200*(1-fill))));}
+        QPainter p(&page);
+        p.setOpacity(1-fill);p.drawImage(0,0,draw(3));
+        if(fill>0){
+            auto card=draw(1);
+            if(pale){QPainter q(&card);q.setCompositionMode(QPainter::CompositionMode_SourceAtop);q.fillRect(card.rect(),QColor(8,11,16,160));}   // light letters on a light card
+            p.setOpacity(fill);p.drawImage(0,0,card);
+        }
+        p.setOpacity(1);const int by=qMax(1,qRound(.06*em));p.drawImage(by,by,dark);p.drawImage(0,0,words);
+        return page;
+    }
     // A null picture means an empty chat. `theme` is a look made by the streamer, or null.
     QImage compose(const QList<Message> &messages,const QJsonObject &cfg,const QHash<QString,QImage> &pictures,StudioTheme::Theme theme,int wide,int tall,qint64 now){
         expiry=0;
@@ -305,7 +327,11 @@ struct Paper {
         if(theme)key=theme->id+"@"+QString::number(theme->edition);
         else if(!clover)key=QString::fromLatin1(StudioChatArt::look(key)->key);
         const double unit=em/24;                    // of the drawing of the other looks
-        const bool faces=cfg.value("showAvatars").toBool(true);
+        const bool faces=cfg.value("showAvatars").toBool(true)&&fill>0,veil=fill<1;
+        const bool dim=fill<.8;                     // dark letters would be lost on the dark card
+        const auto letters=theme?theme->textColor:clover?QColor("#effff0"):StudioChatArt::textColor(key);
+        const bool pale=dim&&qGray(letters.rgb())<120;
+        const QColor title=dim?readable(theme?theme->nameColor:clover?QColor(124,255,138):QColor(QString::fromLatin1(StudioChatArt::look(key)->accent))):QColor();
         art.prepare(em,key,faces,wide);
         QImage canvas(wide,tall,QImage::Format_ARGB32_Premultiplied);
         canvas.fill(Qt::transparent);
@@ -335,7 +361,7 @@ struct Paper {
             doc.setDocumentMargin(0);doc.setDefaultFont(font);doc.setTextWidth(theme?StudioTheme::textRoom(*theme,em,faces,wide):clover?art.textWidth(wide):StudioChatArt::Pen::textRoom(unit,faces,wide)*unit);
             QTextCursor cursor(&doc);
             QTextCharFormat format;
-            format.setForeground(theme?theme->textColor:clover?QColor("#effff0"):StudioChatArt::textColor(key));
+            format.setForeground(pale?QColor("#f8f9fd"):letters);
             const auto words=it->text.split(' ');
             int number=0;
             for(const auto &word:words){
@@ -352,17 +378,24 @@ struct Paper {
             const auto time=cfg.value("showTime").toBool()?QDateTime::fromMSecsSinceEpoch(it->at).toString("HH:mm"):QString();
             StudioClover::Art::Tile tile;
             if(theme){
-                const auto page=own.draw(*theme,{it->name,it->role,time,face,faces},doc,bodyHeight,em,wide);tile={page,0,page.height()};
-            }else if(clover)tile=art.draw({it->name,it->role,time,it->id+it->login,face},doc,bodyHeight);
+                const auto draw=[&](int part){own.part=part;own.shade=shade;own.title=title;return own.draw(*theme,{it->name,it->role,time,face,faces},doc,bodyHeight,em,wide);};
+                const auto page=veil?veiled(draw,em,pale):draw(0);tile={page,0,page.height()};
+            }else if(clover){
+                const auto draw=[&](int part){art.part=part;art.shade=shade;tile=art.draw({it->name,it->role,time,it->id+it->login,face},doc,bodyHeight);return tile.picture;};
+                if(veil)tile.picture=veiled(draw,em,pale);else draw(0);
+            }
             else{
                 int lines=0;
                 for(auto block=doc.begin();block.isValid();block=block.next())lines+=block.layout()->lineCount();
                 StudioChatArt::Pen measure(p,unit,key,wide);
                 const int high=int(std::ceil(measure.height(bodyHeight/unit)*unit));
-                QImage page(wide,high,QImage::Format_ARGB32_Premultiplied);page.fill(Qt::transparent);
-                QPainter ink(&page);ink.setRenderHint(QPainter::Antialiasing);
-                StudioChatArt::Pen(ink,unit,key,wide).draw({it->name,it->role,time,face,faces},doc,bodyHeight/unit,qMin(5,lines));ink.end();
-                tile={page,0,high};
+                const auto draw=[&](int part){
+                    QImage page(wide,high,QImage::Format_ARGB32_Premultiplied);page.fill(Qt::transparent);
+                    QPainter ink(&page);ink.setRenderHint(QPainter::Antialiasing);
+                    StudioChatArt::Pen pen(ink,unit,key,wide);pen.part=part;pen.shade=shade;pen.title=title;
+                    pen.draw({it->name,it->role,time,face,faces},doc,bodyHeight/unit,qMin(5,lines));ink.end();return page;
+                };
+                tile={veil?veiled(draw,em,pale):draw(0),0,high};
             }
             const int top=art.place(p,tile,bottom,!shown);
             if(top<0)break;

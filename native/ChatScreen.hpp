@@ -55,6 +55,9 @@ public:
     }
     void setup(const QJsonObject &next){
         cfg=next;seen=-1;frame={};
+        // Only this window: the chat of the viewers has its own Paper.
+        const double fill=qBound(0,cfg.value("fill").toInt(100),100)/100.,shade=qBound(0,cfg.value("shade").toInt(45),100)/100.;
+        if(fill!=paper.fill||shade!=paper.shade){paper.fill=fill;paper.shade=shade;paper.art.ready.clear();}
         if(!on()){editing=false;hidden=false;done->hide();tick.stop();dim();count(false);return;}
         count(true);open();
     }

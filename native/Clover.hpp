@@ -41,6 +41,10 @@ class Art {
         p.setBrush(QColor(255,244,200,215));p.drawPath(s);p.restore();
     }
 public:
+    // The chat above the game can be see-through, then its parts are drawn apart (Paper::veiled):
+    // 0 everything, 1 the card with its pictures, 2 the words, 3 a plain dark card with a frame.
+    int part=0;
+    double shade=0;
     // Finished messages. Only a new one is drawn, the rest are put in their new places.
     struct Tile {QImage picture;int above=0,step=0;};
     QHash<QString,Tile> ready,used;
@@ -92,16 +96,19 @@ public:
         if(top<0)return -1;
         const double s1=qMax(1.,em*.09),s2=qMax(.8,em*.05),o=s1/2,d=em*.28,c=qMin(h/2,em*.95);
         const auto outer=hexagon(x+o,y+o,w-2*o,h-2*o,c),inner=hexagon(x+d*1.7,y+d,w-d*3.4,h-d*2,c*.82);
+        if(part==3){p.setPen(QPen(accent,s1,Qt::SolidLine,Qt::SquareCap,Qt::MiterJoin));p.setBrush(QColor(8,11,16,qRound(255*shade)));p.drawPolygon(outer);return top;}
+        if(part!=2){
         glow(p,outer,accent,.17*em);
         p.setPen(QPen(QColor(124,255,138,242),s1,Qt::SolidLine,Qt::SquareCap,Qt::MiterJoin));p.setBrush(QColor(4,8,5,217));p.drawPolygon(outer);
         p.setPen(QPen(QColor(124,255,138,140),s2,Qt::SolidLine,Qt::SquareCap,Qt::MiterJoin));p.setBrush(Qt::NoBrush);p.drawPolygon(inner);
+        }
         // Vines in the corners. The pictures have a margin of half an em.
         const double vx=x-1.45*em,vr=x+w+.95*em-5.1*em,vt=y-2.1*em,vb=y+h+1.6*em-3.45*em;
         // Whole pixels: a picture between pixels is resampled and costs many times more.
         const auto put=[&p](double px,double py,const QImage &pic){p.drawImage(QPoint(qRound(px),qRound(py)),pic);};
-        put(vx,vt,vine[0]);put(vr,vt,vine[1]);put(vx,vb,vine[2]);put(vr,vb,vine[3]);
+        if(part!=2){put(vx,vt,vine[0]);put(vr,vt,vine[1]);put(vx,vb,vine[2]);put(vr,vb,vine[3]);}
         // Avatar in a double ring
-        if(face){
+        if(face&&part!=2){
             const double r=1.375*em;const QPointF mid(.95*em+r,y+.15*em+r);
             for(int i=3;i>0;--i){p.setPen(QPen(QColor(124,255,138,22),.18*em*i));p.setBrush(Qt::NoBrush);p.drawEllipse(mid,r+.15*em,r+.15*em);}
             p.setPen(QPen(QColor(124,255,138,140),.07*em));p.setBrush(QColor(4,8,5,230));p.drawEllipse(mid,r+.17*em,r+.17*em);
@@ -115,6 +122,7 @@ public:
             p.setPen(QPen(accent,.1*em));p.setBrush(Qt::NoBrush);p.drawEllipse(mid,r,r);
         }
         // Name, role and time
+        if(part!=1){
         const double tx=x+side*em,ty=y+.7*em;
         p.setFont(nameFont);p.setPen(QColor(0,0,0,170));p.drawText(QPointF(tx,ty+(head+nm.ascent()-nm.descent())/2+.06*em),name);
         p.setPen(accent);p.drawText(QPointF(tx,ty+(head+nm.ascent()-nm.descent())/2),name);
@@ -128,6 +136,8 @@ public:
         }
         if(time>0){p.setPen(QColor(124,255,138,160));p.drawText(QPointF(at,ty+(head+rm.ascent()-rm.descent())/2),m.time);}
         p.save();p.translate(tx,ty+head+.2*em);p.setClipRect(QRectF(0,0,room+1,bodyHeight));doc.drawContents(&p,QRectF(0,0,room+1,bodyHeight));p.restore();
+        }
+        if(part==2)return top;
         put(x+w/2-1.65*em,y-2.25*em,flower);
         // Little stars. The place depends on the message, so they do not jump when the picture is drawn again.
         auto dice=qHash(m.seed,size_t(77));

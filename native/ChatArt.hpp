@@ -104,6 +104,11 @@ class Pen {
         for(int i=0;i<7;++i)oval(x-8+i%3*8,y-7+i/3*7,1.4,col("#ffda82"),{},1,2.4);
     }
 public:
+    // The chat above the game can be see-through, then its parts are drawn apart (Paper::veiled):
+    // 0 everything, 1 the card with its pictures, 2 the words, 3 a plain dark card with a frame.
+    int part=0;
+    double shade=0;
+    QColor title;                      // of the name instead of the usual one
     Pen(QPainter &painter,double scale,QString theme,double width):p(painter),k(scale),key(std::move(theme)),wide(width){}
     // The place without an avatar goes to the text.
     static double shift(bool face){return face?0:45;}
@@ -130,6 +135,8 @@ public:
         const double nw=width(name,20),base=qMin(W-186,qMax(210.,qMax(nw+rw+tw+18+reserve,doc.idealWidth()/k)));
         const double R=std::ceil(X+base+34),B=T+63+body,Y=T+44,M=(R+88)/2,ny=T+30;
         const auto box=[&](const Paint &fill,const Paint &line,double r=15,double w=2){rect(87,T,R-87,B-T,r,fill,line,w);};
+        if(part==3){box(col(QColor(8,11,16,qRound(255*shade))),col(title.isValid()?title:accent),15,2.4);p.restore();return;}
+        if(part!=2){
         QBrush av=col("#1c253c"),edge=a;QColor letter=accent;double rad=32;int shape=0;
         if(key=="glass"){
             glow(14,"#67c9f96b");
@@ -275,7 +282,9 @@ public:
                 path(outline,{},edge,2);
             }else text(initial,51-width(initial,27)/2,Y+10,letter,27);
         }
-        text(name,X,ny,accent,20);
+        }
+        if(part==1){p.restore();return;}
+        text(name,X,ny,title.isValid()?title:accent,20);
         double at=X+nw+14;
         if(rw>0){
             QColor c("#e3e7ed");
@@ -286,7 +295,7 @@ public:
             rect(at,ny-18,rw,23,monospace(key)?1:6,col("#221e35"),col(c),1);
             text(role,at+11,ny-2,c,13,true);at+=rw+10;
         }
-        if(tw>0){auto c=key=="manga"?QColor("#161328"):accent;c.setAlpha(190);text(m.time,key=="manga"&&rw<=0?at+14:at,ny-1,c,13,true);}
+        if(tw>0){auto c=title.isValid()?title:key=="manga"?QColor("#161328"):accent;c.setAlpha(190);text(m.time,key=="manga"&&rw<=0?at+14:at,ny-1,c,13,true);}
         const auto start=p.transform().map(QPointF(X,T+37));
         p.resetTransform();p.translate(start);
         const QRectF area(0,0,(W-186)*k+2,body*k);p.setClipRect(area);doc.drawContents(&p,area);

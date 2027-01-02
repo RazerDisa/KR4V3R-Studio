@@ -206,7 +206,15 @@ if(qEnvironmentVariable("KR4V3R_UI_CHECK")=="1"){
                 return paper.compose(rows,cfg,{},{},420,300,QDateTime::currentMSecsSinceEpoch());
             };
             const auto own=draw("88_khronos_88","tavern"),other=draw("somebody","tavern"),glass=draw("somebody","glass"),again=draw("88_khronos_88","tavern"),clover=draw("live_el","clover"),guest=draw("live_el","tavern");
-            own.save(QStringLiteral("studio-tavern.png"));
+            // The see-through chat above the game: the frame and the words stay, the one of the viewers does not change.
+            StudioChat::Paper mine;mine.fill=0;mine.shade=.45;
+            const auto bare=mine.compose(rows,{{"channel","88_khronos_88"},{"theme","tavern"},{"lifetime",0}},{},{},420,300,QDateTime::currentMSecsSinceEpoch());
+            const auto solid=[](const QImage &pic){int n=0;for(int y=0;y<pic.height();++y)for(int x=0;x<pic.width();++x)n+=qAlpha(pic.pixel(x,y))>200;return n;};
+            const int full=solid(own),left=solid(bare);
+            const bool airy=left>500&&left<full/2&&draw("88_khronos_88","tavern")==own;
+            blog(airy?LOG_INFO:LOG_WARNING,"Studio see-through chat %s: %d of %d",airy?"verified":"differs",left,full);
+            QImage both(850,300,QImage::Format_RGB32);both.fill(QColor("#6f9a86"));{QPainter p(&both);p.drawImage(0,0,own);p.drawImage(430,0,bare);}
+            both.save(QStringLiteral("studio-tavern.png"));
             const bool good=!own.isNull()&&own==again&&own!=glass&&other==glass&&guest!=own&&clover!=glass&&clover!=own;
             blog(good?LOG_INFO:LOG_WARNING,good?"Studio channel chat themes verified":"Studio channel chat themes differ");
         });
