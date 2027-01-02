@@ -235,16 +235,19 @@ QWidget#ControlSurface QCheckBox::indicator:checked{border-color:#4cecc8;backgro
                 auto val=op.isEmpty()?saved.value(k):fields.value(k);
                 if(val.type()!=def.type())val=def;
                 if(val.isDouble())val=qBound(low,val.toInt(),high);
+                if(k=="theme")val=StudioTheme::library().current(val.toString());
                 if(k=="theme"&&!themes.contains(val.toString()))val=def;
                 if(k=="channel")val=val.toString().trimmed().toLower().remove(QRegularExpression("^#"));
                 saved.insert(k,val);
                 rows.append(QJsonObject{{"key",k},{"label",label},{"value",val},{"min",low},{"max",high},{"options",k=="theme"?themes:QJsonObject{}}});
-                query.addQueryItem(k,k=="theme"&&ownThemes.contains(val.toString())?QStringLiteral("glass"):val.toVariant().toString());
+                query.addQueryItem(k,k=="theme"&&(ownThemes.contains(val.toString())||val.toString()=="tavern")?QStringLiteral("glass"):val.toVariant().toString());
             };
             field("channel",QStringLiteral("Канал Twitch без ссылки"),QString());
             // The clover belongs to one channel, others do not see it in the list.
             const bool clover=StudioClover::allowed(saved.value("channel").toString());
             if(clover)themes.insert("clover",QStringLiteral("Клевер"));
+            if(StudioTheme::allowsTavern(saved.value("channel").toString()))
+                themes.insert("tavern",QStringLiteral("Tavern · За соседним столом"));
             field("theme",QStringLiteral("Тема"),clover?QStringLiteral("clover"):QStringLiteral("glass"));
             field("fontSize",QStringLiteral("Размер шрифта, %"),100,40,175);   // as much as Chat.hpp draws
             // The size belongs to the sources. They are changed only when these two fields were edited,

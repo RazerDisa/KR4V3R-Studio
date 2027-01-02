@@ -15,6 +15,7 @@
 #include <QPainterPath>
 #include <QRegularExpression>
 #include <QSaveFile>
+#include <QSet>
 #include <QStringList>
 #include <QTextDocument>
 #include <QUuid>
@@ -269,6 +270,39 @@ inline Theme build(const QJsonObject &raw,QStringList *notes=nullptr){
     s->json["bubble"]=b.to;s->json["name"]=n.to;s->json["role"]=r.to;s->json["text"]=t.to;s->json["avatar"]=a.to;s->json["margin"]=m.to;s->json["decor"]=decor;
     return s;
 }
+// Channel-scoped built-in. Keep it out of the editable and exportable library.
+inline bool allowsTavern(const QString &channel){
+    return channel.compare(QLatin1String("88_khronos_88"),Qt::CaseInsensitive)==0;
+}
+inline Theme tavernFor(const QString &channel){
+    if(!allowsTavern(channel))return {};
+    static const Theme instance=[](){
+        static const char data[]=
+#include "TavernData.inc"
+        ;
+        const auto doc=QJsonDocument::fromJson(qUncompress(QByteArray::fromBase64(data)));
+        if(!doc.isObject())return Theme{};
+        auto t=build(doc.object());
+        t->id=QStringLiteral("tavern");t->edition=-1;
+        return t;
+    }();
+    return instance;
+}
+// The old standalone JSON may be renamed or re-encoded by the editor.
+// Compare the two original illustrations, never just a user-supplied title.
+inline bool reservedTavern(const Spec &candidate,QString &error){
+    bool mug=false,hops=false;
+    for(const auto &item:candidate.decor){
+        if(item.image.size()!=QSize(240,240)&&item.image.size()!=QSize(240,180))continue;
+        const auto ref=tavernFor(QStringLiteral("88_khronos_88"));
+        if(!ref||ref->decor.size()<3)return false;
+        mug=mug||item.image==ref->decor.at(1).image;
+        hops=hops||item.image==ref->decor.at(2).image;
+    }
+    if(!mug||!hops)return false;
+    error=QStringLiteral("Tavern — встроенная тема чата 88_khronos_88. Выберите канал и сохраните настройки, затем выберите Tavern в списке тем.");
+    return true;
+}
 // The answer of a chat bot often comes with words and ``` around the JSON.
 struct Kind {          // what differs between a theme of the chat and a theme of the alerts
     const char *format="kr4v3r-chat-theme";
@@ -303,7 +337,9 @@ inline Theme read(QByteArray data,QString &error,QStringList *notes=nullptr,cons
         one["image"]=n>=0&&n<have.size()?have.at(n).toObject().value("image"):QJsonValue(QString());decor[i]=one;
     }
     if(!decor.isEmpty())obj["decor"]=decor;
-    return kind.make(obj,notes);
+    auto parsed=kind.make(obj,notes);
+    if(parsed&&QLatin1String(kind.format)=="kr4v3r-chat-theme"&&reservedTavern(*parsed,error))return {};
+    return parsed;
 }
 inline QByteArray forBot(const Spec &s){
     auto obj=s.json;auto decor=obj.value("decor").toArray();
@@ -558,22 +594,29 @@ struct Library {
     QMap<QString,Theme> items;
     QString folder;
     int edition=0;
+    QSet<QString> retired;                 // files of a theme which is built in now
     static bool own(const QString &id){static const QRegularExpression good("^my-[0-9a-f]{8}$");return good.match(id).hasMatch();}
     QString path(const QString &id) const {return folder+"/"+id+".json";}
     void open(const QString &where){
-        QMutexLocker lock(&guard);folder=where;items.clear();
+        QMutexLocker lock(&guard);folder=where;items.clear();retired.clear();
         for(const auto &info:QDir(where).entryInfoList({"my-*.json"},QDir::Files,QDir::Name)){
             const auto id=info.completeBaseName();
             if(!own(id)||info.size()>fileLimit||items.size()>=100)continue;
             QFile f(info.filePath());if(!f.open(QIODevice::ReadOnly))continue;
-            QString error;if(auto t=read(f.readAll(),error,nullptr,nullptr,kind)){t->id=id;t->edition=++edition;items.insert(id,t);}
+            QString error;const auto data=f.readAll();
+            if(auto t=read(data,error,nullptr,nullptr,kind)){t->id=id;t->edition=++edition;items.insert(id,t);continue;}
+            // Tavern added as a file before it became built-in: the chat of its channel keeps the look.
+            const auto t=kind.make(QJsonDocument::fromJson(data).object(),nullptr);
+            if(QLatin1String(kind.format)=="kr4v3r-chat-theme"&&t&&reservedTavern(*t,error))retired.insert(id);
         }
     }
+    QString current(const QString &id) const {QMutexLocker lock(&guard);return retired.contains(id)?QStringLiteral("tavern"):id;}
     Theme find(const QString &id) const {QMutexLocker lock(&guard);return items.value(id);}
     QMap<QString,QString> names() const {QMutexLocker lock(&guard);QMap<QString,QString> out;for(auto it=items.begin();it!=items.end();++it)out.insert(it.key(),it.value()->name);return out;}
     // A stored theme is never changed: the video thread may be drawing with it.
     QString save(const QJsonObject &json,QString id,QString &error){
         auto t=kind.make(json,nullptr);
+        if(QLatin1String(kind.format)=="kr4v3r-chat-theme"&&reservedTavern(*t,error))return {};
         QMutexLocker lock(&guard);
         if(id.isEmpty()&&items.size()>=100){error=QStringLiteral("Тем уже 100. Удалите ненужные.");return {};}
         if(!own(id))id="my-"+QUuid::createUuid().toString(QUuid::WithoutBraces).left(8);

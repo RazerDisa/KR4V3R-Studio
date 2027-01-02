@@ -288,12 +288,17 @@ struct Paper {
     StudioTheme::Art own;
     qint64 expiry=0;
     // A null picture means an empty chat. `theme` is a look made by the streamer, or null.
-    QImage compose(const QList<Message> &messages,const QJsonObject &cfg,const QHash<QString,QImage> &pictures,const StudioTheme::Theme &theme,int wide,int tall,qint64 now){
+    QImage compose(const QList<Message> &messages,const QJsonObject &cfg,const QHash<QString,QImage> &pictures,StudioTheme::Theme theme,int wide,int tall,qint64 now){
         expiry=0;
         if(messages.isEmpty())return {};
         const int life=qBound(0,cfg.value("lifetime").toInt(30),3600);
         const int count=cfg.value("maxMessages").toInt();
-        auto key=StudioClover::theme(cfg.value("theme").toString(),cfg.value("channel").toString());
+        auto key=StudioClover::theme(StudioTheme::library().current(cfg.value("theme").toString()),cfg.value("channel").toString());
+        // Shared by the stream source and the screen overlay, even for hand-edited settings.
+        if(key=="tavern"){
+            theme=StudioTheme::tavernFor(cfg.value("channel").toString());
+            if(!theme)key=QStringLiteral("glass");
+        }
         const bool clover=!theme&&key=="clover";
         // A narrow chat makes large letters smaller, otherwise no word would fit.
         const double em=qMin(16*qBound(40,cfg.value("fontSize").toInt(100),700)/100.,wide/15.);

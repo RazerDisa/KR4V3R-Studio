@@ -60,9 +60,10 @@ struct AlertPreview final:StudioTheme::Preview {
 inline QJsonObject chatLook(){
     QSettings prefs(QCoreApplication::applicationDirPath()+"/../../config/studio-glass.ini",QSettings::IniFormat);
     const auto cfg=QJsonDocument::fromJson(prefs.value("chat").toByteArray()).object();
-    const auto id=StudioClover::theme(cfg.value("theme").toString(),cfg.value("channel").toString());
+    const auto id=StudioClover::theme(StudioTheme::library().current(cfg.value("theme").toString()),cfg.value("channel").toString());
     if(const auto own=StudioTheme::library().find(id))return own->json;
     if(id=="clover")for(const auto v:StudioAlerts::lookFiles())if(v.toObject().value("key")=="clover"){const auto o=v.toObject();return {{"bubble",o.value("card")},{"name",o.value("head")},{"text",o.value("text")}};}
+    if(const auto t=id=="tavern"?StudioTheme::tavernFor(cfg.value("channel").toString()):StudioTheme::Theme())return {{"bubble",t->json.value("bubble")},{"name",t->json.value("name")},{"text",t->json.value("text")}};
     const auto all=StudioTheme::starters();
     for(const auto v:all)if(v.toObject().value("key").toString()==id)return v.toObject();
     return all.at(0).toObject();

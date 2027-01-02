@@ -16,6 +16,24 @@ int main(int argc,char **argv){
     QGuiApplication app(argc,argv);
     if(argc<3){qWarning("theme-test <starters.json> <instruction.md>");return 2;}
     const auto starters=QJsonDocument::fromJson(load(argv[1])).array();OK(starters.size()==14);
+    {
+        const auto pub=tavernFor("88_khronos_88");
+        OK(pub&&pub->id=="tavern"&&pub->decor.size()==10);
+        OK(tavernFor("88_KHRONOS_88")==pub);
+        OK(!tavernFor("")&&!tavernFor("live_el")&&!tavernFor("88_khronos_88x"));
+        if(pub){
+            OK(!shot(pub,"GG").isNull());
+            QString why;
+            auto copy=pub->json;copy["title"]="Other";
+            OK(!StudioTheme::read(QJsonDocument(copy).toJson(),why)&&!why.isEmpty());
+            OK(!tavernFor("another_channel"));
+            // The file added before the theme became built-in.
+            QTemporaryDir old;QFile f(old.path()+"/my-0123abcd.json");OK(f.open(QIODevice::WriteOnly));f.write(QJsonDocument(copy).toJson());f.close();
+            Library lib;lib.open(old.path());
+            OK(lib.names().isEmpty()&&lib.current("my-0123abcd")=="tavern"&&lib.current("my-00000000")=="my-00000000"&&lib.current("glass")=="glass");
+            OK(lib.save(copy,{},why).isEmpty()&&QFile::exists(f.fileName()));
+        }
+    }
     int edition=0;
     for(const auto entry:starters){
         auto o=entry.toObject();o.remove("key");QStringList notes;

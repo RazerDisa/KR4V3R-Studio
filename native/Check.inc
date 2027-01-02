@@ -194,6 +194,22 @@ if(qEnvironmentVariable("KR4V3R_UI_CHECK")=="1"){
         if(good)blog(LOG_INFO,"Studio looks verified");
     });
     if(qEnvironmentVariable("KR4V3R_NATIVE_ONLY")=="1"){
+        // Tavern belongs to one channel: switching there and back leaves nothing of another look.
+        QTimer::singleShot(10000,this,[](){
+            QList<StudioChat::Message> rows;
+            for(const auto &one:{QStringLiteral("Наливай!"),QStringLiteral("Можно длинное сообщение? Рамка должна переносить строки, когда текста много")}){
+                StudioChat::Message m;m.id=QString::number(rows.size());m.login=m.name=QStringLiteral("88_Khronos_88");m.text=one;m.role=QStringLiteral("Стример|#ff4d6d");m.at=QDateTime::currentMSecsSinceEpoch();rows<<m;
+            }
+            StudioChat::Paper paper;
+            const auto draw=[&](const char *channel,const char *theme){
+                const QJsonObject cfg{{"channel",channel},{"theme",theme},{"lifetime",0}};
+                return paper.compose(rows,cfg,{},{},420,300,QDateTime::currentMSecsSinceEpoch());
+            };
+            const auto own=draw("88_khronos_88","tavern"),other=draw("somebody","tavern"),glass=draw("somebody","glass"),again=draw("88_khronos_88","tavern"),clover=draw("live_el","clover"),guest=draw("live_el","tavern");
+            own.save(QStringLiteral("studio-tavern.png"));
+            const bool good=!own.isNull()&&own==again&&own!=glass&&other==glass&&guest!=own&&clover!=glass&&clover!=own;
+            blog(good?LOG_INFO:LOG_WARNING,good?"Studio channel chat themes verified":"Studio channel chat themes differ");
+        });
         // The whole way on real sources: the hotkey of OBS, mute, the flag in the settings, lowering by a real sound, the VOD track.
         QTimer::singleShot(16000,this,[](){
             auto *link=StudioMusicLink::engine().data();
