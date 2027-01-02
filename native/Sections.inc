@@ -224,6 +224,7 @@ QWidget#ControlSurface QCheckBox::indicator:checked{border-color:#4cecc8;backgro
         if(key=="glass"){
             QSettings prefs(QCoreApplication::applicationDirPath()+"/../../config/studio-glass.ini",QSettings::IniFormat);
             QJsonObject themes{{"glass",QStringLiteral("Стекло")},{"aurora",QStringLiteral("Северное сияние")},{"manga",QStringLiteral("Манга")},{"console",QStringLiteral("Терминал")},{"sakura",QStringLiteral("Сакура")},{"lunar",QStringLiteral("Лунное золото")},{"arcade",QStringLiteral("Аркада")},{"paper",QStringLiteral("Блокнот")},{"ember",QStringLiteral("Пламя")},{"ocean",QStringLiteral("Океан")},{"minimal",QStringLiteral("Минимализм")},{"berry",QStringLiteral("Ягодный джем")},{"cyber",QStringLiteral("Киберпанк")},{"broadcast",QStringLiteral("Спорт")}};
+            const QJsonObject modes{{"classic","Classic"},{"smart","Smart Flow"},{"type","Typewriter"},{"cinema","Cinematic"},{"spot","Spotlight"}};
             const auto ownThemes=StudioTheme::library().names();
             for(auto it=ownThemes.begin();it!=ownThemes.end();++it)themes.insert(it.key(),QStringLiteral("★ ")+it.value());
             auto saved=QJsonDocument::fromJson(prefs.value("chat").toByteArray()).object();
@@ -235,10 +236,11 @@ QWidget#ControlSurface QCheckBox::indicator:checked{border-color:#4cecc8;backgro
                 auto val=op.isEmpty()?saved.value(k):fields.value(k);
                 if(val.type()!=def.type())val=def;
                 if(val.isDouble())val=qBound(low,val.toInt(),high);
+                if(k=="flowMode"&&!modes.contains(val.toString()))val=def;
                 if(k=="theme"&&!themes.contains(val.toString()))val=def;
                 if(k=="channel")val=val.toString().trimmed().toLower().remove(QRegularExpression("^#"));
                 saved.insert(k,val);
-                rows.append(QJsonObject{{"key",k},{"label",label},{"value",val},{"min",low},{"max",high},{"options",k=="theme"?themes:QJsonObject{}}});
+                rows.append(QJsonObject{{"key",k},{"label",label},{"value",val},{"min",low},{"max",high},{"options",k=="theme"?themes:k=="flowMode"?modes:QJsonObject{}}});
                 query.addQueryItem(k,k=="theme"&&ownThemes.contains(val.toString())?QStringLiteral("glass"):val.toVariant().toString());
             };
             field("channel",QStringLiteral("Канал Twitch без ссылки"),QString());
@@ -269,6 +271,11 @@ QWidget#ControlSurface QCheckBox::indicator:checked{border-color:#4cecc8;backgro
             rows.append(QJsonObject{{"key","chatHeight"},{"label",QStringLiteral("Высота чата, пикселей")},{"value",area.height()},{"min",100},{"max",2160}});
             field("maxMessages",QStringLiteral("Сообщений (0 — авто)"),0,0,100);
             field("lifetime",QStringLiteral("Время показа, с (0 — постоянно)"),30,0,3600);
+            field("flowMode",QStringLiteral("ChatFlow"),QStringLiteral("classic"));
+            field("flowLines",QStringLiteral("Видимых строк"),3,2,5);
+            field("flowSpeed",QStringLiteral("Скорость, пикс/с или знаков/с"),30,10,80);
+            field("flowFade",QStringLiteral("Затухание краёв"),true);
+            field("flowAdaptive",QStringLiteral("Дополнительное время на чтение"),true);
             field("showAvatars",QStringLiteral("Аватарки Twitch через IVR"),true);
             field("showEmotes",QStringLiteral("Эмоуты Twitch, 7TV, BTTV и FFZ"),true);
             field("showTime",QStringLiteral("Время сообщения"),false);
