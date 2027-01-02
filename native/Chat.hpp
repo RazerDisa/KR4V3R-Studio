@@ -4,6 +4,8 @@
 #include <QNetworkReply>
 #include <QTextDocument>
 #include <QTextBlock>
+#include <QTextBoundaryFinder>
+#include <QLinearGradient>
 #include <QTextLayout>
 #include <QTextCursor>
 #include <QTextImageFormat>
@@ -47,11 +49,51 @@ static QHash<QString,QString> twitchCodes(const QString &body,const QByteArray &
     }
     return out;
 }
+// Keep the full layout for frame measurement. Only the text viewport moves.
+struct FlowDocument : QTextDocument {
+    double offset=0;
+    int reveal=-1;
+    bool fade=false;
+    void drawContents(QPainter *target,const QRectF &area){
+        if(!fade&&!offset&&reveal<0){QTextDocument::drawContents(target,area);return;}
+        QImage strip(qMax(1,int(std::ceil(area.width()))),qMax(1,int(std::ceil(area.height()))),QImage::Format_ARGB32_Premultiplied);
+        strip.fill(Qt::transparent);
+        QPainter ink(&strip);
+        ink.translate(0,-offset);
+        const auto visible=area.translated(0,offset);
+        if(reveal>=0){
+            QPainterPath clip;
+            for(auto block=begin();block.isValid();block=block.next()){
+                auto layout=block.layout();
+                for(int i=0;i<layout->lineCount();++i){
+                    const auto line=layout->lineAt(i);
+                    const int end=reveal-block.position();
+                    if(end<=line.textStart())break;
+                    auto rect=line.rect().translated(layout->position());
+                    if(end<line.textStart()+line.textLength())rect.setRight(layout->position().x()+line.cursorToX(end));
+                    clip.addRect(rect);
+                }
+            }
+            ink.setClipPath(clip);
+        }
+        if(reveal!=0)QTextDocument::drawContents(&ink,visible);
+        if(fade){
+            ink.resetTransform();ink.setClipping(false);
+            QLinearGradient mask(0,0,0,strip.height());
+            mask.setColorAt(0,QColor(0,0,0,155));mask.setColorAt(.09,Qt::black);
+            mask.setColorAt(.91,Qt::black);mask.setColorAt(1,QColor(0,0,0,155));
+            ink.setCompositionMode(QPainter::CompositionMode_DestinationIn);
+            ink.fillRect(strip.rect(),QBrush(mask));
+        }
+        ink.end();target->drawImage(area.topLeft(),strip);
+    }
+};
 struct Message {
     QString id,user,login,name,text;
     qint64 at;
     QHash<QString,QString> icons;
     QString role; // "label|color"
+    bool highlighted=false;
 };
 struct Buffer {
     QMutex guard;
@@ -95,7 +137,7 @@ struct Buffer {
         const auto id=QString::fromUtf8(tags.value("id"));
         if(!id.isEmpty())for(const auto &m:messages)if(m.id==id)return;
         roomId=QString::fromLatin1(tags.value("room-id"));
-        messages.append(Message{id,QString::fromUtf8(tags.value("user-id")),login,name.isEmpty()?login:name.left(40),body,QDateTime::currentMSecsSinceEpoch(),twitchCodes(body,tags.value("emotes")),roleOf(tags.value("badges"))});
+        messages.append(Message{id,QString::fromUtf8(tags.value("user-id")),login,name.isEmpty()?login:name.left(40),body,QDateTime::currentMSecsSinceEpoch(),twitchCodes(body,tags.value("emotes")),roleOf(tags.value("badges")),tags.value("msg-id")=="highlighted-message"});
         while(messages.size()>100)messages.removeFirst();
         ++revision;
     }
@@ -291,6 +333,13 @@ struct Paper {
     QImage compose(const QList<Message> &messages,const QJsonObject &cfg,const QHash<QString,QImage> &pictures,const StudioTheme::Theme &theme,int wide,int tall,qint64 now){
         expiry=0;
         if(messages.isEmpty())return {};
+        const auto mode=cfg.value("flowMode").toString("classic");
+        const bool flow=mode!="classic";
+        const int speed=qBound(10,cfg.value("flowSpeed").toInt(30),80);
+        const int cap=flow?qBound(2,cfg.value("flowLines").toInt(3),5):5;
+        const bool adaptive=flow&&cfg.value("flowAdaptive").toBool(true);
+        const bool fade=flow&&cfg.value("flowFade").toBool(true);
+        auto wake=[&](qint64 when){if(!expiry||when<expiry)expiry=when;};
         const int life=qBound(0,cfg.value("lifetime").toInt(30),3600);
         const int count=cfg.value("maxMessages").toInt();
         auto key=StudioClover::theme(cfg.value("theme").toString(),cfg.value("channel").toString());
@@ -309,24 +358,29 @@ struct Paper {
         font.setFamilies(clover?QStringList{QStringLiteral("Manrope"),QStringLiteral("Segoe UI")}:StudioChatArt::family(key));
         if(theme)font=StudioTheme::textFont(*theme,em);
         font.setPixelSize(qRound(em));p.setFont(font);
+        if(mode=="spot"){font.setPixelSize(qRound(em*1.15));p.setFont(font);}
         int bottom=clover?tall-qRound(.35*em):tall,shown=0;
         art.used.clear();
         for(auto it=messages.crbegin();it!=messages.crend()&&(bottom>50||!shown);++it){
             if(count>0&&shown>=count)break;
+            const qint64 age=qMax<qint64>(0,now-it->at);
+            const bool priority=it->highlighted||it->role.startsWith(QStringLiteral("Модератор|"))||it->role.startsWith(QStringLiteral("Стример|"));
+            const int bonus=adaptive?qMin(30000,qMax(priority?4000:0,int(it->text.size())*1000/qMin(16,speed))):0;
             if(life>0){
-                const auto until=it->at+life*1000;
-                if(until<=now)break;
-                expiry=until;
+                const auto until=it->at+life*1000+bonus;
+                if(until<=now)continue;
+                wake(until);
             }
             const auto face=faces?pictures.value("@"+it->login):QImage();
             auto tileKey=it->id+it->login+it->text+(face.isNull()?"-":"+")+(cfg.value("showTime").toBool()?"t":"");
             if(cfg.value("showEmotes").toBool(true))for(const auto &word:it->text.split(' '))tileKey+=pictures.contains(":"+word)?'1':'0';
+            tileKey+=mode+QString("/%1/%2/%3/%4").arg(cap).arg(speed).arg(int(fade)).arg(it->at);
             if(const auto old=art.ready.constFind(tileKey);old!=art.ready.cend()){
                 const int top=art.place(p,*old,bottom,!shown);
                 if(top<0)break;
                 art.used.insert(tileKey,*old);bottom=top;++shown;continue;
             }
-            QTextDocument doc;
+            FlowDocument doc;
             doc.setDocumentMargin(0);doc.setDefaultFont(font);doc.setTextWidth(theme?StudioTheme::textRoom(*theme,em,faces,wide):clover?art.textWidth(wide):StudioChatArt::Pen::textRoom(unit,faces,wide)*unit);
             QTextCursor cursor(&doc);
             QTextCharFormat format;
@@ -343,7 +397,36 @@ struct Paper {
                 img.setHeight(tall);img.setWidth(qMin(120.,tall*icon.width()/icon.height()));
                 cursor.insertImage(img);
             }
-            const auto bodyHeight=qMin(5*p.fontMetrics().height(),int(std::ceil(doc.size().height())));
+            const int height=int(std::ceil(doc.size().height()));
+            int bodyHeight=qMin(cap*p.fontMetrics().height(),height);
+            bool moving=false;
+            if(flow){
+                const auto *lines=doc.begin().layout();
+                if(lines&&lines->lineCount()>=cap)bodyHeight=qMin(height,int(std::ceil(lines->lineAt(cap-1).rect().bottom())));
+                else bodyHeight=height;
+                const int travel=height-bodyHeight;
+                const bool cinema=mode=="cinema"&&!priority;
+                const int start=cinema?bodyHeight:0;
+                int typing=0;
+                if(mode=="type"&&!priority&&it->text.size()<=280){
+                    const auto text=doc.toPlainText();
+                    QTextBoundaryFinder finder(QTextBoundaryFinder::Grapheme,text);
+                    int n=0,pos=0;
+                    while((pos=finder.toNextBoundary())>=0){if(++n<=age*speed/1000)doc.reveal=pos;}
+                    typing=n*1000/speed;
+                    if(age>=typing)doc.reveal=-1;
+                    else{moving=true;if(doc.reveal<0)doc.reveal=0;}
+                }
+                if(travel||start){
+                    const int delay=cinema?0:qMax(1500,int(double(typing)*bodyHeight/qMax(1,height)));
+                    const int duration=qBound(1,qMax(typing-delay,int(1000.*(travel+start)/speed)),30000);
+                    const double progress=qBound(0.,double(age-delay)/duration,1.);
+                    doc.offset=-start+(travel+start)*progress;
+                    doc.fade=fade&&travel>0;
+                    moving=moving||progress<1;
+                }
+                if(moving)wake(now+50);
+            }
             const auto time=cfg.value("showTime").toBool()?QDateTime::fromMSecsSinceEpoch(it->at).toString("HH:mm"):QString();
             StudioClover::Art::Tile tile;
             if(theme){
@@ -361,7 +444,8 @@ struct Paper {
             }
             const int top=art.place(p,tile,bottom,!shown);
             if(top<0)break;
-            art.used.insert(tileKey,tile);bottom=top;++shown;
+            if(!moving)art.used.insert(tileKey,tile);
+            bottom=top;++shown;
         }
         p.end();
         art.ready.swap(art.used);
