@@ -50,7 +50,8 @@ public:
         const int top=qMax(0,bottom-tile.step);
         p.drawImage(QPoint(0,top-tile.above),tile.picture);return top;
     }
-    Tile draw(const Line &m,QTextDocument &doc,double bodyHeight){
+    template<class Document>
+    Tile draw(const Line &m,Document &doc,double bodyHeight){
         QImage page(wide,720,QImage::Format_ARGB32_Premultiplied);page.fill(Qt::transparent);
         const int foot=qRound(.7*em);
         QPainter ink(&page);ink.setRenderHint(QPainter::Antialiasing);
@@ -75,7 +76,8 @@ public:
         vine[1]=vine[0].mirrored(true,false);vine[2]=vine[0].mirrored(false,true);vine[3]=vine[0].mirrored(true,true);
     }
     // Draws a message above `bottom` and returns its upper edge, or a negative number if there is no room.
-    double paint(QPainter &p,const Line &m,QTextDocument &doc,double bodyHeight,double bottom,double width){
+    template<class Document>
+    double paint(QPainter &p,const Line &m,Document &doc,double bodyHeight,double bottom,double width){
         const QColor accent(124,255,138);
         auto nameFont=mono(.82*em),roleFont=mono(.56*em);
         nameFont.setLetterSpacing(QFont::AbsoluteSpacing,.16*.82*em);roleFont.setLetterSpacing(QFont::AbsoluteSpacing,.14*.56*em);
