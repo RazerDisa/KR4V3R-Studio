@@ -481,7 +481,8 @@ public:
         }
     }
     static QColor roleColor(const QString &role){const QColor c(role.section('|',1));return c.isValid()?c:QColor("#c8d6e6");}
-    QImage draw(const Spec &s,const Line &m,QTextDocument &doc,double body,double em,int wide){
+    template<class Document>
+    QImage draw(const Spec &s,const Line &m,Document &doc,double body,double em,int wide){
         fit(s,em);
         const auto f=frame(s,em,m.face,wide);
         const bool face=m.face&&s.faceShape!="none";
